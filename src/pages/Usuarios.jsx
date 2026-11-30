@@ -1,8 +1,9 @@
-﻿import React, { useState, useEffect, useRef } from 'react'
+﻿import React, { useMemo, useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useSessionState } from '../hooks/useSessionState'
-import { Trash2, Plus, Edit2, Eye, EyeOff, X, UserCheck, Search, UserPlus, Send, Link2, Settings, MailCheck } from 'lucide-react'
-import { SearchCombobox } from '../components/SearchCombobox'
+import { Trash2, Plus, Edit2, Eye, EyeOff, X, UserCheck, Search, UserPlus, Send, Link2, Settings, MailCheck, MailWarning, AlertTriangle, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { SearchCombobox, MultiSearchCombobox } from '../components/SearchCombobox'
+import SeletorDimensaoComissao from '../components/SeletorDimensaoComissao'
 import { apiService } from '../services/api'
 import { supabase } from '../services/supabaseClient'
 import { useAuth } from '../context/AuthContext'
@@ -111,11 +112,245 @@ function AcoesMenu({ acoes }) {
   )
 }
 
+// Colunas da lista (Ações fica sempre primeiro). Clicar no título ordena de A a Z / Z a A.
+const COLUNAS_USUARIOS = [
+  { id: 'nome', label: 'Nome' },
+  { id: 'email', label: 'E-mail' },
+  { id: 'grupo', label: 'Grupo de Acesso' },
+  { id: 'empresas', label: 'Empresas' },
+  { id: 'cargo', label: 'Cargo' },
+  { id: 'ultimo_login', label: 'Último login' },
+  { id: 'senha', label: 'Senha' },
+]
+const ACESSOS_VAZIO = { empresas: new Set(), deptoModo: 'TODOS', deptos: new Set(), setorModo: 'TODOS', setores: new Set(),
+  comissao: { habilitado: false, setor: { modo: 'TODOS', valores: new Set() }, setorNivel: {} } }
+
+// Data/hora de acesso com destaque: até 7 dias normal, até 30 dias âmbar, mais de 30 dias vermelho.
+function DataAcesso({ valor }) {
+  if (!valor) return <span className="text-sm text-slate-300">Nunca</span>
+  const d = new Date(valor)
+  const dias = Math.floor((Date.now() - d.getTime()) / 86400000)
+  const cor = dias > 30 ? 'text-red-600' : dias > 7 ? 'text-amber-600' : 'text-slate-600'
+  const quando = dias <= 0 ? 'hoje' : dias === 1 ? 'há 1 dia' : `há ${dias} dias`
+  return (
+    <span className={`text-sm ${cor}`} title={d.toLocaleString('pt-BR')}>
+      {d.toLocaleDateString('pt-BR')} {d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+      <span className="ml-1 text-[11px] text-slate-400">({quando})</span>
+    </span>
+  )
+}
+
+// Aba "Liberar Acessos": de quais Empresas, Departamentos e Setores o usuário vê os dados
+function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departamentos, setores, ehAdmin }) {
+  const alternar = (campo, valor) => setAcessos(a => {
+    const n = new Set(a[campo]); if (n.has(valor)) n.delete(valor); else n.add(valor); return { ...a, [campo]: n }
+  })
+  const porAgrupamento = useMemo(() => {
+    const m = new Map()
+    for (const e of empresas) { const k = e.agrupamento_nome || 'Sem agrupamento'; if (!m.has(k)) m.set(k, []); m.get(k).push(e) }
+    for (const l of m.values()) l.sort((a, b) => (a.empresa_fantasia || a.nome_empresa || '').localeCompare(b.empresa_fantasia || b.nome_empresa || '', 'pt-BR'))
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))
+  }, [empresas])
+  const Modo = ({ valor, onChange, opcoes }) => (
+    <div className="inline-flex rounded-md border border-slate-200 overflow-hidden text-xs font-semibold">
+      {opcoes.map(([v, l], i) => (
+        <button key={v} type="button" onClick={() => onChange(v)}
+          className={`px-2.5 py-1 ${i ? 'border-l border-slate-200' : ''} ${valor === v ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>{l}</button>
+      ))}
+    </div>
+  )
+  if (carregando) return <p className="text-sm text-slate-400 py-6 text-center">Carregando acessos...</p>
+  return (
+    <div className="space-y-5">
+      {ehAdmin && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">O grupo deste usuário é Administrador: ele vê todas as empresas, departamentos e setores, independente do que estiver marcado aqui.</p>}
+
+      {/* Empresas */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-sm font-bold text-slate-800">Empresas</span>
+          <div className="flex items-center gap-3 text-xs">
+            <button type="button" onClick={() => setAcessos(a => ({ ...a, empresas: new Set(empresas.map(e => e.id)) }))} className="text-blue-600 hover:underline">Marcar todas</button>
+            <button type="button" onClick={() => setAcessos(a => ({ ...a, empresas: new Set() }))} className="text-slate-500 hover:underline">Desmarcar</button>
+            <span className="text-slate-400">{acessos.empresas.size}/{empresas.length}</span>
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-400 mb-2">Nenhuma marcada = o usuário não vê dados de nenhuma empresa.</p>
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          {porAgrupamento.map(([ag, lista]) => {
+            const marcadas = lista.filter(e => acessos.empresas.has(e.id)).length
+            const todas = marcadas === lista.length
+            return (
+              <div key={ag} className="border border-slate-200 rounded-md">
+                <label className="flex items-center gap-2 px-2 py-1.5 bg-slate-50 border-b border-slate-200 cursor-pointer select-none">
+                  <input type="checkbox" checked={todas} ref={el => { if (el) el.indeterminate = marcadas > 0 && !todas }}
+                    onChange={() => setAcessos(a => { const n = new Set(a.empresas); lista.forEach(e => { if (todas) n.delete(e.id); else n.add(e.id) }); return { ...a, empresas: n } })}
+                    className="w-3.5 h-3.5 rounded accent-blue-600" />
+                  <span className="text-sm font-semibold text-slate-700">{ag}</span>
+                  <span className="ml-auto text-[11px] text-slate-400">{marcadas}/{lista.length}</span>
+                </label>
+                <div className="p-1.5 pl-6 grid grid-cols-1 sm:grid-cols-2 gap-0.5">
+                  {lista.map(e => (
+                    <label key={e.id} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
+                      <input type="checkbox" checked={acessos.empresas.has(e.id)} onChange={() => alternar('empresas', e.id)} className="w-3.5 h-3.5 rounded accent-blue-600" />
+                      <span className="text-sm text-slate-700 truncate">{e.empresa_fantasia || e.nome_empresa}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Departamentos */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
+          <span className="text-sm font-bold text-slate-800">Departamentos</span>
+          <Modo valor={acessos.deptoModo || ''} onChange={v => setAcessos(a => ({ ...a, deptoModo: v }))}
+            opcoes={[['TODOS', 'Todos'], ['INDIVIDUAL', 'Individual'], ['', 'Padrão']]} />
+        </div>
+        <p className="text-[11px] text-slate-400 mb-2">
+          Todos = sem restrição; Individual = só os marcados; Padrão = sem configuração (em Gestão de Projetos vê só os projetos em que é responsável).
+        </p>
+        {acessos.deptoModo === 'INDIVIDUAL' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-0.5 max-h-48 overflow-y-auto border border-slate-200 rounded-md p-1.5">
+            {departamentos.map(d => (
+              <label key={d} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
+                <input type="checkbox" checked={acessos.deptos.has(d)} onChange={() => alternar('deptos', d)} className="w-3.5 h-3.5 rounded accent-blue-600" />
+                <span className="text-sm text-slate-700 truncate">{d}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Setores */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5 gap-2">
+          <span className="text-sm font-bold text-slate-800">Setores</span>
+          <Modo valor={acessos.setorModo} onChange={v => setAcessos(a => ({ ...a, setorModo: v }))} opcoes={[['TODOS', 'Todos'], ['INDIVIDUAL', 'Individual']]} />
+        </div>
+        <p className="text-[11px] text-slate-400 mb-2">Todos = sem restrição; Individual = só os marcados (Configurações → Setor de Serviços).</p>
+        {acessos.setorModo === 'INDIVIDUAL' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-0.5 max-h-48 overflow-y-auto border border-slate-200 rounded-md p-1.5">
+            {setores.map(st => (
+              <label key={st.id} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
+                <input type="checkbox" checked={acessos.setores.has(st.id)} onChange={() => alternar('setores', st.id)} className="w-3.5 h-3.5 rounded accent-blue-600" />
+                <span className="text-sm text-slate-700 truncate">{st.nome}{st.departamento ? <span className="text-slate-400"> · {st.departamento}</span> : null}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Acesso à Cálculo de Comissões */}
+      <div className="border-t border-slate-100 pt-4">
+        <div className="flex items-center justify-between mb-1.5 gap-2">
+          <span className="text-sm font-bold text-slate-800">Acesso à Cálculo de Comissões</span>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" checked={acessos.comissao.habilitado}
+              onChange={e => setAcessos(a => ({ ...a, comissao: { ...a.comissao, habilitado: e.target.checked } }))}
+              className="w-4 h-4 rounded accent-blue-600" />
+            {acessos.comissao.habilitado ? 'Habilitado' : 'Desabilitado'}
+          </label>
+        </div>
+        <p className="text-[11px] text-slate-400 mb-1">
+          Quais funcionários o usuário vê/calcula em Cálculo e Processamento de Comissões, por Setor (as empresas são as marcadas acima).
+          Cada setor pode ficar como Editar ou Visualizar e ser marcado como Responsável pela geração das comissões.
+          Desabilitado = acessa a tela, mas não vê nenhum funcionário.
+        </p>
+        {acessos.comissao.habilitado && (
+          <SeletorDimensaoComissao
+            label="Setor"
+            escopo={acessos.comissao.setor}
+            opcoes={setores.map(st => ({ valor: st.id, label: st.departamento ? <>{st.nome} <em className="italic text-slate-400 font-normal">({st.departamento})</em></> : st.nome }))}
+            disabled={false}
+            onModoChange={m => setAcessos(a => ({ ...a, comissao: { ...a.comissao, setor: { ...a.comissao.setor, modo: m } } }))}
+            onToggleValor={v => setAcessos(a => { const n = new Set(a.comissao.setor.valores); if (n.has(v)) n.delete(v); else n.add(v); return { ...a, comissao: { ...a.comissao, setor: { ...a.comissao.setor, valores: n } } } })}
+            onSelecionarTodos={() => setAcessos(a => ({ ...a, comissao: { ...a.comissao, setor: { ...a.comissao.setor, valores: new Set(setores.map(st => st.id)) } } }))}
+            onLimpar={() => setAcessos(a => ({ ...a, comissao: { ...a.comissao, setor: { ...a.comissao.setor, valores: new Set() } } }))}
+            nivelPorValor={acessos.comissao.setorNivel}
+            onNivelChange={(id, nivel) => setAcessos(a => ({ ...a, comissao: { ...a.comissao, setorNivel: { ...a.comissao.setorNivel, [id]: { ...(a.comissao.setorNivel[id] || {}), nivel_acesso: nivel } } } }))}
+            onToggleResponsavel={(id) => setAcessos(a => ({ ...a, comissao: { ...a.comissao, setorNivel: { ...a.comissao.setorNivel, [id]: { ...(a.comissao.setorNivel[id] || {}), responsavel: !a.comissao.setorNivel[id]?.responsavel } } } }))}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function Usuarios() {
   const { isAdmin, iniciarVisualizacao, user } = useAuth()
   const [usuarios, setUsuarios] = useState([])
   // e-mails (minúsculos) de login ainda não confirmados no Supabase Auth
   const [naoConfirmados, setNaoConfirmados] = useState(new Set())
+  const [ultimoLogin, setUltimoLogin] = useState(new Map()) // e-mail → data do último login (Supabase Auth)
+  const [funcionarioPorId, setFuncionarioPorId] = useState(new Map())
+  const [empresasTodas, setEmpresasTodas] = useState([]) // empresas de que o usuário faz parte (só informativo)
+  const [filtroVinculo, setFiltroVinculo] = useState(null) // null | 'desligados' | 'sem_vinculo'
+  const colunasVisiveis = COLUNAS_USUARIOS
+  // Ordenação da lista: clicar no título da coluna alterna A→Z / Z→A
+  const [ordem, setOrdem] = useState({ col: 'nome', dir: 'asc' })
+  const valorOrdem = (u) => {
+    switch (ordem.col) {
+      case 'nome': return u.nome || ''
+      case 'email': return u.email || ''
+      case 'grupo': return grupos.find(g => g.id === u.grupo_id)?.nome_grupo || ''
+      case 'empresas': return textoEmpresas(u.empresas_vinculo)
+      case 'cargo': return cargos.find(c => c.id === u.cargo_id)?.nome_cargo || ''
+      case 'ultimo_login': return ultimoLogin.get((u.email || '').toLowerCase()) || ''
+      case 'senha': return u.senha_atualizada_em || u.criado_em || ''
+      default: return ''
+    }
+  }
+  // Vazios sempre no fim; texto em ordem alfabética (pt-BR), datas em ordem cronológica
+  const compararUsuarios = (a, b) => {
+    const va = valorOrdem(a), vb = valorOrdem(b)
+    if (!va && !vb) return 0
+    if (!va) return 1
+    if (!vb) return -1
+    const r = String(va).localeCompare(String(vb), 'pt-BR', { sensitivity: 'base', numeric: true })
+    return ordem.dir === 'asc' ? r : -r
+  }
+  // Funcionário vinculado desligado (data de demissão ou inativo no cadastro de Funcionários)
+  const desligamento = (u) => {
+    const f = u.funcionario_id ? funcionarioPorId.get(u.funcionario_id) : null
+    if (!f) return null
+    if (f.data_demissao) return f.data_demissao
+    return f.ativo === false ? 'sem data' : null
+  }
+  const usuariosDesligados = usuarios.filter(u => desligamento(u))
+  const usuariosSemVinculo = usuarios.filter(u => !u.funcionario_id)
+  // Seletor de empresas agrupado por Agrupamento (marcar o grupo marca todas as empresas dele)
+  const opcoesEmpresas = useMemo(() => [...empresasTodas]
+    .sort((a, b) => (a.empresa_fantasia || a.nome_empresa || '').localeCompare(b.empresa_fantasia || b.nome_empresa || '', 'pt-BR'))
+    .map(e => ({ id: e.id, nome: e.empresa_fantasia || e.nome_empresa, agrupamento: e.agrupamento_nome || 'Sem agrupamento' })), [empresasTodas])
+  const gruposEmpresas = useMemo(() => {
+    const m = new Map()
+    for (const o of opcoesEmpresas) { if (!m.has(o.agrupamento)) m.set(o.agrupamento, []); m.get(o.agrupamento).push(o.id) }
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([label, ids]) => ({ id: label, label, ids }))
+  }, [opcoesEmpresas])
+  // Texto da coluna: grupo inteiro aparece pelo nome do grupo; o resto, pelo nome das empresas
+  const textoEmpresas = (ids) => {
+    const sel = new Set(ids || [])
+    if (!sel.size) return ''
+    const partes = []
+    for (const g of gruposEmpresas) {
+      const marcadas = g.ids.filter(id => sel.has(id))
+      if (!marcadas.length) continue
+      if (marcadas.length === g.ids.length) partes.push(g.label)
+      else partes.push(...marcadas.map(id => opcoesEmpresas.find(o => o.id === id)?.nome).filter(Boolean))
+    }
+    return partes.join(', ')
+  }
+  const alternarOrdem = (col) => setOrdem(o => (o.col === col ? { col, dir: o.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: 'asc' }))
+  // Aba do formulário e liberação de Empresas/Departamentos/Setores do usuário
+  const [abaForm, setAbaForm] = useState('dados')
+  const [acessos, setAcessos] = useState(ACESSOS_VAZIO)
+  const [carregandoAcessos, setCarregandoAcessos] = useState(false)
+  const [empresasLista, setEmpresasLista] = useState([])
+  const [departamentosLista, setDepartamentosLista] = useState([])
+  const [setoresLista, setSetoresLista] = useState([])
   const [grupos, setGrupos] = useState([])
   const [cargos, setCargos] = useState([])
   const [funcionarios, setFuncionarios] = useState([])
@@ -124,7 +359,7 @@ export default function Usuarios() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
-  const [form, setForm] = useState({ nome: '', nome_completo: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '' })
+  const [form, setForm] = useState({ nome: '', nome_completo: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '', empresas_vinculo: [] })
   const [alterarSenha, setAlterarSenha] = useState(false)
   const [showSenha, setShowSenha] = useState(false)
   const [showSenhaConfirm, setShowSenhaConfirm] = useState(false)
@@ -152,8 +387,20 @@ export default function Usuarios() {
       setGrupos(gruposData)
       setCargos(cargosData.filter(c => c.ativo !== false))
       setFuncionarios(funcionariosData.filter(f => f.ativo !== false))
+      // Todos (inclusive desligados) — para saber se o funcionário vinculado ao usuário foi desligado
+      setFuncionarioPorId(new Map(funcionariosData.map(f => [f.id, f])))
+      apiService.getEmpresas().then(e => setEmpresasTodas((e || []).filter(x => x.ativo !== false))).catch(() => {})
       setAuthServiceConfigured(Boolean(authStatus.serviceRoleConfigured))
       carregarConfirmacoes()
+      Promise.all([apiService.getEmpresas(), apiService.getDepartamentos(), apiService.getSetores()]).then(([emps, deps, sets]) => {
+        setEmpresasLista((emps || []).filter(e => e.ativo !== false))
+        const ativos = (deps || []).filter(d => d.ativo !== false)
+        setDepartamentosLista([...new Set(ativos.map(d => d.nome_departamento).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')))
+        const nomeDep = new Map((deps || []).map(d => [d.id, d.nome_departamento]))
+        setSetoresLista((sets || []).filter(x => x.ativo !== false)
+          .map(x => ({ id: x.id, nome: x.nome_setor, departamento: nomeDep.get(x.departamento_id) || '' }))
+          .sort((a, b) => a.departamento.localeCompare(b.departamento, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR')))
+      }).catch(() => {})
     } catch (err) {
       console.error('Erro ao carregar dados', err)
       setError(err.message || String(err))
@@ -161,6 +408,11 @@ export default function Usuarios() {
       setLoading(false)
     }
   }
+
+  const acessosParaSalvar = () => ({
+    empresas: [...acessos.empresas], deptoModo: acessos.deptoModo, deptos: [...acessos.deptos],
+    setorModo: acessos.setorModo, setores: [...acessos.setores],
+  })
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -182,6 +434,9 @@ export default function Usuarios() {
         }
         await apiService.updateUsuario(editingId, form.nome, form.email, form.grupo_id || null, form.cargo_id || null, form.funcionario_id || null)
         await apiService.salvarNomeCompletoUsuario(form.email, form.nome_completo)
+        await apiService.salvarEmpresasVinculoUsuario(form.email, form.empresas_vinculo)
+        await apiService.salvarAcessosUsuario(editingId, acessosParaSalvar())
+        await apiService.setPermissoesComissaoUsuario(editingId, acessos.comissao)
         if (alterarSenha && form.senha) {
           if (form.email === user?.email) {
             // Próprio usuário logado: usa a sessão atual, sem precisar do service key
@@ -201,6 +456,12 @@ export default function Usuarios() {
         const redirectTo = `${URL_PRODUCAO}/redefinir-senha`
         await apiService.createUsuario(form.nome, form.email, form.grupo_id || null, redirectTo, form.cargo_id || null, form.funcionario_id || null)
         if (form.nome_completo.trim()) await apiService.salvarNomeCompletoUsuario(form.email, form.nome_completo)
+        if (form.empresas_vinculo.length) await apiService.salvarEmpresasVinculoUsuario(form.email, form.empresas_vinculo)
+        const novoId = await apiService.getIdUsuarioPorEmail(form.email)
+        if (novoId) {
+          await apiService.salvarAcessosUsuario(novoId, acessosParaSalvar())
+          await apiService.setPermissoesComissaoUsuario(novoId, acessos.comissao)
+        }
         setConviteEnviado({ nome: form.nome, email: form.email })
         resetForm()
         loadData()
@@ -214,8 +475,18 @@ export default function Usuarios() {
   }
 
   const handleEdit = (usuario) => {
-    setForm({ nome: usuario.nome, nome_completo: usuario.nome_completo || '', email: usuario.email, senha: '', senhaConfirm: '', grupo_id: usuario.grupo_id || '', cargo_id: usuario.cargo_id || '', funcionario_id: usuario.funcionario_id || '' })
+    setForm({ nome: usuario.nome, nome_completo: usuario.nome_completo || '', email: usuario.email, senha: '', senhaConfirm: '', grupo_id: usuario.grupo_id || '', cargo_id: usuario.cargo_id || '', funcionario_id: usuario.funcionario_id || '', empresas_vinculo: usuario.empresas_vinculo || [] })
     setEditingId(usuario.id)
+    setAbaForm('dados')
+    setAcessos(ACESSOS_VAZIO)
+    setCarregandoAcessos(true)
+    Promise.all([apiService.getAcessosUsuario(usuario.id), apiService.getPermissoesComissaoUsuario(usuario.id)])
+      .then(([a, c]) => setAcessos({
+        empresas: new Set(a.empresas), deptoModo: a.deptoModo, deptos: new Set(a.deptos), setorModo: a.setorModo, setores: new Set(a.setores),
+        comissao: { habilitado: c.habilitado, setor: { modo: c.setor.modo, valores: new Set(c.setor.valores) }, setorNivel: c.setorNivel },
+      }))
+      .catch(() => {})
+      .finally(() => setCarregandoAcessos(false))
     setAlterarSenha(false)
     setShowSenha(false)
     setShowSenhaConfirm(false)
@@ -224,8 +495,11 @@ export default function Usuarios() {
 
   const carregarConfirmacoes = () => {
     apiService.getEmailStatusAuth()
-      .then(lista => setNaoConfirmados(new Set(lista.filter(x => !x.confirmado).map(x => x.email))))
-      .catch(() => setNaoConfirmados(new Set()))
+      .then(lista => {
+        setNaoConfirmados(new Set(lista.filter(x => !x.confirmado).map(x => x.email)))
+        setUltimoLogin(new Map(lista.map(x => [x.email, x.ultimo_login || null])))
+      })
+      .catch(() => { setNaoConfirmados(new Set()); setUltimoLogin(new Map()) })
   }
 
   const handleConfirmarEmail = async (usuario) => {
@@ -236,6 +510,25 @@ export default function Usuarios() {
       alert('E-mail confirmado. O usuário já pode entrar.')
     } catch (err) {
       alert('Erro ao confirmar e-mail: ' + (err.message || String(err)))
+    }
+  }
+
+  // Aviso de bloqueio: abre a janela de envio (com cópia para outros usuários cadastrados)
+  const [avisoUsuario, setAvisoUsuario] = useState(null)
+  const [avisoCc, setAvisoCc] = useState([])
+  const [enviandoAviso, setEnviandoAviso] = useState(false)
+  const handleAvisoBloqueio = (usuario) => { setAvisoCc([]); setAvisoUsuario(usuario) }
+  const confirmarAvisoBloqueio = async () => {
+    setEnviandoAviso(true)
+    try {
+      const r = await apiService.enviarAvisoBloqueio(avisoUsuario.id, avisoCc)
+      setUsuarios(prev => prev.map(x => x.id === avisoUsuario.id ? { ...x, aviso_bloqueio_em: r.enviado_em } : x))
+      setAvisoUsuario(null)
+      alert(`Aviso enviado para ${r.email}${r.cc?.length ? ` (com cópia para ${r.cc.join(', ')})` : ''}.`)
+    } catch (err) {
+      alert('Erro ao enviar o aviso: ' + (err.message || String(err)))
+    } finally {
+      setEnviandoAviso(false)
     }
   }
 
@@ -263,8 +556,10 @@ export default function Usuarios() {
   }
 
   const resetForm = () => {
-    setForm({ nome: '', nome_completo: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '' })
+    setForm({ nome: '', nome_completo: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '', empresas_vinculo: [] })
     setEditingId(null)
+    setAbaForm('dados')
+    setAcessos(ACESSOS_VAZIO)
     setAlterarSenha(false)
     setShowSenha(false)
     setShowSenhaConfirm(false)
@@ -318,7 +613,7 @@ export default function Usuarios() {
       {/* MODAL: CRIAR / EDITAR */}
       {showForm && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-lg border border-slate-200 w-[480px] max-w-full max-h-[90vh] shadow-xl overflow-y-auto my-auto">
+          <div className="bg-white rounded-lg border border-slate-200 w-[640px] max-w-full max-h-[90vh] shadow-xl overflow-y-auto my-auto">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
               <h2 className="text-sm font-bold text-slate-900">
                 {editingId ? 'Editar Usuário' : 'Novo Usuário'}
@@ -327,7 +622,23 @@ export default function Usuarios() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleSubmit} className="p-5 space-y-3">
+            <div className="flex gap-1 px-5 pt-3 border-b border-slate-100">
+              {[['dados', 'Dados do Usuário'], ['acessos', 'Liberar Acessos']].map(([id, label]) => (
+                <button key={id} type="button" onClick={() => setAbaForm(id)}
+                  className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors ${abaForm === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <form onSubmit={handleSubmit} onInvalidCapture={() => setAbaForm('dados')} className="p-5 space-y-3">
+              {abaForm === 'acessos' && (
+                <LiberarAcessos
+                  acessos={acessos} setAcessos={setAcessos} carregando={carregandoAcessos}
+                  empresas={empresasLista} departamentos={departamentosLista} setores={setoresLista}
+                  ehAdmin={!!grupos.find(g => g.id === form.grupo_id)?.is_admin}
+                />
+              )}
+              <div className={abaForm === 'dados' ? 'space-y-3' : 'hidden'}>
               <input
                 type="text"
                 placeholder="Nome no sistema"
@@ -361,6 +672,18 @@ export default function Usuarios() {
                   <option key={g.id} value={g.id}>{g.nome_grupo}{g.is_admin ? ' (Admin)' : ''}</option>
                 ))}
               </select>
+              <MultiSearchCombobox
+                value={form.empresas_vinculo}
+                onChange={(ids) => setForm(f => ({ ...f, empresas_vinculo: ids }))}
+                placeholder="— Empresas de que faz parte (só informativo) —"
+                searchPlaceholder="Buscar empresa ou grupo..."
+                notFoundLabel="Nenhuma empresa encontrada."
+                opcoes={opcoesEmpresas}
+                grupos={gruposEmpresas}
+                getLabel={(o) => o.nome}
+                getSearchText={(o) => `${o.nome} ${o.agrupamento}`}
+                resumo={(sel) => textoEmpresas(sel.map(o => o.id))}
+              />
               <SearchCombobox
                 value={form.funcionario_id}
                 onChange={(id) => {
@@ -461,6 +784,8 @@ export default function Usuarios() {
                 </div>
               )}
 
+              </div>
+
               <div className="flex gap-2 pt-1 flex-wrap">
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-md text-sm font-semibold transition-colors disabled:opacity-50 bg-green-600 hover:bg-green-700 text-white">
                   {saving ? 'Salvando...' : 'Salvar'}
@@ -473,6 +798,28 @@ export default function Usuarios() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Avisos: funcionário desligado com login ativo / usuário sem funcionário vinculado */}
+      {(usuariosDesligados.length > 0 || usuariosSemVinculo.length > 0) && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {usuariosDesligados.length > 0 && (
+            <button type="button" onClick={() => setFiltroVinculo(f => f === 'desligados' ? null : 'desligados')}
+              className={`flex items-center gap-2 px-3 py-2 rounded-md border text-sm font-semibold transition-colors ${filtroVinculo === 'desligados' ? 'bg-red-600 text-white border-red-600' : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'}`}>
+              <AlertTriangle className="h-4 w-4" />
+              {usuariosDesligados.length} usuário{usuariosDesligados.length > 1 ? 's' : ''} com funcionário desligado e login ativo
+            </button>
+          )}
+          {usuariosSemVinculo.length > 0 && (
+            <button type="button" onClick={() => setFiltroVinculo(f => f === 'sem_vinculo' ? null : 'sem_vinculo')}
+              className={`px-3 py-2 rounded-md border text-sm font-semibold transition-colors ${filtroVinculo === 'sem_vinculo' ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>
+              {usuariosSemVinculo.length} sem funcionário vinculado
+            </button>
+          )}
+          {filtroVinculo && (
+            <button type="button" onClick={() => setFiltroVinculo(null)} className="text-xs text-slate-500 hover:underline">Mostrar todos</button>
+          )}
         </div>
       )}
 
@@ -502,11 +849,17 @@ export default function Usuarios() {
           <thead className="bg-slate-100 border-b border-slate-200">
             <tr>
               <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Ações</th>
-              <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Nome</th>
-              <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">E-mail</th>
-              <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Grupo de Acesso</th>
-              <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Cargo</th>
-              <th className="px-6 py-3 text-center text-sm font-semibold text-slate-700">Senha</th>
+              {colunasVisiveis.map(c => (
+                <th key={c.id} className={`px-6 py-3 text-sm font-semibold text-slate-700 whitespace-nowrap ${c.id === 'senha' ? 'text-center' : 'text-left'}`}>
+                  <button type="button" onClick={() => alternarOrdem(c.id)} title="Ordenar de A a Z / Z a A"
+                    className={`inline-flex items-center gap-1 hover:text-blue-700 ${c.id === 'senha' ? 'mx-auto' : ''}`}>
+                    {c.label}
+                    {ordem.col === c.id
+                      ? (ordem.dir === 'asc' ? <ArrowUp className="h-3.5 w-3.5 text-blue-600" /> : <ArrowDown className="h-3.5 w-3.5 text-blue-600" />)
+                      : <ArrowUpDown className="h-3.5 w-3.5 text-slate-300" />}
+                  </button>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -517,7 +870,8 @@ export default function Usuarios() {
                   (grupos.find(g => g.id === u.grupo_id)?.nome_grupo || '').toLowerCase().includes(busca.toLowerCase())
                 )
               : usuarios
-            ).map(u => {
+            ).filter(u => !filtroVinculo || (filtroVinculo === 'desligados' ? desligamento(u) : !u.funcionario_id))
+            .slice().sort(compararUsuarios).map(u => {
               const refDate = u.senha_atualizada_em || u.criado_em
               const diasDesdeReset = refDate ? Math.floor((Date.now() - new Date(refDate).getTime()) / (1000 * 60 * 60 * 24)) : null
               const senhaOk = diasDesdeReset !== null && diasDesdeReset <= 30
@@ -529,13 +883,32 @@ export default function Usuarios() {
                     { label: 'Visualizar', icon: <Eye size={14} />, onClick: () => abrirVisualizar(u) },
                     { label: 'Editar', icon: <Edit2 size={14} />, onClick: () => handleEdit(u) },
                     { label: 'Reenviar e-mail', icon: <Send size={14} />, onClick: () => handleReenviarConvite(u) },
+                    { label: 'Enviar aviso de bloqueio', icon: <MailWarning size={14} />, onClick: () => handleAvisoBloqueio(u) },
                     naoConfirmados.has((u.email || '').toLowerCase()) && { label: 'Confirmar e-mail', icon: <MailCheck size={14} />, onClick: () => handleConfirmarEmail(u) },
                     (isAdmin && u.email !== user?.email) && { label: `Visualizar como ${u.nome}`, icon: <UserCheck size={14} />, onClick: () => iniciarVisualizacao(u) },
                     { label: 'Excluir', icon: <Trash2 size={14} />, onClick: () => handleDelete(u.id), danger: true },
                   ]} />
                 </td>
-                <td className="px-6 py-3 text-sm text-slate-900 whitespace-nowrap">{u.nome}</td>
-                <td className="px-6 py-3 text-sm text-slate-600">
+                {colunasVisiveis.map(c => ({
+                  nome: (
+                <td key="nome" className="px-6 py-3 text-sm text-slate-900 whitespace-nowrap">
+                  {u.nome}
+                  {desligamento(u) && (
+                    <span title="O funcionário vinculado a este usuário está desligado no cadastro de Funcionários"
+                      className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                      Funcionário desligado{desligamento(u) !== 'sem data' ? ` em ${new Date(desligamento(u) + 'T00:00:00').toLocaleDateString('pt-BR')}` : ''}
+                    </span>
+                  )}
+                  {!u.funcionario_id && (
+                    <span title="Usuário sem funcionário vinculado — vincule em Editar para saber se a pessoa foi desligada"
+                      className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                      Sem funcionário vinculado
+                    </span>
+                  )}
+                </td>
+                  ),
+                  email: (
+                <td key="email" className="px-6 py-3 text-sm text-slate-600">
                   {u.email}
                   {naoConfirmados.has((u.email || '').toLowerCase()) && (
                     <span title="E-mail ainda não confirmado — use a engrenagem → Confirmar e-mail para liberar o acesso"
@@ -544,16 +917,37 @@ export default function Usuarios() {
                     </span>
                   )}
                 </td>
-                <td className="px-6 py-3 text-sm text-slate-500 whitespace-nowrap">
+                  ),
+                  grupo: (
+                <td key="grupo" className="px-6 py-3 text-sm text-slate-500 whitespace-nowrap">
                   {grupos.find(g => g.id === u.grupo_id)?.nome_grupo || <span className="text-slate-300">—</span>}
                 </td>
-                <td className="px-6 py-3 text-sm text-slate-500 whitespace-nowrap">
+                  ),
+                  empresas: (
+                <td key="empresas" className="px-6 py-3 text-sm text-slate-500 max-w-[260px] truncate" title={textoEmpresas(u.empresas_vinculo)}>
+                  {textoEmpresas(u.empresas_vinculo) || <span className="text-slate-300">—</span>}
+                </td>
+                  ),
+                  cargo: (
+                <td key="cargo" className="px-6 py-3 text-sm text-slate-500 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
                     {u.funcionario_id && <Link2 className="h-3.5 w-3.5 text-blue-500 shrink-0" title="Cargo vinculado a um funcionário" />}
                     {cargos.find(a => a.id === u.cargo_id)?.nome_cargo || <span className="text-slate-300">—</span>}
                   </span>
                 </td>
-                <td className="px-6 py-3 text-center">
+                  ),
+                  ultimo_login: (
+                <td key="ultimo_login" className="px-6 py-3 whitespace-nowrap">
+                  <DataAcesso valor={ultimoLogin.get((u.email || '').toLowerCase())} />
+                  {u.aviso_bloqueio_em && (
+                    <span title="Aviso de bloqueio por falta de uso enviado" className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                      Aviso enviado em {new Date(u.aviso_bloqueio_em).toLocaleDateString('pt-BR')}
+                    </span>
+                  )}
+                </td>
+                  ),
+                  senha: (
+                <td key="senha" className="px-6 py-3 text-center">
                   {senhaOk && (
                     <span title={`Senha atualizada há ${diasDesdeReset} dia(s)`} className="inline-block w-3 h-3 rounded-full bg-green-500 shadow-sm" />
                   )}
@@ -564,6 +958,8 @@ export default function Usuarios() {
                     <span title="Sem registro de data" className="inline-block w-3 h-3 rounded-full bg-slate-300" />
                   )}
                 </td>
+                  ),
+                }[c.id]))}
               </tr>
               )
             })}
@@ -573,7 +969,7 @@ export default function Usuarios() {
                 (grupos.find(g => g.id === u.grupo_id)?.nome_grupo || '').toLowerCase().includes(busca.toLowerCase())
               ) : usuarios).length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-6 text-center text-sm text-slate-400">
+                <td colSpan={colunasVisiveis.length + 1} className="px-6 py-6 text-center text-sm text-slate-400">
                   {busca.trim() ? `Nenhum usuário encontrado para "${busca}".` : 'Nenhum usuário cadastrado.'}
                 </td>
               </tr>
@@ -581,6 +977,50 @@ export default function Usuarios() {
           </tbody>
         </table>
       </div>
+
+      {/* MODAL: AVISO DE BLOQUEIO */}
+      {avisoUsuario && (
+        <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg border border-slate-200 w-[480px] max-w-full shadow-xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><MailWarning className="h-4 w-4 text-red-600" /> Enviar aviso de bloqueio</h2>
+              <button onClick={() => setAvisoUsuario(null)} className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-slate-600">
+                O e-mail avisa que o acesso <strong>será bloqueado</strong> por falta de uso, com o grupo de acesso, a data do último login e os dias sem acessar.
+              </p>
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 uppercase mb-1">Para</p>
+                <div className="text-sm text-slate-800 px-3 py-2 border border-slate-200 rounded-md bg-slate-50">
+                  {avisoUsuario.nome_completo || avisoUsuario.nome} <span className="text-slate-400">— {avisoUsuario.email}</span>
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 uppercase mb-1">Com cópia para (opcional)</p>
+                <MultiSearchCombobox
+                  value={avisoCc}
+                  onChange={setAvisoCc}
+                  placeholder="— Ninguém —"
+                  searchPlaceholder="Buscar usuário pelo nome ou e-mail..."
+                  notFoundLabel="Nenhum usuário encontrado."
+                  opcoes={usuarios.filter(x => x.id !== avisoUsuario.id && x.email).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))}
+                  getLabel={(x) => <>{x.nome}<span className="text-slate-400"> — {x.email}</span></>}
+                  getSearchText={(x) => `${x.nome || ''} ${x.nome_completo || ''} ${x.email || ''}`}
+                  resumo={(sel) => sel.length === 1 ? sel[0].nome : `${sel.length} usuários em cópia`}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-3 bg-slate-50 border-t border-slate-100">
+              <button onClick={() => setAvisoUsuario(null)} className="px-4 py-2 rounded-md text-sm font-semibold text-slate-600 hover:bg-slate-200/60">Cancelar</button>
+              <button onClick={confirmarAvisoBloqueio} disabled={enviandoAviso}
+                className="px-4 py-2 rounded-md text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50">
+                {enviandoAviso ? 'Enviando...' : 'Enviar aviso'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: VISUALIZAR */}
       {modalVisualizarAberto && itemVisualizado && (
@@ -602,6 +1042,10 @@ export default function Usuarios() {
               <div className="flex flex-col gap-0.5">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Nome completo</span>
                 <span className="text-xs font-semibold text-slate-800">{itemVisualizado.nome_completo || '-'}</span>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Empresas</span>
+                <span className="text-xs font-semibold text-slate-800">{textoEmpresas(itemVisualizado.empresas_vinculo) || '-'}</span>
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">E-mail</span>

@@ -5,6 +5,7 @@ import { MENU_TREE, getLeafKeys, ALL_LEAF_KEYS } from '../config/menuTree'
 import { ACOES_POR_PATH } from '../config/acoesMenu'
 import { DIMENSOES_COMISSAO, escopoComissaoTudoLiberado } from '../utils/permissoesComissao'
 import MenuEngrenagem from '../components/MenuEngrenagem'
+import SeletorDimensaoComissao from '../components/SeletorDimensaoComissao'
 
 // Usado pra só exibir "Acesso por Departamento — Auditoria Externa" quando o grupo já tem pelo menos
 // uma página do módulo liberada em Acesso a Páginas. (O "Acesso por Departamento" geral aparece sempre.)
@@ -123,132 +124,6 @@ function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, sel
             <TreeNode key={child.key} node={child} selected={selected} onToggle={onToggle} disabled={disabled} defaultOpen={defaultOpen} selectedAcoes={selectedAcoes} onToggleAcao={onToggleAcao} renderExtra={renderExtra} />
           ))}
         </div>
-      )}
-    </div>
-  )
-}
-
-// ── Seletor de dimensão de escopo (Cálculo de Comissões) — Todos ou Individual ────────────
-
-// `nivelPorValor`/`onNivelChange`/`onToggleResponsavel` são opcionais e só usados na instância
-// de Setor — quando presentes, cada opção MARCADA (ou todas, no modo "Todos") ganha um seletor Editar/Visualizar +
-// checkbox Responsável ao lado (nível de acesso extra, some-se às Ações já existentes; ver
-// `setorSoVisualizacao` em utils/permissoesComissao.js).
-function SeletorDimensaoComissao({ label, escopo, opcoes, disabled, onModoChange, onToggleValor, onSelecionarTodos, onLimpar, nivelPorValor, onNivelChange, onToggleResponsavel }) {
-  const modo = escopo?.modo || 'TODOS'
-  const valores = escopo?.valores || new Set()
-  // Com nível (instância de Setor), "Todos" também lista as opções — todas liberadas, sem
-  // checkbox, só pra escolher Editar/Visualizar/Responsável em cada uma.
-  const modoTodos = modo === 'TODOS' && !!onNivelChange
-  // Lista de opções recolhida por padrão quando marcado Individual — evita que a tela de
-  // Permissões de Acesso fique enorme quando há muitos departamentos/setores/cargos.
-  const [expandido, setExpandido] = useState(false)
-  return (
-    <div className="py-3">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <span className="text-sm font-semibold text-slate-800">{label}</span>
-        <div className={`inline-flex rounded-md border border-slate-200 overflow-hidden text-xs font-semibold ${disabled ? 'opacity-50' : ''}`}>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onModoChange('TODOS')}
-            className={`px-2.5 py-1 transition-colors ${modo === 'TODOS' ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-          >
-            Todos
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onModoChange('INDIVIDUAL')}
-            className={`px-2.5 py-1 border-l border-slate-200 transition-colors ${modo === 'INDIVIDUAL' ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-          >
-            Individual
-          </button>
-        </div>
-      </div>
-      {(modo === 'INDIVIDUAL' || onNivelChange) && !disabled && (
-        <>
-          {opcoes.length > 0 && (
-            <div className="flex items-center gap-2 mb-1.5">
-              <button
-                type="button"
-                onClick={() => setExpandido(v => !v)}
-                className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700"
-              >
-                {expandido ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                {expandido ? 'Recolher' : 'Expandir'}
-              </button>
-              {modoTodos ? (
-                <span className="text-[11px] text-slate-400">Todos liberados — escolha Editar/Visualizar em cada um</span>
-              ) : (
-                <>
-                  <span className="text-slate-300">|</span>
-                  <button type="button" onClick={onSelecionarTodos} className="text-[11px] text-blue-600 hover:underline">Selecionar todos</button>
-                  <span className="text-slate-300">|</span>
-                  <button type="button" onClick={onLimpar} className="text-[11px] text-slate-500 hover:underline">Desmarcar todos</button>
-                  <span className="ml-auto text-[11px] text-slate-400">{valores.size}/{opcoes.length}</span>
-                </>
-              )}
-            </div>
-          )}
-          {(expandido || opcoes.length === 0) && (
-          <div className="flex flex-col gap-0.5">
-            {opcoes.length === 0 ? (
-              <p className="text-xs text-slate-400 py-1">Nenhuma opção cadastrada.</p>
-            ) : opcoes.map(op => {
-              const marcado = modoTodos || valores.has(op.valor)
-              const nivel = nivelPorValor?.[op.valor]?.nivel_acesso === 'visualizar' ? 'visualizar' : 'editar'
-              const responsavel = !!nivelPorValor?.[op.valor]?.responsavel
-              return (
-                <div key={op.valor} className="flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-slate-50">
-                  {modoTodos ? (
-                    <span className="text-xs truncate min-w-0 pl-1">{op.label}</span>
-                  ) : (
-                    <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={marcado}
-                        onChange={() => onToggleValor(op.valor)}
-                        className="w-3 h-3 rounded accent-blue-600 shrink-0"
-                      />
-                      <span className="truncate">{op.label}</span>
-                    </label>
-                  )}
-                  {marcado && onNivelChange && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="inline-flex rounded-md border border-slate-200 overflow-hidden text-[10px] font-semibold">
-                        <button
-                          type="button"
-                          onClick={() => onNivelChange(op.valor, 'editar')}
-                          className={`px-1.5 py-0.5 transition-colors ${nivel === 'editar' ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onNivelChange(op.valor, 'visualizar')}
-                          className={`px-1.5 py-0.5 border-l border-slate-200 transition-colors ${nivel === 'visualizar' ? 'bg-amber-500 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-                        >
-                          Visualizar
-                        </button>
-                      </div>
-                      <label className="flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={responsavel}
-                          onChange={() => onToggleResponsavel(op.valor)}
-                          className="w-3 h-3 rounded accent-indigo-600 shrink-0"
-                        />
-                        Responsável
-                      </label>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-          )}
-        </>
       )}
     </div>
   )
@@ -667,19 +542,10 @@ export default function Grupos() {
           const [menu_path, acao] = chave.split('|')
           return { menu_path, acao }
         })),
-        apiService.setPermissoesEmpresasGrupo(editingId_, isAdmin ? [] : [...selectedEmpresas]),
-        apiService.setPermissoesDeptoPorGrupo(editingId_, isAdmin ? 'TODOS' : projetosDeptoModo, isAdmin ? [] : [...selectedDeptosProjetos]),
-        apiService.setPermissoesSetorPorGrupo(editingId_, isAdmin ? 'TODOS' : setorModo, isAdmin ? [] : [...selectedSetores]),
         apiService.setVisaoGarantiasGrupo(editingId_, garantiasVisao),
         apiService.setVisaoAuditoriaGrupo(editingId_, auditoriaVisao),
         apiService.setPermissoesDeptoAuditoriaPorGrupo(editingId_, isAdmin ? 'TODOS' : auditoriaDeptoModo, isAdmin ? [] : [...selectedDeptosAuditoria]),
         apiService.setPermissoesEmpresaAuditoriaPorGrupo(editingId_, isAdmin ? 'TODOS' : auditoriaEmpresaModo, isAdmin ? [] : [...selectedEmpresasAuditoria]),
-        apiService.setPermissoesComissaoGrupo(editingId_, Object.fromEntries(DIMENSOES_COMISSAO.map(dim => [
-          dim,
-          isAdmin
-            ? { modo: 'TODOS', valores: [] }
-            : { modo: comissaoEscopo[dim]?.modo || 'TODOS', valores: [...(comissaoEscopo[dim]?.valores || [])] },
-        ])), comissaoHabilitado, isAdmin ? {} : comissaoSetorNivel),
       ])
       setGrupos(prev => (ehNovo ? [...prev, grupoSalvo] : prev.map(g => g.id === editingId_ ? { ...g, ...grupoSalvo } : g))
         .sort((a, b) => a.nome_grupo.localeCompare(b.nome_grupo, 'pt-BR')))
@@ -888,172 +754,10 @@ export default function Grupos() {
           )}
         </div>
 
-      {/* ── Acesso por Empresa ── */}
-      <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden mt-4">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Acesso por Empresa</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Define quais empresas este grupo pode visualizar em todos os módulos do sistema (Garantias DAF, Projetos, Cálculo de Comissões, etc.).
-              {isAdmin && <span className="ml-1 text-amber-600 font-medium">Administrador tem acesso a todas as empresas automaticamente.</span>}
-            </p>
-          </div>
-          {!isAdmin && empresas.length > 0 && (
-            <div className="shrink-0 inline-flex rounded-md border border-slate-200 overflow-hidden text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => { handleSelectAllEmpresas(); setEmpresaModoIndividual(false) }}
-                className={`px-2.5 py-1 transition-colors ${!empresaModoIndividual ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-              >
-                Todos
-              </button>
-              <button
-                type="button"
-                onClick={() => setEmpresaModoIndividual(true)}
-                className={`px-2.5 py-1 border-l border-slate-200 transition-colors ${empresaModoIndividual ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-              >
-                Individual
-              </button>
-            </div>
-          )}
-        </div>
-        {loadingPerms ? null : (
-          <>
-            {!isAdmin && empresas.length > 0 && empresaModoIndividual && (
-              <div className="px-5 py-2 border-b border-slate-100 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEmpresaExpandido(v => !v)}
-                  className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700"
-                >
-                  {empresaExpandido ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  {empresaExpandido ? 'Recolher' : 'Expandir'}
-                </button>
-                <span className="text-slate-300">|</span>
-                <button type="button" onClick={handleClearAllEmpresas} className="text-xs text-slate-500 hover:underline">
-                  Desmarcar todas
-                </button>
-                <span className="ml-auto text-xs text-slate-400">
-                  {selectedEmpresas.size}/{empresas.length} empresas
-                </span>
-              </div>
-            )}
-            {(isAdmin || (empresaModoIndividual && empresaExpandido) || empresas.length === 0) && (
-              <div className="p-4 flex flex-col gap-3">
-                {/* Agrupadas por Agrupamento (cadastro de Empresas): marcar o agrupamento marca todas as empresas dele */}
-                {empresasPorAgrupamento.map(([agrupamento, lista]) => {
-                  const marcadas = lista.filter(e => isAdmin || selectedEmpresas.has(e.id)).length
-                  const todas = marcadas === lista.length
-                  return (
-                    <div key={agrupamento} className="border border-slate-200 rounded-md overflow-hidden">
-                      <label className={`flex items-center gap-2 py-2 px-2 bg-slate-50 border-b border-slate-200 cursor-pointer select-none ${isAdmin ? 'opacity-50' : ''}`}>
-                        <input
-                          type="checkbox"
-                          disabled={isAdmin}
-                          checked={todas}
-                          ref={el => { if (el) el.indeterminate = marcadas > 0 && !todas }}
-                          onChange={() => setSelectedEmpresas(prev => {
-                            const next = new Set(prev)
-                            lista.forEach(e => { if (todas) next.delete(e.id); else next.add(e.id) })
-                            return next
-                          })}
-                          className="w-3.5 h-3.5 rounded accent-blue-600"
-                        />
-                        <span className="text-sm font-bold text-slate-800">{agrupamento}</span>
-                        <span className="ml-auto text-[11px] text-slate-400">{marcadas}/{lista.length}</span>
-                      </label>
-                      <div className="flex flex-col gap-0.5 p-1.5 pl-6">
-                        {lista.map(empresa => (
-                          <label
-                            key={empresa.id}
-                            className={`flex items-center gap-2 py-1.5 px-2 rounded cursor-pointer hover:bg-slate-50 select-none ${isAdmin ? 'opacity-50' : ''}`}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={isAdmin}
-                              checked={isAdmin || selectedEmpresas.has(empresa.id)}
-                              onChange={(e) => handleToggleEmpresa(empresa.id, e.target.checked)}
-                              className="w-3.5 h-3.5 rounded accent-blue-600"
-                            />
-                            <div className="flex flex-col">
-                              <span className="text-sm text-slate-800 font-medium leading-tight">{empresa.empresa_fantasia || empresa.nome_empresa}</span>
-                              <span className="text-xs text-slate-400">{[empresa.sigla_empresa, empresa.empresa_fantasia ? empresa.nome_empresa : null].filter(Boolean).join(' · ')}</span>
-                            </div>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })}
-                {empresas.length === 0 && (
-                  <p className="text-sm text-slate-400 col-span-3 py-2">
-                    Nenhuma empresa cadastrada. Cadastre em Cadastro de Tabelas → Empresas.
-                  </p>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* ── Acesso por Departamento — regra geral do sistema (Configurações → Departamentos). Vale em
-           todas as telas que restringem por departamento (hoje: Gestão de Projetos e BI Projetos). ── */}
-      {(
-        <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden mt-4">
-          <div className="px-5 py-4 border-b border-slate-100">
-            <h2 className="text-base font-bold text-slate-900">Acesso por Departamento</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Restringe o que este grupo pode ver por departamento em todo o sistema, nas telas que usam essa regra
-              (hoje: Gestão de Projetos, BI Projetos e Possibilidades - Sintonia do Dia). Departamentos do cadastro de Configurações → Departamentos.
-              "Todos" não restringe (inclusive departamentos criados no futuro); "Individual" libera só os marcados.
-              {isAdmin && <span className="block mt-1 text-amber-600 font-medium">Administrador vê tudo automaticamente.</span>}
-            </p>
-          </div>
-          {!loadingPerms && (
-            <div className="px-5 py-1">
-              <SeletorDimensaoComissao
-                label="Departamento"
-                escopo={{ modo: projetosDeptoModo, valores: selectedDeptosProjetos }}
-                opcoes={projDepartamentos.map(d => ({ valor: d.nome, label: d.nome }))}
-                disabled={isAdmin}
-                onModoChange={setProjetosDeptoModo}
-                onToggleValor={handleToggleDeptoProj}
-                onSelecionarTodos={handleSelectAllDeptosProj}
-                onLimpar={handleClearAllDeptosProj}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Acesso por Setor — regra geral do sistema (Configurações → Setor de Serviços) ── */}
-      <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden mt-4">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <h2 className="text-base font-bold text-slate-900">Acesso por Setor</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Restringe o que este grupo pode ver por setor em todo o sistema, nas telas que usam essa regra
-            (hoje: Possibilidades - Sintonia do Dia).
-            Setores do cadastro de Configurações → Setor de Serviços.
-            "Todos" não restringe (inclusive setores criados no futuro); "Individual" libera só os marcados.
-            {isAdmin && <span className="block mt-1 text-amber-600 font-medium">Administrador vê tudo automaticamente.</span>}
-          </p>
-        </div>
-        {!loadingPerms && (
-          <div className="px-5 py-1">
-            <SeletorDimensaoComissao
-              label="Setor"
-              escopo={{ modo: setorModo, valores: selectedSetores }}
-              opcoes={[...setoresComissao]
-                .map(st => ({ valor: st.id, label: `${st.nome_setor}${departamentosComissao.find(d => d.id === st.departamento_id) ? ` (${departamentosComissao.find(d => d.id === st.departamento_id).nome_departamento})` : ''}` }))
-                .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))}
-              disabled={isAdmin}
-              onModoChange={setSetorModo}
-              onToggleValor={(id) => setSelectedSetores(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })}
-              onSelecionarTodos={() => setSelectedSetores(new Set(setoresComissao.map(st => st.id)))}
-              onLimpar={() => setSelectedSetores(new Set())}
-            />
-          </div>
-        )}
+      {/* Empresas, Departamentos e Setores liberados ficam no cadastro do Usuário (aba Liberar Acessos) desde 28/11/2026. */}
+      <div className="bg-slate-50 rounded-lg border border-slate-200 px-5 py-3 mt-4 text-xs text-slate-500">
+        A liberação de <strong>Empresas</strong>, <strong>Departamentos</strong>, <strong>Setores</strong> e do <strong>Cálculo de Comissões</strong> agora é feita em cada usuário:
+        Configurações → Usuários → Editar → aba <strong>Liberar Acessos</strong> — junto com o <strong>Acesso à Cálculo de Comissões</strong>.
       </div>
 
       {/* ── Acesso por Departamento — Auditoria Externa (só quando o grupo tem alguma
@@ -1114,70 +818,6 @@ export default function Grupos() {
         </div>
       )}
 
-      {/* ── Acesso à Cálculo de Comissões ── */}
-      {!loadingPerms && (isAdmin || [...selectedPaths].some(p => p.startsWith('calculo-comissoes') || p.startsWith('processamento-comissoes'))) && (() => {
-        const departamentosPorId = Object.fromEntries(departamentosComissao.map(d => [d.id, d]))
-        const opcoesSetor = setoresComissao
-          .map(s => ({ s, depto: departamentosPorId[s.departamento_id]?.nome_departamento || '' }))
-          .sort((a, b) => (a.s.nome_setor || '').localeCompare(b.s.nome_setor || '', 'pt-BR') || a.depto.localeCompare(b.depto, 'pt-BR'))
-          .map(({ s, depto }) => ({
-            valor: s.id,
-            label: depto
-              ? <>{s.nome_setor} <em className="italic text-slate-400 font-normal">({depto})</em></>
-              : s.nome_setor,
-          }))
-        return (
-          <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden mt-4">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Acesso à Cálculo de Comissões</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Restringe quais funcionários este grupo pode ver/calcular em Cálculo de Comissões e Processamento de Comissões,
-                  por Setor. "Todos" libera todos os setores; "Individual" libera só os setores marcados (os demais nem
-                  aparecem como aba). A restrição por Empresa é definida em <strong>Acesso por Empresa</strong> acima.
-                  Cada setor liberado pode ficar como <strong>Editar</strong> (respeita as Ações
-                  já marcadas neste grupo) ou <strong>Visualizar</strong> (desliga os botões de ação só nesse setor,
-                  mesmo com a Ação marcada) — e pode ser sinalizado como <strong>Responsável</strong> pela geração das
-                  comissões daquele setor.
-                  {isAdmin && <span className="block mt-1 text-amber-600 font-medium">Administrador vê tudo automaticamente.</span>}
-                  {!isAdmin && !comissaoHabilitado && (
-                    <span className="block mt-1 text-red-600 font-medium">Desabilitado: este grupo não enxerga nenhum funcionário — só acessa a tela.</span>
-                  )}
-                </p>
-              </div>
-              <div className="shrink-0 flex flex-col items-end gap-1">
-                <button
-                  type="button"
-                  disabled={isAdmin}
-                  onClick={() => setComissaoHabilitado(v => !v)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ${
-                    comissaoHabilitado ? 'bg-blue-600' : 'bg-slate-300'
-                  } ${isAdmin ? 'opacity-50' : ''}`}
-                >
-                  <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform duration-200 ${
-                    comissaoHabilitado ? 'translate-x-5' : 'translate-x-0'
-                  }`} />
-                </button>
-                <span className="text-[11px] font-semibold text-slate-500">{comissaoHabilitado ? 'Habilitado' : 'Desabilitado'}</span>
-              </div>
-            </div>
-            {(isAdmin || comissaoHabilitado) && (
-            <div className="px-5 py-1 divide-y divide-slate-100">
-              <SeletorDimensaoComissao
-                label="Setor" escopo={comissaoEscopo.setor} opcoes={opcoesSetor} disabled={isAdmin}
-                onModoChange={m => handleComissaoModoChange('setor', m)}
-                onToggleValor={v => handleComissaoToggleValor('setor', v)}
-                onSelecionarTodos={() => handleComissaoSelecionarTodos('setor', opcoesSetor)}
-                onLimpar={() => handleComissaoLimpar('setor')}
-                nivelPorValor={comissaoSetorNivel}
-                onNivelChange={handleSetorNivelChange}
-                onToggleResponsavel={handleSetorToggleResponsavel}
-              />
-            </div>
-            )}
-          </div>
-        )
-      })()}
     </div>
     )
   }

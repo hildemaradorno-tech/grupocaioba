@@ -1,3 +1,4 @@
+import { enviarEmail } from './services/emailService.js'
 import dotenv from 'dotenv'
 import { fileURLToPath } from 'url'
 import path from 'path'
@@ -395,14 +396,75 @@ async function start() {
     res.json({ success: true })
   })
 
-  // GET /api/auth/email-status — situação de confirmação do e-mail de cada login
+  // POST /api/auth/aviso-bloqueio/:id — e-mail avisando o usuário que o acesso será bloqueado por falta
+  // de uso (nome, grupo, último login e dias sem acessar). Grava a data do aviso em usuarios.aviso_bloqueio_em.
+  app.post('/api/auth/aviso-bloqueio/:id', authMiddleware, requireMenu('usuarios'), async (req, res) => {
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'SUPABASE_SERVICE_KEY não configurada no backend.' })
+    }
+    const { data: u, error } = await supabaseAdmin.from('usuarios')
+      .select('id, nome, nome_completo, email, grupo:grupos_acesso(nome_grupo)').eq('id', req.params.id).maybeSingle()
+    if (error) return res.status(400).json({ error: error.message })
+    if (!u?.email) return res.status(404).json({ error: 'Usuário não encontrado.' })
+
+    // Último acesso = último login (Supabase Auth)
+    let ultimo = null
+    const authId = await resolverAuthId(u.id)
+    if (authId) {
+      const { data: au } = await supabaseAdmin.auth.admin.getUserById(authId)
+      if (au?.user?.last_sign_in_at) ultimo = new Date(au.user.last_sign_in_at)
+    }
+    const fmt = (d) => d.toLocaleString('pt-BR', { timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ')
+    const dias = ultimo ? Math.floor((Date.now() - ultimo.getTime()) / 86400000) : null
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+    const nome = u.nome_completo || u.nome || u.email
+    const linha = (rot, val) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;width:45%">${rot}</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600">${val}</td></tr>`
+    const portal = process.env.FRONTEND_URL || 'http://localhost:3000'
+    const html = `
+      <div style="font-family:Arial,Helvetica,sans-serif;background:#f1f5f9;padding:24px">
+        <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #e2e8f0">
+          <div style="background:#1e293b;color:#ffffff;padding:16px 24px;font-size:16px;font-weight:bold">Portal de Gestão — Grupo Caiobá</div>
+          <div style="padding:24px;color:#334155;font-size:14px;line-height:1.6">
+            <p style="margin:0 0 12px">Olá, <strong>${esc(nome)}</strong>,</p>
+            <p style="margin:0 0 16px">Identificamos que você não está utilizando o seu acesso ao Portal de Gestão.</p>
+            <table style="width:100%;border-collapse:collapse;font-size:14px;margin:0 0 16px">
+              ${linha('Usuário', esc(nome))}
+              ${linha('Grupo de acesso', esc(u.grupo?.nome_grupo || '—'))}
+              ${linha('Último acesso', ultimo ? esc(fmt(ultimo)) : 'Nenhum acesso registrado')}
+              ${linha('Dias sem acessar', dias != null ? `${dias} dia${dias === 1 ? '' : 's'}` : '—')}
+            </table>
+            <p style="margin:0 0 16px">Por não estar utilizando o acesso, ele <strong>será bloqueado</strong>. Para manter o acesso, entre no portal o quanto antes:</p>
+            <p style="margin:0 0 20px"><a href="${portal}" style="display:inline-block;background:#2563eb;color:#ffffff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Acessar o Portal de Gestão</a></p>
+            <p style="margin:0">Se você não precisa mais do acesso, desconsidere esta mensagem.</p>
+          </div>
+          <div style="padding:12px 24px;background:#f8fafc;color:#94a3b8;font-size:12px">Mensagem automática do Portal de Gestão — Grupo Caiobá. Não responda este e-mail.</div>
+        </div>
+      </div>`
+    // Cópia: só para usuários cadastrados (recebe os ids, o e-mail vem do cadastro)
+    const ccIds = Array.isArray(req.body?.cc_ids) ? req.body.cc_ids.filter(id => id && id !== u.id) : []
+    let cc = []
+    if (ccIds.length) {
+      const { data: copias } = await supabaseAdmin.from('usuarios').select('email').in('id', ccIds)
+      cc = [...new Set((copias || []).map(c => c.email).filter(Boolean))]
+    }
+    try {
+      await enviarEmail({ to: u.email, cc, subject: 'Aviso: seu acesso ao Portal de Gestão será bloqueado por falta de uso', html })
+    } catch (e) {
+      return res.status(502).json({ error: 'Não foi possível enviar o e-mail: ' + (e.message || e) })
+    }
+    const agora = new Date().toISOString()
+    await supabaseAdmin.from('usuarios').update({ aviso_bloqueio_em: agora }).eq('id', u.id)
+    res.json({ success: true, enviado_em: agora, email: u.email, cc })
+  })
+
+  // GET /api/auth/email-status — confirmação do e-mail e data do último login de cada usuário
   app.get('/api/auth/email-status', authMiddleware, requireMenu('usuarios'), async (req, res) => {
     if (!supabaseAdmin) {
       return res.status(503).json({ error: 'SUPABASE_SERVICE_KEY não configurada no backend.' })
     }
     const { data, error } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
     if (error) return res.status(400).json({ error: error.message })
-    res.json((data?.users || []).map(u => ({ email: (u.email || '').toLowerCase(), confirmado: !!u.email_confirmed_at })))
+    res.json((data?.users || []).map(u => ({ email: (u.email || '').toLowerCase(), confirmado: !!u.email_confirmed_at, ultimo_login: u.last_sign_in_at || null })))
   })
 
   // PUT /api/auth/confirm-email/:id — confirma o e-mail manualmente (usuário que não conseguiu

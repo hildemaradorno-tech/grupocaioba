@@ -51,7 +51,7 @@ async function getParametros(segmento) {
 async function lojasPermitidas(req, ds) {
   const perfil = req.perfil || await getPerfilUsuario(req.user?.email)
   if (!perfil || perfil.is_admin) return ds.lojas
-  const nomes = await nomesEmpresasPermitidas(perfil.grupo_id)
+  const nomes = await nomesEmpresasPermitidas(perfil.id)
   return ds.lojas.filter(l => nomes.has(normalizar(l)))
 }
 

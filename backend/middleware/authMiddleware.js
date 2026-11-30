@@ -92,18 +92,19 @@ export const requireAcao = (menuPath, acao) => async (req, res, next) => {
 export const requireMenuLike = (...prefixos) =>
   middlewareMenu(menus => [...menus].some(m => prefixos.some(p => m.startsWith(p))))
 
-// ── Escopo por empresa (Acesso por Empresa do grupo) ─────────────────────────
+// ── Escopo por empresa (empresas liberadas no cadastro do Usuário) ─────────────────────────
 // Os arquivos do SharePoint só trazem o nome da empresa. Mesmo critério do frontend
 // (useEmpresasGarantias): nome casado com fantasia, nome oficial e nome no sistema, sem acento/caixa.
 export const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 const CAMPOS_EMPRESA = ['empresa_nome', 'empresa', 'titulo_empresa_nome', 'empresa_desc']
 const cacheEmpresas = new Map()
 
-export async function nomesEmpresasPermitidas(grupoId) {
-  const hit = cacheEmpresas.get(grupoId)
+// Empresas liberadas ficam no cadastro do Usuário (desde 28/11/2026) — recebe o id do usuário.
+export async function nomesEmpresasPermitidas(usuarioId) {
+  const hit = cacheEmpresas.get(usuarioId)
   if (hit && Date.now() - hit.em < CACHE_MS) return hit.nomes
   const supabaseAdmin = getSupabaseAdmin()
-  const { data: perms } = await supabaseAdmin.from('permissoes_empresa_grupo').select('empresa_id').eq('grupo_id', grupoId)
+  const { data: perms } = await supabaseAdmin.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', usuarioId)
   const ids = (perms || []).map(p => p.empresa_id)
   const nomes = new Set()
   if (ids.length) {
@@ -111,7 +112,7 @@ export async function nomesEmpresasPermitidas(grupoId) {
       .from('dim_empresas').select('empresa_fantasia, nome_empresa, nome_empresa_sistema').in('id', ids)
     for (const e of emps || []) for (const n of [e.empresa_fantasia, e.nome_empresa, e.nome_empresa_sistema]) if (n) nomes.add(normalizar(n))
   }
-  cacheEmpresas.set(grupoId, { nomes, em: Date.now() })
+  cacheEmpresas.set(usuarioId, { nomes, em: Date.now() })
   return nomes
 }
 
@@ -138,7 +139,7 @@ export async function filtrarPorEmpresa(req, res, next) {
     const perfil = await getPerfilUsuario(req.user?.email)
     if (!perfil) return res.status(403).json({ error: 'Usuário sem perfil ativo.' })
     if (perfil.is_admin) return next()
-    const nomes = await nomesEmpresasPermitidas(perfil.grupo_id)
+    const nomes = await nomesEmpresasPermitidas(perfil.id)
     const jsonOriginal = res.json.bind(res)
     res.json = (corpo) => jsonOriginal(res.statusCode < 400 ? filtrar(corpo, nomes) : corpo)
     next()

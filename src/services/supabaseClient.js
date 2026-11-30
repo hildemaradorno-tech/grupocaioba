@@ -281,7 +281,7 @@ export const apiService = {
   getUsuarios: async () => {
     const { data, error } = await supabase
       .from('usuarios')
-      .select('id, nome, nome_completo, email, ativo, criado_em, grupo_id, cargo_id, funcionario_id, senha_atualizada_em')
+      .select('id, nome, nome_completo, email, ativo, criado_em, grupo_id, cargo_id, funcionario_id, senha_atualizada_em, aviso_bloqueio_em, empresas_vinculo')
       .order('nome', { ascending: true })
     if (error) throw error
     return data || []
@@ -1129,6 +1129,17 @@ export const apiService = {
     return body
   },
 
+  // E-mail "seu acesso será bloqueado por falta de uso" (backend monta com último acesso e dias sem acessar)
+  enviarAvisoBloqueio: async (id, ccIds = []) => {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
+    const res = await fetch(`${backendUrl}/api/auth/aviso-bloqueio/${id}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cc_ids: ccIds }),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || 'Erro ao enviar o aviso')
+    return body
+  },
+
   confirmarEmailUsuario: async (id) => {
     const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
     const res = await fetch(`${backendUrl}/api/auth/confirm-email/${id}`, { method: 'PUT' })
@@ -1169,6 +1180,12 @@ export const apiService = {
       .select()
     if (error) throw error
     return data?.[0]
+  },
+
+  // Empresas de que o usuário faz parte (só informativo)
+  salvarEmpresasVinculoUsuario: async (email, empresaIds) => {
+    const { error } = await supabase.from('usuarios').update({ empresas_vinculo: empresaIds || [] }).eq('email', email)
+    if (error) throw error
   },
 
   salvarNomeCompletoUsuario: async (email, nomeCompleto) => {
@@ -4692,17 +4709,53 @@ export const apiService = {
       if (error) throw error
     }
   },
-  // Escopo de setor do usuário (pelo e-mail — vale para "Visualizar como"): modo, ids e nomes dos setores liberados
+  // Escopo de setor do usuário (pelo e-mail — vale para "Visualizar como"): modo, ids e nomes dos setores liberados.
+  // Fica no cadastro do Usuário (desde 28/11/2026).
   getEscopoSetorDoUsuario: async (email) => {
-    const { data: u, error } = await supabase.from('usuarios').select('grupo_id').eq('email', email).maybeSingle()
+    const { data: u, error } = await supabase.from('usuarios').select('id, setor_modo').eq('email', email).maybeSingle()
     if (error) throw error
-    if (!u?.grupo_id) return { modo: 'TODOS', setorIds: new Set(), nomes: new Set() }
-    const [{ data: g }, { data: perms }] = await Promise.all([
-      supabase.from('grupos_acesso').select('setor_modo').eq('id', u.grupo_id).maybeSingle(),
-      supabase.from('permissoes_setor_grupo').select('setor_id, setor:dim_setores(nome_setor)').eq('grupo_id', u.grupo_id),
-    ])
-    if (g?.setor_modo !== 'INDIVIDUAL') return { modo: 'TODOS', setorIds: new Set(), nomes: new Set() }
+    if (!u || u.setor_modo !== 'INDIVIDUAL') return { modo: 'TODOS', setorIds: new Set(), nomes: new Set() }
+    const { data: perms } = await supabase.from('permissoes_setor_usuario').select('setor_id, setor:dim_setores(nome_setor)').eq('usuario_id', u.id)
     return { modo: 'INDIVIDUAL', setorIds: new Set((perms || []).map(p => p.setor_id)), nomes: new Set((perms || []).map(p => p.setor?.nome_setor).filter(Boolean)) }
+  },
+
+  // ── Liberar Acessos do usuário (Empresas, Departamentos e Setores) ──
+  getAcessosUsuario: async (usuarioId) => {
+    const [{ data: u, error: e0 }, { data: emps, error: e1 }, { data: deps, error: e2 }, { data: sets, error: e3 }] = await Promise.all([
+      supabase.from('usuarios').select('depto_modo, setor_modo').eq('id', usuarioId).maybeSingle(),
+      supabase.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', usuarioId),
+      supabase.from('permissoes_depto_usuario').select('departamento_nome').eq('usuario_id', usuarioId),
+      supabase.from('permissoes_setor_usuario').select('setor_id').eq('usuario_id', usuarioId),
+    ])
+    for (const e of [e0, e1, e2, e3]) if (e) throw e
+    return {
+      empresas: (emps || []).map(r => r.empresa_id),
+      deptoModo: u?.depto_modo || '',
+      deptos: (deps || []).map(r => r.departamento_nome),
+      setorModo: u?.setor_modo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS',
+      setores: (sets || []).map(r => r.setor_id),
+    }
+  },
+  salvarAcessosUsuario: async (usuarioId, { empresas, deptoModo, deptos, setorModo, setores }) => {
+    const dm = deptoModo === 'INDIVIDUAL' || deptoModo === 'TODOS' ? deptoModo : null
+    const sm = setorModo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS'
+    const resultados = await Promise.all([
+      supabase.from('usuarios').update({ depto_modo: dm, setor_modo: sm }).eq('id', usuarioId),
+      supabase.from('permissoes_empresa_usuario').delete().eq('usuario_id', usuarioId),
+      supabase.from('permissoes_depto_usuario').delete().eq('usuario_id', usuarioId),
+      supabase.from('permissoes_setor_usuario').delete().eq('usuario_id', usuarioId),
+    ])
+    for (const r of resultados) if (r.error) throw r.error
+    const inserts = []
+    if (empresas.length) inserts.push(supabase.from('permissoes_empresa_usuario').insert(empresas.map(empresa_id => ({ usuario_id: usuarioId, empresa_id }))))
+    if (dm === 'INDIVIDUAL' && deptos.length) inserts.push(supabase.from('permissoes_depto_usuario').insert(deptos.map(departamento_nome => ({ usuario_id: usuarioId, departamento_nome }))))
+    if (sm === 'INDIVIDUAL' && setores.length) inserts.push(supabase.from('permissoes_setor_usuario').insert(setores.map(setor_id => ({ usuario_id: usuarioId, setor_id }))))
+    for (const r of await Promise.all(inserts)) if (r.error) throw r.error
+  },
+  getIdUsuarioPorEmail: async (email) => {
+    const { data, error } = await supabase.from('usuarios').select('id').ilike('email', email).maybeSingle()
+    if (error) throw error
+    return data?.id || null
   },
 
   // Restringe Auditoria Externa por departamento, independente de Projetos (antes as duas
@@ -4839,6 +4892,49 @@ export const apiService = {
     }
   },
 
+  // ── Acesso à Cálculo de Comissões por usuário (desde 28/11/2026; antes era do grupo) ──
+  getPermissoesComissaoUsuario: async (usuarioId) => {
+    const [{ data: modos, error: e1 }, { data: valores, error: e2 }, { data: u, error: e3 }, { data: nivel, error: e4 }] = await Promise.all([
+      supabase.from('permissoes_comissao_usuario_modo').select('dimensao, modo').eq('usuario_id', usuarioId),
+      supabase.from('permissoes_comissao_usuario_valor').select('dimensao, valor').eq('usuario_id', usuarioId),
+      supabase.from('usuarios').select('comissao_escopo_habilitado').eq('id', usuarioId).maybeSingle(),
+      supabase.from('permissoes_comissao_usuario_setor_nivel').select('setor_id, nivel_acesso, responsavel').eq('usuario_id', usuarioId),
+    ])
+    for (const e of [e1, e2, e3, e4]) if (e) throw e
+    const modoSetor = (modos || []).find(m => m.dimensao === 'setor')?.modo
+    return {
+      habilitado: !!u?.comissao_escopo_habilitado,
+      setor: { modo: modoSetor === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS', valores: (valores || []).filter(v => v.dimensao === 'setor').map(v => v.valor) },
+      setorNivel: Object.fromEntries((nivel || []).map(r => [r.setor_id, { nivel_acesso: r.nivel_acesso, responsavel: !!r.responsavel }])),
+    }
+  },
+  setPermissoesComissaoUsuario: async (usuarioId, { habilitado, setor, setorNivel }) => {
+    const resultados = await Promise.all([
+      supabase.from('usuarios').update({ comissao_escopo_habilitado: !!habilitado }).eq('id', usuarioId),
+      supabase.from('permissoes_comissao_usuario_modo').delete().eq('usuario_id', usuarioId),
+      supabase.from('permissoes_comissao_usuario_valor').delete().eq('usuario_id', usuarioId),
+      supabase.from('permissoes_comissao_usuario_setor_nivel').delete().eq('usuario_id', usuarioId),
+    ])
+    for (const r of resultados) if (r.error) throw r.error
+    const individual = setor?.modo === 'INDIVIDUAL'
+    const { error: e1 } = await supabase.from('permissoes_comissao_usuario_modo').insert([{ usuario_id: usuarioId, dimensao: 'setor', modo: individual ? 'INDIVIDUAL' : 'TODOS' }])
+    if (e1) throw e1
+    const marcados = [...(setor?.valores || [])]
+    if (individual && marcados.length) {
+      const { error } = await supabase.from('permissoes_comissao_usuario_valor').insert(marcados.map(valor => ({ usuario_id: usuarioId, dimensao: 'setor', valor })))
+      if (error) throw error
+    }
+    // Só guarda nível/responsável diferente do padrão (Editar, não responsável), e só de setor liberado
+    const visiveis = new Set(marcados)
+    const niveis = Object.entries(setorNivel || {})
+      .filter(([id, v]) => (!individual || visiveis.has(id)) && (v?.nivel_acesso === 'visualizar' || v?.responsavel))
+      .map(([id, v]) => ({ usuario_id: usuarioId, setor_id: id, nivel_acesso: v?.nivel_acesso === 'visualizar' ? 'visualizar' : 'editar', responsavel: !!v?.responsavel }))
+    if (niveis.length) {
+      const { error } = await supabase.from('permissoes_comissao_usuario_setor_nivel').insert(niveis)
+      if (error) throw error
+    }
+  },
+
   // Setores marcados como "Responsável" — { [setor_id]: { [empresa_id]: [nomes] } }.
   // Um mesmo setor pode existir em várias lojas ao mesmo tempo — por isso o
   // resultado é bucketizado por Empresa também, usando o "Acesso por Empresa" de CADA grupo
@@ -4846,44 +4942,36 @@ export const apiService = {
   // compartilha o mesmo departamento. Grupo sem nenhuma empresa liberada não aparece em lugar
   // nenhum (fail-closed, mesmo critério de comissaoEscopoEfetivo).
   getResponsaveisComissaoSetores: async () => {
+    // Responsável marcado no "Acesso à Cálculo de Comissões" de cada usuário, separado pelas empresas
+    // liberadas ao próprio usuário (sem empresa liberada não aparece — fail-closed).
     const { data: linhas, error: e1 } = await supabase
-      .from('permissoes_comissao_setor_nivel')
-      .select('grupo_id, setor_id')
+      .from('permissoes_comissao_usuario_setor_nivel')
+      .select('usuario_id, setor_id')
       .eq('responsavel', true)
     if (e1) throw e1
     if (!linhas || linhas.length === 0) return {}
-    const grupoIds = [...new Set(linhas.map(l => l.grupo_id))]
-    const [{ data: usuarios, error: e2 }, { data: empresasGrupo, error: e3 }] = await Promise.all([
-      supabase.from('usuarios').select('nome, email, grupo_id').in('grupo_id', grupoIds).eq('ativo', true),
-      supabase.from('permissoes_empresa_grupo').select('grupo_id, empresa_id').in('grupo_id', grupoIds),
+    const ids = [...new Set(linhas.map(l => l.usuario_id))]
+    const [{ data: usuarios, error: e2 }, { data: empresasUsuario, error: e3 }] = await Promise.all([
+      supabase.from('usuarios').select('id, nome, email').in('id', ids).eq('ativo', true),
+      supabase.from('permissoes_empresa_usuario').select('usuario_id, empresa_id').in('usuario_id', ids),
     ])
     if (e2) throw e2
     if (e3) throw e3
-    const usuariosPorGrupo = new Map()
-    for (const u of usuarios || []) {
-      if (!usuariosPorGrupo.has(u.grupo_id)) usuariosPorGrupo.set(u.grupo_id, [])
-      usuariosPorGrupo.get(u.grupo_id).push(u.nome || u.email)
-    }
-    const empresasPorGrupo = new Map()
-    for (const e of empresasGrupo || []) {
-      if (!empresasPorGrupo.has(e.grupo_id)) empresasPorGrupo.set(e.grupo_id, [])
-      empresasPorGrupo.get(e.grupo_id).push(e.empresa_id)
+    const nomePorId = new Map((usuarios || []).map(u => [u.id, u.nome || u.email]))
+    const empresasPorUsuario = new Map()
+    for (const e of empresasUsuario || []) {
+      if (!empresasPorUsuario.has(e.usuario_id)) empresasPorUsuario.set(e.usuario_id, [])
+      empresasPorUsuario.get(e.usuario_id).push(e.empresa_id)
     }
     const mapa = {}
     for (const l of linhas) {
-      const nomes = usuariosPorGrupo.get(l.grupo_id) || []
-      if (nomes.length === 0) continue
-      const empresaIds = empresasPorGrupo.get(l.grupo_id) || []
-      if (empresaIds.length === 0) continue
+      const nome = nomePorId.get(l.usuario_id)
+      const empresaIds = empresasPorUsuario.get(l.usuario_id) || []
+      if (!nome || empresaIds.length === 0) continue
       if (!mapa[l.setor_id]) mapa[l.setor_id] = {}
       for (const empresaId of empresaIds) {
         if (!mapa[l.setor_id][empresaId]) mapa[l.setor_id][empresaId] = []
-        mapa[l.setor_id][empresaId].push(...nomes)
-      }
-    }
-    for (const depId of Object.keys(mapa)) {
-      for (const empId of Object.keys(mapa[depId])) {
-        mapa[depId][empId] = [...new Set(mapa[depId][empId])]
+        if (!mapa[l.setor_id][empresaId].includes(nome)) mapa[l.setor_id][empresaId].push(nome)
       }
     }
     return mapa

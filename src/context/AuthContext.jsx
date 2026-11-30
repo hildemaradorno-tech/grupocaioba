@@ -104,7 +104,7 @@ export function AuthProvider({ children }) {
       // Busca por email (mais robusto — evita mismatch entre auth.users.id e usuarios.id)
       const { data: perfil, error: e1 } = await supabase
         .from('usuarios')
-        .select('id, grupo_id, nome, nome_completo, cargo_id, funcionario_id')
+        .select('id, grupo_id, nome, nome_completo, cargo_id, funcionario_id, depto_modo, comissao_escopo_habilitado')
         .eq('email', authUser.email)
         .maybeSingle()
 
@@ -140,9 +140,10 @@ export function AuthProvider({ children }) {
       const [{ data: grupo, error: e2 },{ data: perms, error: e3 }, { data: empPerms }, { data: acoes }, { data: deptoPerms }, { data: deptoAuditPerms }, { data: empAuditPerms }] = await Promise.all([
         supabase.from('grupos_acesso').select('is_admin, auditoria_depto_modo, projetos_depto_modo, auditoria_empresa_modo, garantias_daf_default_view, auditoria_os_default_view').eq('id', perfil.grupo_id).single(),
         supabase.from('permissoes_grupo').select('menu_path').eq('grupo_id', perfil.grupo_id),
-        supabase.from('permissoes_empresa_grupo').select('empresa_id').eq('grupo_id', perfil.grupo_id),
+        // Empresas e Departamentos liberados ficam no cadastro do Usuário (desde 28/11/2026)
+        supabase.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', perfil.id),
         supabase.from('permissoes_grupo_acoes').select('menu_path, acao').eq('grupo_id', perfil.grupo_id),
-        supabase.from('permissoes_depto_grupo').select('departamento_nome').eq('grupo_id', perfil.grupo_id),
+        supabase.from('permissoes_depto_usuario').select('departamento_nome').eq('usuario_id', perfil.id),
         supabase.from('permissoes_depto_grupo_auditoria').select('departamento_nome').eq('grupo_id', perfil.grupo_id),
         supabase.from('permissoes_empresa_grupo_auditoria').select('empresa_id').eq('grupo_id', perfil.grupo_id),
       ])
@@ -177,10 +178,10 @@ export function AuthProvider({ children }) {
       setIsAdmin(!!grupo?.is_admin)
       setPermissions(new Set((perms || []).map(p => p.menu_path)))
       setEmpresasPermitidas(new Set((empPerms || []).map(p => p.empresa_id)))
-      setProjetosDeptoModo(grupo?.projetos_depto_modo || null)
+      setProjetosDeptoModo(perfil?.depto_modo || null)
       setGarantiasVisaoPadrao(grupo?.garantias_daf_default_view || null)
       setAuditoriaVisaoPadrao(grupo?.auditoria_os_default_view || null)
-      setDepartamentosPermitidos(grupo?.projetos_depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome)) : new Set())
+      setDepartamentosPermitidos(perfil?.depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome)) : new Set())
       setDepartamentosPermitidosAuditoria(grupo?.auditoria_depto_modo === 'INDIVIDUAL' ? new Set((deptoAuditPerms || []).map(p => p.departamento_nome)) : new Set())
       setEmpresasPermitidasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setPermissoesAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
@@ -188,12 +189,13 @@ export function AuthProvider({ children }) {
       // Busca isolada e best-effort: um problema aqui (coluna/tabela ainda não migrada, etc.)
       // nunca deve derrubar as permissões básicas já carregadas acima.
       try {
-        const [{ data: modos }, { data: valores }, { data: grupoComissao }, { data: nivelSetor }] = await Promise.all([
-          supabase.from('permissoes_comissao_modo').select('dimensao, modo').eq('grupo_id', perfil.grupo_id),
-          supabase.from('permissoes_comissao_valor').select('dimensao, valor').eq('grupo_id', perfil.grupo_id),
-          supabase.from('grupos_acesso').select('comissao_escopo_habilitado').eq('id', perfil.grupo_id).maybeSingle(),
-          supabase.from('permissoes_comissao_setor_nivel').select('setor_id, nivel_acesso').eq('grupo_id', perfil.grupo_id),
+        // Acesso à Cálculo de Comissões fica no cadastro do Usuário (desde 28/11/2026)
+        const [{ data: modos }, { data: valores }, { data: nivelSetor }] = await Promise.all([
+          supabase.from('permissoes_comissao_usuario_modo').select('dimensao, modo').eq('usuario_id', perfil.id),
+          supabase.from('permissoes_comissao_usuario_valor').select('dimensao, valor').eq('usuario_id', perfil.id),
+          supabase.from('permissoes_comissao_usuario_setor_nivel').select('setor_id, nivel_acesso').eq('usuario_id', perfil.id),
         ])
+        const grupoComissao = { comissao_escopo_habilitado: perfil.comissao_escopo_habilitado }
         setComissaoEscopo(montarComissaoEscopo(modos, valores))
         setComissaoEscopoHabilitado(!!grupoComissao?.comissao_escopo_habilitado)
         setComissaoNivelSetor(new Map((nivelSetor || []).map(r => [r.setor_id, r.nivel_acesso])))
@@ -252,7 +254,7 @@ export function AuthProvider({ children }) {
     try {
       const { data: perfil } = await supabase
         .from('usuarios')
-        .select('grupo_id, cargo_id')
+        .select('grupo_id, cargo_id, depto_modo, comissao_escopo_habilitado')
         .eq('id', usuario.id)
         .maybeSingle()
 
@@ -282,9 +284,9 @@ export function AuthProvider({ children }) {
       const [{ data: grupo }, { data: perms }, { data: empPerms }, { data: acoes }, { data: deptoPerms }, { data: deptoAuditPerms }, { data: empAuditPerms }] = await Promise.all([
         supabase.from('grupos_acesso').select('is_admin, auditoria_depto_modo, projetos_depto_modo, auditoria_empresa_modo, garantias_daf_default_view, auditoria_os_default_view').eq('id', perfil.grupo_id).single(),
         supabase.from('permissoes_grupo').select('menu_path').eq('grupo_id', perfil.grupo_id),
-        supabase.from('permissoes_empresa_grupo').select('empresa_id').eq('grupo_id', perfil.grupo_id),
+        supabase.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', usuario.id),
         supabase.from('permissoes_grupo_acoes').select('menu_path, acao').eq('grupo_id', perfil.grupo_id),
-        supabase.from('permissoes_depto_grupo').select('departamento_nome').eq('grupo_id', perfil.grupo_id),
+        supabase.from('permissoes_depto_usuario').select('departamento_nome').eq('usuario_id', usuario.id),
         supabase.from('permissoes_depto_grupo_auditoria').select('departamento_nome').eq('grupo_id', perfil.grupo_id),
         supabase.from('permissoes_empresa_grupo_auditoria').select('empresa_id').eq('grupo_id', perfil.grupo_id),
       ])
@@ -292,10 +294,10 @@ export function AuthProvider({ children }) {
       setImpersonandoIsAdmin(!!grupo?.is_admin)
       setImpersonandoPermissions(new Set((perms || []).map(p => p.menu_path)))
       setImpersonandoEmpresas(new Set((empPerms || []).map(p => p.empresa_id)))
-      setImpersonandoProjetosDeptoModo(grupo?.projetos_depto_modo || null)
+      setImpersonandoProjetosDeptoModo(perfil?.depto_modo || null)
       setImpersonandoGarantiasVisaoPadrao(grupo?.garantias_daf_default_view || null)
       setImpersonandoAuditoriaVisaoPadrao(grupo?.auditoria_os_default_view || null)
-      setImpersonandoDeptos(grupo?.projetos_depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome)) : new Set())
+      setImpersonandoDeptos(perfil?.depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome)) : new Set())
       setImpersonandoDeptosAuditoria(grupo?.auditoria_depto_modo === 'INDIVIDUAL' ? new Set((deptoAuditPerms || []).map(p => p.departamento_nome)) : new Set())
       setImpersonandoEmpresasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setImpersonandoAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
@@ -303,12 +305,12 @@ export function AuthProvider({ children }) {
 
       // Best-effort — nunca deve impedir a visualização como o usuário mesmo se falhar.
       try {
-        const [{ data: modos }, { data: valores }, { data: grupoComissao }, { data: nivelSetor }] = await Promise.all([
-          supabase.from('permissoes_comissao_modo').select('dimensao, modo').eq('grupo_id', perfil.grupo_id),
-          supabase.from('permissoes_comissao_valor').select('dimensao, valor').eq('grupo_id', perfil.grupo_id),
-          supabase.from('grupos_acesso').select('comissao_escopo_habilitado').eq('id', perfil.grupo_id).maybeSingle(),
-          supabase.from('permissoes_comissao_setor_nivel').select('setor_id, nivel_acesso').eq('grupo_id', perfil.grupo_id),
+        const [{ data: modos }, { data: valores }, { data: nivelSetor }] = await Promise.all([
+          supabase.from('permissoes_comissao_usuario_modo').select('dimensao, modo').eq('usuario_id', usuario.id),
+          supabase.from('permissoes_comissao_usuario_valor').select('dimensao, valor').eq('usuario_id', usuario.id),
+          supabase.from('permissoes_comissao_usuario_setor_nivel').select('setor_id, nivel_acesso').eq('usuario_id', usuario.id),
         ])
+        const grupoComissao = { comissao_escopo_habilitado: perfil.comissao_escopo_habilitado }
         setImpersonandoComissaoEscopo(montarComissaoEscopo(modos, valores))
         setImpersonandoComissaoEscopoHabilitado(!!grupoComissao?.comissao_escopo_habilitado)
         setImpersonandoComissaoNivelSetor(new Map((nivelSetor || []).map(r => [r.setor_id, r.nivel_acesso])))
