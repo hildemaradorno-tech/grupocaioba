@@ -13,11 +13,14 @@
  */
 import cron from 'node-cron'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
-import { enviarEmail } from './emailService.js'
+import { enviarEmail, PORTAL_URL } from './emailService.js'
 import { reservarExecucaoDoDia, listaEmails, lerConfigEmails, agoraLocal } from './projetosEmailConfig.js'
 import { batimento, registrar } from './monitorRotinas.js'
 
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000'
+const FRONTEND_URL = PORTAL_URL // links dos e-mails sempre para o portal publicado (nunca localhost)
+
+// nome da tarefa sem as marcas de formatação do editor (**negrito**, *itálico*, __sublinhado__, ~~riscado~~)
+const textoPlano = (s) => String(s ?? '').replace(/\*\*?|__|~~/g, '')
 
 function diasAte(hojeStr, dataFimStr) {
   const h = new Date(hojeStr + 'T00:00:00')
@@ -36,19 +39,19 @@ function descreverAviso(tipo, dias, tarefa) {
   if (tipo === 'antes') return {
     chave: dias === 1 ? '1_dia_antes' : `${dias}_dias_antes`,
     titulo: dias === 1 ? `⚠️ Tarefa vence amanhã (${fmtData(tarefa.data_fim)})` : `⚠️ Tarefa vence em ${dias} dias (${fmtData(tarefa.data_fim)})`,
-    assunto: dias === 1 ? `[Projetos] Tarefa vence amanhã: ${tarefa.nome}` : `[Projetos] Tarefa vence em ${dias} dias: ${tarefa.nome}`,
+    assunto: dias === 1 ? `[Projetos] Tarefa vence amanhã: ${textoPlano(tarefa.nome)}` : `[Projetos] Tarefa vence em ${dias} dias: ${textoPlano(tarefa.nome)}`,
     cor: '#f59e0b',
   }
   if (tipo === 'no_dia') return {
     chave: 'no_dia',
     titulo: `🔔 Tarefa vence hoje (${fmtData(tarefa.data_fim)})`,
-    assunto: `[Projetos] Tarefa vence hoje: ${tarefa.nome}`,
+    assunto: `[Projetos] Tarefa vence hoje: ${textoPlano(tarefa.nome)}`,
     cor: '#3b82f6',
   }
   return {
     chave: dias === 1 ? '1_dia_apos' : `${dias}_dias_apos`,
     titulo: `🔴 Tarefa em atraso — venceu em ${fmtData(tarefa.data_fim)}`,
-    assunto: `[Projetos] Tarefa em atraso: ${tarefa.nome}`,
+    assunto: `[Projetos] Tarefa em atraso: ${textoPlano(tarefa.nome)}`,
     cor: '#ef4444',
   }
 }
@@ -62,7 +65,7 @@ function htmlNotificacao({ aviso, tarefa, projeto }) {
       </div>
       <div style="background:#fff;border:1px solid #e2e8f0;border-top:none;padding:24px;border-radius:0 0 8px 8px">
         <p style="margin:0 0 8px"><strong>Projeto:</strong> ${projeto?.nome || '—'}</p>
-        <p style="margin:0 0 8px"><strong>Tarefa:</strong> ${tarefa.nome}</p>
+        <p style="margin:0 0 8px"><strong>Tarefa:</strong> ${textoPlano(tarefa.nome)}</p>
         <p style="margin:0 0 8px"><strong>Responsável:</strong> ${tarefa.responsavel_nome || '—'}</p>
         <p style="margin:0 0 8px"><strong>Data de término:</strong> ${fmtData(tarefa.data_fim)}</p>
         <p style="margin:0 0 8px"><strong>Status atual:</strong> ${tarefa.status_kanban || '—'}</p>
@@ -203,7 +206,7 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null }
     const atraso = diasAte(t.data_fim, hoje)
     return `<tr>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0">${t.proj_projetos?.nome || '—'}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0"><a href="${FRONTEND_URL}/projetos/detalhe/${t.projeto_id}" style="color:#1e293b">${t.nome}</a></td>
+      <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0"><a href="${FRONTEND_URL}/projetos/detalhe/${t.projeto_id}" style="color:#1e293b">${textoPlano(t.nome)}</a></td>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap">${fmtData(t.data_fim)}</td>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap;color:${cor};font-weight:600">${atraso > 0 ? `${atraso} dia(s) de atraso` : 'vence hoje'}</td>
     </tr>`

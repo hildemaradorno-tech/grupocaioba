@@ -1,4 +1,4 @@
-import { enviarEmail } from './services/emailService.js'
+import { enviarEmail, PORTAL_URL } from './services/emailService.js'
 import dotenv from 'dotenv'
 import { fileURLToPath } from 'url'
 import path from 'path'
@@ -420,7 +420,7 @@ async function start() {
     const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
     const nome = u.nome_completo || u.nome || u.email
     const linha = (rot, val) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;width:45%">${rot}</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600">${val}</td></tr>`
-    const portal = process.env.FRONTEND_URL || 'http://localhost:3000'
+    const portal = PORTAL_URL // link do e-mail sempre para o portal publicado (nunca localhost)
     const html = `
       <div style="font-family:Arial,Helvetica,sans-serif;background:#f1f5f9;padding:24px">
         <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #e2e8f0">

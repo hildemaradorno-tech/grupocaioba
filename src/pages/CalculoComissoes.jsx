@@ -17,7 +17,7 @@ import { montarPercentualPj } from '../utils/regrasPj'
 import MinhaNotaFiscal from './MinhaNotaFiscal'
 import { montarHtmlNotaFiscal, montarNotaFiscalPj, montarPaginasCalculoPj, etapaNfPj, STATUS_NF_PRESTADOR } from '../utils/notaFiscalPj'
 import TabelaNotaFiscal from '../components/TabelaNotaFiscal'
-import { ResumoRetroativos, TitulosComissaoModal, temConferencia } from '../components/RetroativosComissao'
+import { ResumoRetroativos, temConferencia } from '../components/RetroativosComissao'
 import AnexoPjSlot from '../components/AnexoPjSlot'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
 
@@ -301,7 +301,6 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   const [calculando, setCalculando] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState(false)
-  const [titulosModal, setTitulosModal] = useState(null) // títulos pagos / retroativos / descontados
   const [regraModal, setRegraModal] = useState(null) // { nome, baseNome, faixas } da regra aberta na telinha
   const [colunaModal, setColunaModal] = useState(null) // { baseNome, colunas: [{coluna,valor}], total } — Base sem Regra, com Venda/Devolução separadas
   const [valoresPorFuncionario, setValoresPorFuncionario] = useState({})
@@ -3442,8 +3441,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                   )}
                   {colunaModal.conferencia && (
                     <ResumoRetroativos retroativos={colunaModal.conferencia.retroativos} retroTotal={colunaModal.conferencia.retroTotal}
-                      valorComissao={colunaModal.valorComissao} temTitulos
-                      onVerTitulos={() => setTitulosModal({ ...colunaModal.conferencia, periodo: `${fmtDiaMes(colunaModal.periodoInicio || periodoInicio)} a ${fmtDiaMes(colunaModal.periodoFim || periodoFim)}` })} />
+                      valorComissao={colunaModal.valorComissao} temTitulos />
                   )}
                   <div className="flex items-center justify-between px-3 py-2 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-bold">
                     <span className="text-slate-700">{ehTelaGrupo ? 'Valor Serviços' : 'Valor da Comissão'}</span>
@@ -3456,10 +3454,6 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         </div>
       )}
 
-      {titulosModal && (
-        <TitulosComissaoModal titulo="Títulos da comissão" subtitulo={`${titulosModal.rotulo} · ${titulosModal.periodo}`}
-          titulos={titulosModal.titulos} retroativos={titulosModal.retroativos} onFechar={() => setTitulosModal(null)} />
-      )}
       </div>
     </div>
   )

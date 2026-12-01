@@ -9,6 +9,9 @@
  */
 const FUSO = process.env.PROJ_EMAIL_TZ || 'America/Campo_Grande'
 
+// Endereço do portal nos links dos e-mails (definido em emailService.js)
+export { PORTAL_URL } from './emailService.js'
+
 // Valores usados se a tabela ainda não existir (migration não aplicada) = regras antigas do código
 export const CONFIG_PADRAO = {
   horario_envio: '08:00',

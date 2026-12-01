@@ -15,7 +15,7 @@ import { montarNotaFiscalPj, montarHtmlNotaFiscal, montarPaginasCalculoPj, chave
 import TabelaNotaFiscal from '../components/TabelaNotaFiscal'
 import AnexoPjSlot from '../components/AnexoPjSlot'
 import VisualizadorAnexosPj from '../components/VisualizadorAnexosPj'
-import { ResumoRetroativos, TitulosComissaoModal, temConferencia } from '../components/RetroativosComissao'
+import { ResumoRetroativos } from '../components/RetroativosComissao'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
 
 
@@ -422,7 +422,6 @@ export default function HistoricoComissoes() {
   const [nfEmissao, setNfEmissao] = useState(null) // { loteId, funcionarioId } — janela Nota Fiscal do PJ (botão ao lado do Revisado)
   const [gerandoNfPdf, setGerandoNfPdf] = useState(false) // linha "Variáveis" (Regra PJ) aberta no Visualizar
   const [colunaModal, setColunaModal] = useState(null)
-  const [titulosModal, setTitulosModal] = useState(null) // títulos pagos / retroativos / descontados
   const [lotesMap, setLotesMap] = useState({})
   const [selecionados, setSelecionados] = useState(new Set())
   const [lotesSelecionadosProcessamento, setLotesSelecionadosProcessamento] = useState(new Set())
@@ -1303,7 +1302,7 @@ export default function HistoricoComissoes() {
 
   // Modal "Base de Cálculo" de uma linha do Detalhe do Cálculo (também aberto pela aba Nota Fiscal).
   const temBaseCalculo = (r) => !(r.politica?.usa_faixa === 'SIM' && r.politica.regra_comissao?.id)
-    && (r.detalhe_calculo?.valorPorColuna?.length > 0 || r.detalhe_empresas?.length > 0 || r.detalhe_calculo?.bonificacao || r.detalhe_calculo?.percentualPj || temConferencia(r.detalhe_calculo))
+    && (r.detalhe_calculo?.valorPorColuna?.length > 0 || r.detalhe_empresas?.length > 0 || r.detalhe_calculo?.bonificacao || r.detalhe_calculo?.percentualPj || r.detalhe_calculo?.retroativos?.length > 0)
   const abrirBaseCalculo = (r) => setColunaModal({
     baseNome: r.politica?.base_calculo?.nome,
     colunas: r.politica?.pj_percentual ? [] : (r.detalhe_calculo?.valorPorColuna || []),
@@ -1314,7 +1313,7 @@ export default function HistoricoComissoes() {
     empresas: (Array.isArray(r.detalhe_empresas) ? r.detalhe_empresas : [])
       .map(d => ({ empresa: d.empresa, base: fmtValorBase(r.politica?.base_calculo, d.valorBase), valorComissao: d.valorComissao })),
     // Conferência de pagamentos retroativos + títulos do mês (política com "Conferir retroativos").
-    conferencia: temConferencia(r.detalhe_calculo) ? {
+    conferencia: r.detalhe_calculo?.retroativos?.length > 0 ? {
       retroativos: r.detalhe_calculo.retroativos || [], retroTotal: r.detalhe_calculo.retroTotal, titulos: r.detalhe_calculo.titulos || null,
       rotulo: `${r.funcionarioNome || r.funcionario?.nome_funcionario || ''} — ${codigoPolitica(r.politica) ? `${codigoPolitica(r.politica)} ` : ''}${r.politica?.descricao_comissao || ''}`,
       periodo: r.periodo_inicio && r.periodo_fim ? `${fmtDiaMes(r.periodo_inicio)} a ${fmtDiaMes(r.periodo_fim)}` : '',
@@ -2245,7 +2244,7 @@ export default function HistoricoComissoes() {
               {colunaModal.conferencia && (
                 <>
                   <ResumoRetroativos retroativos={colunaModal.conferencia.retroativos} retroTotal={colunaModal.conferencia.retroTotal}
-                    valorComissao={colunaModal.valorComissao} temTitulos onVerTitulos={() => setTitulosModal(colunaModal.conferencia)} />
+                    valorComissao={colunaModal.valorComissao} temTitulos />
                   <div className="flex items-center justify-between px-3 py-2 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-bold">
                     <span className="text-slate-700">Valor da Comissão</span>
                     <span className="font-mono text-emerald-700">{fmtBRL(colunaModal.valorComissao)}</span>
@@ -2255,10 +2254,6 @@ export default function HistoricoComissoes() {
             </div>
           </div>
         </div>
-      )}
-      {titulosModal && (
-        <TitulosComissaoModal titulo="Títulos da comissão" subtitulo={[titulosModal.rotulo, titulosModal.periodo].filter(Boolean).join(' · ')}
-          titulos={titulosModal.titulos} retroativos={titulosModal.retroativos} onFechar={() => setTitulosModal(null)} />
       )}
 
     </div>

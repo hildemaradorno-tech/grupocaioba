@@ -10,6 +10,10 @@ import nodemailer from 'nodemailer'
 
 const FROM_NAME = 'Portal de Gestão - Grupo Caiobá'
 
+// Endereço do portal nos links de TODOS os e-mails: sempre o portal publicado, mesmo quando quem envia
+// é o backend do localhost (antes usavam FRONTEND_URL, que caía em http://localhost:3000). PORTAL_URL opcional.
+export const PORTAL_URL = (process.env.PORTAL_URL || 'https://portalgestaocaioba.pages.dev').replace(/\/+$/, '')
+
 const AVISO_AUTOMATICO = `
   <div style="font-family:sans-serif;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:8px 14px;margin-bottom:20px;text-align:center;color:#475569;font-size:12px;letter-spacing:0.3px">
     --------------- NÃO RESPONDER ESTE E-MAIL. ENVIO AUTOMÁTICO ---------------------

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react'
-import { X, ListChecks, Search, AlertTriangle } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { X, ListChecks, Search, AlertTriangle, Loader2 } from 'lucide-react'
 import { fmtBRL } from '../utils/comissoesFormat'
 
 // Conferência de pagamentos retroativos (política com "Conferir pagamentos retroativos: N meses").
@@ -42,7 +42,7 @@ export function ResumoRetroativos({ retroativos, retroTotal, valorComissao, onVe
         )}
       </div>
       {lista.length === 0 ? (
-        <p className="px-3 py-2 text-[11px] text-slate-500">Nenhum mês anterior processado para conferir.</p>
+        <p className="px-3 py-2 text-[11px] text-slate-500">Conferido ao clicar em Calcular — aparece aqui depois do cálculo (só meses anteriores já processados).</p>
       ) : (
         <table className="w-full text-[11px]">
           <thead>
@@ -77,12 +77,6 @@ export function ResumoRetroativos({ retroativos, retroTotal, valorComissao, onVe
           </tfoot>
         </table>
       )}
-      {lista.some(e => !e.titulosConhecidos) && (
-        <p className="px-3 py-1.5 text-[10px] text-amber-700 bg-amber-50 border-t border-amber-100">
-          {lista.filter(e => !e.titulosConhecidos).map(e => rotuloMes(e.mes)).join(', ')}: o cálculo pago não guardou os títulos — a diferença foi apurada pelo total.
-          Os títulos de hoje ficam guardados e as próximas conferências mostram título a título.
-        </p>
-      )}
     </div>
   )
 }
@@ -94,10 +88,28 @@ const ABAS = [
 ]
 
 // Modal com os títulos: pagos no mês, pagos com data retroativa (meses anteriores) e descontados.
-export function TitulosComissaoModal({ titulo, subtitulo, titulos, retroativos, onFechar }) {
+// carregarTitulos (opcional): lê os títulos do mês direto do arquivo quando o cálculo salvo não
+// guardou a lista (meses calculados antes da conferência de retroativos existir).
+export function TitulosComissaoModal({ titulo, subtitulo, titulos: titulosSalvos, retroativos, onFechar, carregarTitulos }) {
   const [aba, setAba] = useState('mes')
   const [busca, setBusca] = useState('')
+  const [titulosVivos, setTitulosVivos] = useState(null)
+  const [carregando, setCarregando] = useState(false)
+  const [erroCarga, setErroCarga] = useState(null)
   const lista = Array.isArray(retroativos) ? retroativos : []
+  const lidosDoArquivo = !titulosSalvos?.linhas && !!carregarTitulos
+  useEffect(() => {
+    if (!lidosDoArquivo) return
+    let ativo = true
+    setCarregando(true)
+    carregarTitulos()
+      .then(t => { if (ativo) setTitulosVivos(t) })
+      .catch(err => { if (ativo) setErroCarga(err.message || String(err)) })
+      .finally(() => { if (ativo) setCarregando(false) })
+    return () => { ativo = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const titulos = titulosSalvos?.linhas ? titulosSalvos : titulosVivos
 
   const colunas = titulos?.colunas || lista.find(e => e.colunas)?.colunas || []
   const grupos = useMemo(() => {
@@ -151,6 +163,11 @@ export function TitulosComissaoModal({ titulo, subtitulo, titulos, retroativos, 
               className="pl-7 pr-2 py-1.5 text-xs border border-slate-200 rounded-md w-64" />
           </div>
         </div>
+        {aba === 'mes' && lidosDoArquivo && !carregando && !erroCarga && (
+          <p className="mx-5 mt-2 text-[11px] text-sky-700 bg-sky-50 border border-sky-200 rounded-md px-3 py-1.5">
+            Títulos lidos do arquivo agora (o cálculo salvo não guardou a lista). Se algum título foi lançado depois do pagamento, ele aparece aqui e vai para "Pagos retroativos" no próximo Calcular.
+          </p>
+        )}
         {aba !== 'mes' && mesesSemTitulos.length > 0 && (
           <div className="mx-5 mt-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 text-amber-700 text-[11px]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
@@ -161,9 +178,14 @@ export function TitulosComissaoModal({ titulo, subtitulo, titulos, retroativos, 
           </div>
         )}
         <div className="p-5 pt-3 overflow-auto">
-          {filtrados.length === 0 ? (
+          {aba === 'mes' && carregando ? (
+            <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Lendo os títulos do arquivo...</p>
+          ) : aba === 'mes' && erroCarga ? (
+            <p className="text-xs text-rose-600">Erro ao ler os títulos: {erroCarga}</p>
+          ) : filtrados.length === 0 ? (
             <p className="text-xs text-slate-400">
               {aba === 'mes' ? (titulos?.linhas ? 'Nenhum título.' : 'Os títulos deste cálculo não foram guardados — calcule de novo para ver.')
+                : lista.length === 0 ? 'A conferência dos meses anteriores é feita ao clicar em Calcular — os títulos pagos com data retroativa e os descontados aparecem aqui depois disso.'
                 : aba === 'retro' ? 'Nenhum título pago com data retroativa.' : 'Nenhum título descontado.'}
             </p>
           ) : (

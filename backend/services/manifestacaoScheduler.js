@@ -12,7 +12,7 @@ import cron from 'node-cron'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 import { encerrarPeriodoManifestacao } from './manifestacaoService.js'
 import { enviarEmail } from './emailService.js'
-import { reservarExecucaoDoDia } from './projetosEmailConfig.js'
+import { reservarExecucaoDoDia, PORTAL_URL } from './projetosEmailConfig.js'
 import { batimento, registrar } from './monitorRotinas.js'
 
 function diasEntre(hojeIso, prazoIso) {
@@ -34,7 +34,7 @@ async function enviarLembretes(supabaseAdmin, projeto, diasAntes) {
     .eq('projeto_id', projeto.id)
   const emailsQueJaManifestaram = new Set((jaManifestaram || []).map(m => m.usuario_email))
 
-  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000'
+  const frontendUrl = PORTAL_URL // links sempre para o portal publicado
 
   for (const c of convidados) {
     const usuario = c.usuarios
@@ -51,7 +51,7 @@ async function enviarLembretes(supabaseAdmin, projeto, diasAntes) {
       html: `<p>Olá, ${usuario.nome || ''}.</p>
         <p>O Período de Manifestação do projeto <strong>${projeto.nome}</strong> encerra em <strong>${diasAntes} dia(s)</strong> (prazo: ${projeto.manifestacao_prazo}).</p>
         <p>Acesse o projeto para registrar sua manifestação ou dar seu "De Acordo":<br/>
-        <a href="${frontendUrl}/projetos/${projeto.id}">${frontendUrl}/projetos/${projeto.id}</a></p>`,
+        <a href="${frontendUrl}/projetos/detalhe/${projeto.id}">${frontendUrl}/projetos/detalhe/${projeto.id}</a></p>`,
     }).catch(err => console.error('[Manifestação] Erro ao enviar lembrete:', err.message))
   }
 }

@@ -1263,8 +1263,8 @@ export default function PoliticaComissao() {
                     </label>
                     <p className="text-[11px] text-slate-400">
                       0 = não confere. Ao calcular o mês, o sistema relê esses meses anteriores já processados com o arquivo de hoje: se apareceu valor
-                      novo (ex: título pago com data retroativa) paga a diferença; se o valor diminuiu (título estornado), desconta. Os títulos de cada mês
-                      ficam guardados e aparecem na calculadora da comissão (Pagos no mês / Pagos retroativos / Descontados).
+                      novo (ex: título pago com data retroativa) paga a diferença; se o valor diminuiu (título estornado), desconta. A conferência de cada
+                      mês aparece na calculadora da comissão.
                     </p>
                   </div>
                 )}
