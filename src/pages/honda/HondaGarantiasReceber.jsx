@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react'
-import { Bike, RefreshCw, AlertTriangle, ShieldCheck, Wrench, Building2, X, Info, Wallet, CalendarClock, CalendarCheck2, Settings, Plus, Trash2 } from 'lucide-react'
+import { Bike, RefreshCw, AlertTriangle, ShieldCheck, Wrench, Building2, X, Info, Wallet, CalendarClock, CalendarCheck2, Settings, Plus, Trash2, BarChart2 } from 'lucide-react'
+import HondaResumoGarantias from './HondaResumoGarantias'
 import { supabase, apiService } from '../../services/supabaseClient'
 import { useAuth } from '../../context/AuthContext'
 
@@ -7,7 +8,6 @@ import { useAuth } from '../../context/AuthContext'
 const PERM_TELA = 'honda/contas-a-receber'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
-const CACHE_KEY = 'honda_garantias_a_receber_cache'
 
 // A resposta da API ainda não tem um formato mapeado — tenta achar a lista de
 // registros dentro do JSON (array na raiz, ou primeira propriedade que seja um array).
@@ -19,13 +19,6 @@ function extrairLista(data) {
     }
   }
   return null
-}
-
-function lerCache() {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch { return null }
 }
 
 // Colunas de data (emissão, vencimento) vêm da API em formatos variados — converte para dd/mm/aaaa.
@@ -177,6 +170,8 @@ function SeletorStatus({ valor, statusLista, onChange, className = '' }) {
 
 // Uma aba por portador — mesma categorização usada em categoriaDoRegistro().
 const ABAS_PORTADOR = [
+  // Não é um portador: aba de gráficos/resumo das Garantias (primeira aba; sem contador, filtros nem tabela).
+  { key: 'resumo', label: 'Resumo', icon: BarChart2, activeBorder: 'border-violet-600', activeText: 'text-violet-700', activeBadge: 'bg-violet-50 text-violet-600', semContador: true },
   { key: 'garantias', label: 'Garantias', icon: ShieldCheck, activeBorder: 'border-sky-600', activeText: 'text-sky-700', activeBadge: 'bg-sky-50 text-sky-600' },
   { key: 'revisoes', label: 'Revisões Gratuitas', icon: Wrench, activeBorder: 'border-amber-600', activeText: 'text-amber-700', activeBadge: 'bg-amber-50 text-amber-600' },
   { key: 'seguradoras', label: 'Seguradoras', icon: Building2, activeBorder: 'border-emerald-600', activeText: 'text-emerald-700', activeBadge: 'bg-emerald-50 text-emerald-600' },
@@ -184,7 +179,20 @@ const ABAS_PORTADOR = [
 
 const LABEL_CATEGORIA = Object.fromEntries(ABAS_PORTADOR.map(a => [a.key, a.label]))
 const LABEL_CATEGORIA_SINGULAR = { garantias: 'Garantia', revisoes: 'Revisão Gratuita', seguradoras: 'Seguradora' }
+const MES_ANO_RE = /^(\d{2})\/(\d{2})\/(\d{4})/
 const LINHAS_POR_PAGINA = 200
+
+// Colunas visíveis na tabela das abas, em ordem, com o rótulo exibido (o nome vem da API: nomefantasia, pessoa...).
+const COLUNAS_TABELA = [
+  { re: /fantasia/i, rotulo: 'Empresa' },
+  { re: /^pessoa$/i, rotulo: 'Pessoa' },
+  { re: /^documento.?parcela$/i, rotulo: 'Nº do Título' },
+  { re: /^nota.?fiscal$/i, rotulo: 'Nota Fiscal' },
+  { re: /^origem.?documento$/i, rotulo: 'Nº do Documento' },
+  { re: /^vencimento$/i, rotulo: 'Vencimento' },
+  { re: /^aberto$/i, rotulo: 'Aberto' },
+]
+const rotuloColuna = (c) => COLUNAS_TABELA.find(({ re }) => re.test(c))?.rotulo || c
 const SEM_STATUS = '__sem_status__'
 
 // Cards de resumo exibidos dentro da aba ativa — clicáveis, funcionam como filtro da tabela.
@@ -299,6 +307,7 @@ function ModalEditarTitulo({ row, titulos, categoria, anotacao, statusLista, onS
   const [situacao, setSituacao] = useState(anotacao?.situacao ?? '')
   const [sinistro, setSinistro] = useState(anotacao?.numero_sinistro ?? '')
   const [sg, setSg] = useState(anotacao?.numero_sg ?? '')
+  const [dataEnvio, setDataEnvio] = useState(anotacao?.data_envio ?? '')
   const [salvando, setSalvando] = useState(false)
   const d = dadosChave(row)
   const temSinistro = categoria === 'seguradoras'
@@ -306,7 +315,7 @@ function ModalEditarTitulo({ row, titulos, categoria, anotacao, statusLista, onS
 
   const salvar = async () => {
     setSalvando(true)
-    const campos = { status_id: statusId, situacao: situacao.trim() }
+    const campos = { status_id: statusId, situacao: situacao.trim(), data_envio: dataEnvio }
     if (temSinistro) campos.numero_sinistro = sinistro.trim()
     if (temSg) campos.numero_sg = sg.trim()
     const ok = await onSalvar(row, categoria, campos)
@@ -357,7 +366,7 @@ function ModalEditarTitulo({ row, titulos, categoria, anotacao, statusLista, onS
       </div>
       {os && titulos.length > 1 && (
         <p className="text-[11px] text-blue-600 bg-blue-50 border border-blue-200 rounded-md px-3 py-2 mb-4">
-          O Status e a Situação valem para todas as notas fiscais desta OS (peças e serviços).
+          A Data de Envio, o Status e a Situação valem para todas as notas fiscais desta OS (peças e serviços).
         </p>
       )}
       {temSg && (
@@ -372,6 +381,8 @@ function ModalEditarTitulo({ row, titulos, categoria, anotacao, statusLista, onS
           <input type="text" value={sinistro} onChange={(e) => setSinistro(e.target.value)} className={`${INPUT_CLS} w-full mb-4 !py-1.5`} placeholder="Número do sinistro..." />
         </>
       )}
+      <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1 block">Data de Envio</label>
+      <input type="date" value={dataEnvio} onChange={(e) => setDataEnvio(e.target.value)} className={`${INPUT_CLS} block w-48 mb-4 !py-1.5`} />
       <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1 block">Status</label>
       <SeletorStatus valor={statusId} statusLista={statusLista} onChange={setStatusId} className="w-full mb-4 !py-1.5" />
       <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1 block">Situação</label>
@@ -394,9 +405,12 @@ export default function HondaGarantiasReceber() {
   const podeGerenciarStatus = hasActionOrDefault(PERM_TELA, 'gerenciar_status')
   const podeExcluirStatus = hasActionOrDefault(PERM_TELA, 'excluir_status')
 
-  const cacheInicial = lerCache()
-  const [dados, setDados] = useState(cacheInicial?.dados ?? null)
-  const [ultimaConsulta, setUltimaConsulta] = useState(cacheInicial?.consultadoEm ?? null)
+  // A última consulta fica no Supabase (igual para todos): carregada ao abrir a tela, renovada sozinha às 5h
+  // e pelo botão "Atualizar".
+  const [dados, setDados] = useState(null)
+  const [ultimaConsulta, setUltimaConsulta] = useState(null)
+  const [origemConsulta, setOrigemConsulta] = useState(null) // 'automatica' | 'manual'
+  const [carregandoInicial, setCarregandoInicial] = useState(true)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
   const [filtroCategoria, setFiltroCategoria] = useState(() => abasVisiveis[0]?.key ?? 'garantias') // 'garantias' | 'revisoes' | 'seguradoras' — aba ativa (sempre uma das abas liberadas)
@@ -436,7 +450,7 @@ export default function HondaGarantiasReceber() {
 
   const statusPorId = useMemo(() => Object.fromEntries(statusLista.map(s => [s.id, s])), [statusLista])
 
-  // campos: { numero_sinistro?, status_id?, situacao? } — só os informados mudam; o resto da anotação é preservado.
+  // campos: { numero_sg?, numero_sinistro?, data_envio?, status_id?, situacao? } — só os informados mudam; o resto da anotação é preservado.
   const salvarAnotacao = async (row, categoria, campos) => {
     const chave = chaveDoRegistro(row)
     const atual = anotacoes[chave] || {}
@@ -449,6 +463,7 @@ export default function HondaGarantiasReceber() {
       numero_sg: atual.numero_sg ?? null,
       status_id: atual.status_id ?? null,
       situacao: atual.situacao ?? null,
+      data_envio: atual.data_envio ?? null,
       ...normalizados,
     }
     try {
@@ -466,49 +481,58 @@ export default function HondaGarantiasReceber() {
     else { setSortCol(col); setSortDir('asc') }
   }
 
-  // Só busca na API quando o usuário clica em "Atualizar" — nunca ao abrir a tela.
-  // Enquanto isso, mostra os dados da última consulta salvos localmente.
+  // GET = última consulta gravada; POST (/atualizar) = consulta o MicroWork agora e grava para todos.
+  // O servidor também apaga as anotações dos títulos que saíram da API (pagos/baixados).
+  const chamarApi = useCallback(async (metodo, sufixo = '') => {
+    const { data: sessao } = await supabase.auth.getSession()
+    const token = sessao.session?.access_token
+    const r = await fetch(`${BACKEND_URL}/api/honda/contas-a-receber${sufixo}`, {
+      method: metodo,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}))
+      throw new Error(body.message || body.error || `Erro ${r.status} ao consultar a API.`)
+    }
+    return r.json()
+  }, [])
+
+  const aplicarConsulta = useCallback((resp) => {
+    setDados(resp.dados ?? null)
+    setUltimaConsulta(resp.consultadoEm ?? null)
+    setOrigemConsulta(resp.origem ?? null)
+    setPaginasVisiveis(1)
+  }, [])
+
+  // Ao abrir a tela: mostra a última consulta gravada (sem chamar o MicroWork).
+  useEffect(() => {
+    let cancelado = false
+    ;(async () => {
+      try {
+        const resp = await chamarApi('GET')
+        if (!cancelado) aplicarConsulta(resp)
+      } catch (e) {
+        if (!cancelado) setErro(e.message || String(e))
+      } finally {
+        if (!cancelado) setCarregandoInicial(false)
+      }
+    })()
+    return () => { cancelado = true }
+  }, [chamarApi, aplicarConsulta])
+
+  // Botão "Atualizar" (manual).
   const carregar = useCallback(async () => {
     setLoading(true)
     setErro(null)
     try {
-      const { data: sessao } = await supabase.auth.getSession()
-      const token = sessao.session?.access_token
-      const r = await fetch(`${BACKEND_URL}/api/honda/contas-a-receber`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-      if (!r.ok) {
-        const body = await r.json().catch(() => ({}))
-        throw new Error(body.message || body.error || `Erro ${r.status} ao consultar a API.`)
-      }
-      const data = await r.json()
-      const agora = new Date().toISOString()
-      setDados(data)
-      setUltimaConsulta(agora)
-      setPaginasVisiveis(1)
-      // Títulos que saíram da API (pagos/baixados) perdem a anotação; os que seguem em aberto mantêm.
-      // Só limpa se a API trouxe títulos — resposta vazia/estranha nunca apaga nada.
-      const emAberto = (extrairLista(data) || []).filter(row => categoriaDoRegistro(row) !== null)
-      if (emAberto.length > 0) {
-        try {
-          await apiService.limparHondaAnotacoesBaixadas(emAberto.map(chaveDoRegistro))
-          await carregarAnotacoes()
-        } catch (e) {
-          setErro(`Consulta atualizada, mas a limpeza das anotações falhou: ${e.message || e}`)
-        }
-      }
-      // Cache é só conveniência: se estourar a cota do localStorage, a consulta continua válida.
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ dados: data, consultadoEm: agora }))
-      } catch {
-        try { localStorage.removeItem(CACHE_KEY) } catch { /* ignora */ }
-      }
+      aplicarConsulta(await chamarApi('POST', '/atualizar'))
+      await carregarAnotacoes() // o servidor pode ter removido anotações de títulos baixados
     } catch (e) {
       setErro(e.message || String(e))
     } finally {
       setLoading(false)
     }
-  }, [carregarAnotacoes])
+  }, [chamarApi, aplicarConsulta, carregarAnotacoes])
 
   // Só Garantias, Revisões Gratuitas e Seguradoras — o restante é descartado.
   // E só das abas liberadas ao grupo do usuário — dados de aba sem permissão nunca chegam à tela.
@@ -536,10 +560,43 @@ export default function HondaGarantiasReceber() {
   const colunasBusca = colunas.filter(c => /nota.?fiscal|origem|documento|parcela/i.test(c) && !/valor/i.test(c))
   const chaveColunasBusca = colunasBusca.join('|') // dependência estável para o useMemo da lista
   // Origem, Portador, ValorParcela, DocumentoParcela e Emissão só aparecem dentro da janela de edição (engrenagem).
-  const colunasTabela = colunas.filter(c => !/^(origem|portador|valor.?parcela|documento.?parcela|emiss[aã]o)$/i.test(c))
+  const emResumo = filtroCategoria === 'resumo'
+  // Resumo: filtro por categoria (Todos ou uma das abas liberadas ao grupo; listaCompleta já só tem essas).
+  const [resumoCategoria, setResumoCategoria] = useState('todos')
+  const resumoOpcoes = abasVisiveis.filter(a => !a.semContador)
+  useEffect(() => {
+    if (resumoCategoria !== 'todos' && !resumoOpcoes.some(a => a.key === resumoCategoria)) setResumoCategoria('todos')
+  }, [chaveAbasVisiveis, resumoCategoria]) // eslint-disable-line react-hooks/exhaustive-deps
+  const resumoRows = useMemo(
+    () => (emResumo && listaCompleta
+      ? listaCompleta.filter(r => resumoCategoria === 'todos' || categoriaDoRegistro(r) === resumoCategoria)
+      : []),
+    [emResumo, listaCompleta, resumoCategoria]
+  )
+  const resumoGetValor = useCallback((row) => (colunaValor ? (parseValor(row[colunaValor]) || 0) : 0), [colunaValor])
+  const resumoGetVenc = useCallback((row) => {
+    const f = colunaVencimento ? formatarData(row[colunaVencimento]) : null
+    const m = f && f.match(MES_ANO_RE)
+    return m ? `${m[3]}-${m[2]}` : null
+  }, [colunaVencimento])
+  // Status e Situação gravados (por Empresa + OS) de cada título, para a tabela de detalhe do Resumo.
+  const resumoGetAnotacao = useCallback((row) => {
+    const an = anotacoes[chaveDoRegistro(row)]
+    return { tipo: LABEL_CATEGORIA_SINGULAR[categoriaDoRegistro(row)] || '', status: an?.status_id ? statusPorId[an.status_id] : undefined, situacao: an?.situacao || '', dataEnvio: an?.data_envio ? formatarData(an.data_envio) : '', numeroSg: an?.numero_sg || '', numeroSinistro: an?.numero_sinistro || '' }
+  }, [anotacoes, statusPorId])
+  const resumoGetEmpresa = useCallback((row) => (colunaEmpresa ? String(row[colunaEmpresa] ?? '').trim() : ''), [colunaEmpresa])
 
-  // A engrenagem da linha (aba Garantias) fica antes de "Nome Fantasia"; sem essa coluna, vai para o início.
-  const colunaAntesEngrenagem = colunas.find(c => /fantasia/i.test(c)) || colunas[0] || null
+  // Colunas da tabela (iguais nas 3 abas), nesta ordem: engrenagem, Empresa, Pessoa, Nº do Título, Nota Fiscal,
+  // Nº do Documento, Vencimento, Aberto — depois Status, Situação, Nº SG/Sinistro e, por último, Data de Envio. O resto (Origem, Portador, ValorParcela, Emissão)
+  // só aparece dentro da janela de edição/visualização.
+  const colunasTabela = useMemo(() => {
+    const ordem = COLUNAS_TABELA.map(({ re }) => colunas.find(c => re.test(c)) || null)
+    if (!ordem[0] && colunaEmpresa) ordem[0] = colunaEmpresa
+    return ordem.filter(Boolean)
+  }, [colunas, colunaEmpresa])
+
+  // A engrenagem da linha fica na primeira coluna da tabela (antes da Empresa).
+  const colunaAntesEngrenagem = colunasTabela[0] || null
   const filtroAvancadoAtivo = !!(filtroEmpresa.trim() || filtroStatus || filtroBusca.trim())
   const limparFiltroAvancado = () => {
     setFiltroEmpresa('')
@@ -705,7 +762,18 @@ export default function HondaGarantiasReceber() {
           {ultimaConsulta && (
             <span className="text-[10px] text-slate-400">
               Última consulta: <strong className="text-slate-500">{new Date(ultimaConsulta).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</strong>
+              {origemConsulta && <> · {origemConsulta === 'automatica' ? 'automática' : 'manual'}</>}
             </span>
+          )}
+          {podeAtualizar && (
+            <button
+              onClick={carregar}
+              disabled={loading}
+              className="flex items-center gap-2 bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2 rounded-md shadow-sm transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              {loading ? 'Atualizando...' : 'Atualizar'}
+            </button>
           )}
           {podeGerenciarStatus && (
             <button
@@ -715,16 +783,6 @@ export default function HondaGarantiasReceber() {
               className="p-2 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors"
             >
               <Settings className="h-4 w-4" />
-            </button>
-          )}
-          {podeAtualizar && (
-            <button
-              onClick={carregar}
-              disabled={loading}
-              className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-4 py-2 rounded-md shadow-sm transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? 'Atualizando...' : 'Atualizar'}
             </button>
           )}
         </div>
@@ -762,7 +820,7 @@ export default function HondaGarantiasReceber() {
         <div className="!mt-2">
           <div className="flex gap-1 border-b border-slate-200">
             {abasVisiveis.map(aba => {
-              const info = categorias[aba.key]
+              const info = categorias[aba.key] || { qtd: 0 }
               const Icon = aba.icon
               const ativo = filtroCategoria === aba.key
               return (
@@ -774,12 +832,11 @@ export default function HondaGarantiasReceber() {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   {aba.label}
-                  <span className={`text-[10px] font-bold rounded-full px-1.5 leading-4 ${ativo ? aba.activeBadge : 'bg-slate-100 text-slate-400'}`}>{info.qtd}</span>
                 </button>
               )
             })}
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+          {!emResumo && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
             {CARDS_RESUMO.map(cardCfg => {
               const info = resumoAbaAtiva[cardCfg.key ?? 'total']
               const CardIcon = cardCfg.icon
@@ -802,11 +859,11 @@ export default function HondaGarantiasReceber() {
                 </button>
               )
             })}
-          </div>
+          </div>}
         </div>
       )}
 
-      {listaCompleta && listaCompleta.length > 0 && (
+      {!emResumo && listaCompleta && listaCompleta.length > 0 && (
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
           <div className="px-4 py-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -862,11 +919,26 @@ export default function HondaGarantiasReceber() {
           <div className="p-3 bg-slate-100 rounded-full">
             <Bike className="h-6 w-6 text-slate-400" />
           </div>
-          <p className="text-sm font-semibold text-slate-500">Nenhuma consulta feita ainda</p>
-          <p className="text-xs text-slate-400">
-            {podeAtualizar ? 'Clique em "Atualizar" para buscar os dados.' : 'Peça a quem tem permissão para atualizar os dados.'}
-          </p>
+          <p className="text-sm font-semibold text-slate-500">{carregandoInicial ? 'Carregando a última consulta...' : 'Nenhuma consulta gravada ainda'}</p>
+          {!carregandoInicial && (
+            <p className="text-xs text-slate-400">
+              A atualização automática roda todo dia às 5h.{' '}
+              {podeAtualizar ? 'Para buscar agora, clique em "Atualizar".' : 'Para buscar agora, peça a quem tem permissão para atualizar.'}
+            </p>
+          )}
         </div>
+      ) : emResumo ? (
+        <HondaResumoGarantias
+          rows={resumoRows}
+          getVenc={resumoGetVenc}
+          getValor={resumoGetValor}
+          getEmpresa={resumoGetEmpresa}
+          getAnotacao={resumoGetAnotacao}
+          StatusBadge={StatusBadge}
+          categoria={resumoCategoria}
+          onCategoria={setResumoCategoria}
+          opcoes={resumoOpcoes.map(a => ({ key: a.key, label: a.label }))}
+        />
       ) : lista ? (
         lista.length === 0 ? (
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-16 flex flex-col items-center gap-3">
@@ -888,7 +960,7 @@ export default function HondaGarantiasReceber() {
                         className={`p-3 whitespace-nowrap cursor-pointer select-none hover:bg-slate-100 hover:text-slate-600 transition-colors ${COLUNA_MOEDA_RE.test(c) ? 'text-right' : ''}`}
                       >
                         <span className={`flex items-center gap-1 ${COLUNA_MOEDA_RE.test(c) ? 'justify-end' : ''}`}>
-                          {c}
+                          {rotuloColuna(c)}
                           <span className={sortColEfetivo === c ? 'text-blue-500' : 'text-slate-300'}>
                             {sortColEfetivo === c ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
                           </span>
@@ -896,7 +968,7 @@ export default function HondaGarantiasReceber() {
                       </th>
                     </React.Fragment>
                   ))}
-                  {(filtroCategoria === 'seguradoras' ? ['Nº Sinistro', 'Status', 'Situação'] : filtroCategoria === 'garantias' ? ['Nº SG', 'Status', 'Situação'] : ['Status', 'Situação']).map(l => (
+                  {['Status', 'Situação', ...(filtroCategoria === 'seguradoras' ? ['Nº Sinistro'] : filtroCategoria === 'garantias' ? ['Nº SG'] : []), 'Data de Envio'].map(l => (
                     <th key={l} className="p-3 whitespace-nowrap text-blue-500 bg-blue-50/50">{l}</th>
                   ))}
                 </tr>
@@ -913,7 +985,7 @@ export default function HondaGarantiasReceber() {
                         <React.Fragment key={c}>
                           {podeEditar && c === colunaAntesEngrenagem && (
                             <td className="p-2 bg-blue-50/30">
-                              <button type="button" title="Editar status e situação" onClick={() => setTituloEditando(row)} className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-white">
+                              <button type="button" title="Editar data de envio, status e situação" onClick={() => setTituloEditando(row)} className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-white">
                                 <Settings className="h-4 w-4" />
                               </button>
                             </td>
@@ -928,14 +1000,15 @@ export default function HondaGarantiasReceber() {
                       const an = anotacoes[chaveDoRegistro(row)]
                       return (
                         <>
+                          <td className="p-3 whitespace-nowrap bg-blue-50/30"><StatusBadge status={statusPorId[an?.status_id]} /></td>
+                          <td className="p-3 bg-blue-50/30 min-w-[14rem] max-w-[20rem] whitespace-pre-wrap break-words">{an?.situacao || '—'}</td>
                           {filtroCategoria === 'seguradoras' && (
                             <td className="p-3 whitespace-nowrap bg-blue-50/30">{an?.numero_sinistro || '—'}</td>
                           )}
                           {filtroCategoria === 'garantias' && (
                             <td className="p-3 whitespace-nowrap bg-blue-50/30">{an?.numero_sg || '—'}</td>
                           )}
-                          <td className="p-3 whitespace-nowrap bg-blue-50/30"><StatusBadge status={statusPorId[an?.status_id]} /></td>
-                          <td className="p-3 bg-blue-50/30 min-w-[14rem] max-w-[20rem] whitespace-pre-wrap break-words">{an?.situacao || '—'}</td>
+                          <td className="p-3 whitespace-nowrap bg-blue-50/30">{an?.data_envio ? formatarData(an.data_envio) : '—'}</td>
                         </>
                       )
                     })()}
@@ -971,7 +1044,7 @@ export default function HondaGarantiasReceber() {
         </div>
       )}
 
-      {lista && (
+      {lista && !emResumo && (
         <p className="text-[10px] text-slate-400">
           {lista.length} registro(s)
           {listaCompleta && (

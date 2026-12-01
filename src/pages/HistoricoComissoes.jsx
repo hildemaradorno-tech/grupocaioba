@@ -15,6 +15,7 @@ import { montarNotaFiscalPj, montarHtmlNotaFiscal, montarPaginasCalculoPj, chave
 import TabelaNotaFiscal from '../components/TabelaNotaFiscal'
 import AnexoPjSlot from '../components/AnexoPjSlot'
 import VisualizadorAnexosPj from '../components/VisualizadorAnexosPj'
+import { ResumoRetroativos, TitulosComissaoModal, temConferencia } from '../components/RetroativosComissao'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
 
 
@@ -421,6 +422,7 @@ export default function HistoricoComissoes() {
   const [nfEmissao, setNfEmissao] = useState(null) // { loteId, funcionarioId } — janela Nota Fiscal do PJ (botão ao lado do Revisado)
   const [gerandoNfPdf, setGerandoNfPdf] = useState(false) // linha "Variáveis" (Regra PJ) aberta no Visualizar
   const [colunaModal, setColunaModal] = useState(null)
+  const [titulosModal, setTitulosModal] = useState(null) // títulos pagos / retroativos / descontados
   const [lotesMap, setLotesMap] = useState({})
   const [selecionados, setSelecionados] = useState(new Set())
   const [lotesSelecionadosProcessamento, setLotesSelecionadosProcessamento] = useState(new Set())
@@ -1301,7 +1303,7 @@ export default function HistoricoComissoes() {
 
   // Modal "Base de Cálculo" de uma linha do Detalhe do Cálculo (também aberto pela aba Nota Fiscal).
   const temBaseCalculo = (r) => !(r.politica?.usa_faixa === 'SIM' && r.politica.regra_comissao?.id)
-    && (r.detalhe_calculo?.valorPorColuna?.length > 0 || r.detalhe_empresas?.length > 0 || r.detalhe_calculo?.bonificacao || r.detalhe_calculo?.percentualPj)
+    && (r.detalhe_calculo?.valorPorColuna?.length > 0 || r.detalhe_empresas?.length > 0 || r.detalhe_calculo?.bonificacao || r.detalhe_calculo?.percentualPj || temConferencia(r.detalhe_calculo))
   const abrirBaseCalculo = (r) => setColunaModal({
     baseNome: r.politica?.base_calculo?.nome,
     colunas: r.politica?.pj_percentual ? [] : (r.detalhe_calculo?.valorPorColuna || []),
@@ -1311,6 +1313,13 @@ export default function HistoricoComissoes() {
     // Detalhe por empresa fica dentro deste modal (não abaixo da descrição).
     empresas: (Array.isArray(r.detalhe_empresas) ? r.detalhe_empresas : [])
       .map(d => ({ empresa: d.empresa, base: fmtValorBase(r.politica?.base_calculo, d.valorBase), valorComissao: d.valorComissao })),
+    // Conferência de pagamentos retroativos + títulos do mês (política com "Conferir retroativos").
+    conferencia: temConferencia(r.detalhe_calculo) ? {
+      retroativos: r.detalhe_calculo.retroativos || [], retroTotal: r.detalhe_calculo.retroTotal, titulos: r.detalhe_calculo.titulos || null,
+      rotulo: `${r.funcionarioNome || r.funcionario?.nome_funcionario || ''} — ${codigoPolitica(r.politica) ? `${codigoPolitica(r.politica)} ` : ''}${r.politica?.descricao_comissao || ''}`,
+      periodo: r.periodo_inicio && r.periodo_fim ? `${fmtDiaMes(r.periodo_inicio)} a ${fmtDiaMes(r.periodo_fim)}` : '',
+    } : null,
+    valorComissao: r.valor_comissao,
   })
   // Aba Nota Fiscal: calculadora (ou olho, nas Variáveis) ao lado de cada regra, igual ao Detalhe do Cálculo.
   const botaoCalculoNf = (l) => {
@@ -2190,7 +2199,7 @@ export default function HistoricoComissoes() {
 
       {colunaModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setColunaModal(null)}>
-          <div className={`bg-white rounded-lg border border-slate-200 w-full ${colunaModal.bonificacao ? 'max-w-[860px]' : colunaModal.percentualPj ? 'max-w-[680px]' : 'max-w-[440px]'} shadow-xl overflow-hidden`} onClick={e => e.stopPropagation()}>
+          <div className={`bg-white rounded-lg border border-slate-200 w-full ${colunaModal.bonificacao ? 'max-w-[860px]' : colunaModal.percentualPj ? 'max-w-[680px]' : colunaModal.conferencia ? 'max-w-[560px]' : 'max-w-[440px]'} shadow-xl overflow-hidden`} onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Calculator className="h-4 w-4 text-blue-600" /> Base de Cálculo
@@ -2233,9 +2242,23 @@ export default function HistoricoComissoes() {
                 <span className="text-slate-700">Total (Base de Cálculo)</span>
                 <span className="font-mono text-blue-700">{fmtBRL(colunaModal.total)}</span>
               </div>
+              {colunaModal.conferencia && (
+                <>
+                  <ResumoRetroativos retroativos={colunaModal.conferencia.retroativos} retroTotal={colunaModal.conferencia.retroTotal}
+                    valorComissao={colunaModal.valorComissao} temTitulos onVerTitulos={() => setTitulosModal(colunaModal.conferencia)} />
+                  <div className="flex items-center justify-between px-3 py-2 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-bold">
+                    <span className="text-slate-700">Valor da Comissão</span>
+                    <span className="font-mono text-emerald-700">{fmtBRL(colunaModal.valorComissao)}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
+      )}
+      {titulosModal && (
+        <TitulosComissaoModal titulo="Títulos da comissão" subtitulo={[titulosModal.rotulo, titulosModal.periodo].filter(Boolean).join(' · ')}
+          titulos={titulosModal.titulos} retroativos={titulosModal.retroativos} onFechar={() => setTitulosModal(null)} />
       )}
 
     </div>

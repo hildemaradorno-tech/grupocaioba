@@ -175,7 +175,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
           </div>
         </div>
         <p className="text-[11px] text-slate-400 mb-2">Nenhuma marcada = o usuário não vê dados de nenhuma empresa.</p>
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-[26rem] overflow-y-auto pr-1">
           {porAgrupamento.map(([ag, lista]) => {
             const marcadas = lista.filter(e => acessos.empresas.has(e.id)).length
             const todas = marcadas === lista.length
@@ -188,7 +188,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
                   <span className="text-sm font-semibold text-slate-700">{ag}</span>
                   <span className="ml-auto text-[11px] text-slate-400">{marcadas}/{lista.length}</span>
                 </label>
-                <div className="p-1.5 pl-6 grid grid-cols-1 sm:grid-cols-2 gap-0.5">
+                <div className="p-1.5 pl-6 grid grid-cols-1 sm:grid-cols-3 gap-0.5">
                   {lista.map(e => (
                     <label key={e.id} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
                       <input type="checkbox" checked={acessos.empresas.has(e.id)} onChange={() => alternar('empresas', e.id)} className="w-3.5 h-3.5 rounded accent-blue-600" />
@@ -213,7 +213,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
           Todos = sem restrição; Individual = só os marcados; Padrão = sem configuração (em Gestão de Projetos vê só os projetos em que é responsável).
         </p>
         {acessos.deptoModo === 'INDIVIDUAL' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-0.5 max-h-48 overflow-y-auto border border-slate-200 rounded-md p-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 max-h-72 overflow-y-auto border border-slate-200 rounded-md p-1.5">
             {departamentos.map(d => (
               <label key={d} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
                 <input type="checkbox" checked={acessos.deptos.has(d)} onChange={() => alternar('deptos', d)} className="w-3.5 h-3.5 rounded accent-blue-600" />
@@ -232,7 +232,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
         </div>
         <p className="text-[11px] text-slate-400 mb-2">Todos = sem restrição; Individual = só os marcados (Configurações → Setor de Serviços).</p>
         {acessos.setorModo === 'INDIVIDUAL' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-0.5 max-h-48 overflow-y-auto border border-slate-200 rounded-md p-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 max-h-72 overflow-y-auto border border-slate-200 rounded-md p-1.5">
             {setores.map(st => (
               <label key={st.id} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
                 <input type="checkbox" checked={acessos.setores.has(st.id)} onChange={() => alternar('setores', st.id)} className="w-3.5 h-3.5 rounded accent-blue-600" />
@@ -474,8 +474,9 @@ export default function Usuarios() {
     }
   }
 
+  // Com funcionário vinculado, o cargo é sempre o atual do funcionário (cadastro de Funcionários)
   const handleEdit = (usuario) => {
-    setForm({ nome: usuario.nome, nome_completo: usuario.nome_completo || '', email: usuario.email, senha: '', senhaConfirm: '', grupo_id: usuario.grupo_id || '', cargo_id: usuario.cargo_id || '', funcionario_id: usuario.funcionario_id || '', empresas_vinculo: usuario.empresas_vinculo || [] })
+    setForm({ nome: usuario.nome, nome_completo: usuario.nome_completo || '', email: usuario.email, senha: '', senhaConfirm: '', grupo_id: usuario.grupo_id || '', cargo_id: (usuario.funcionario_id && funcionarioPorId.get(usuario.funcionario_id)?.cargo_id) || '', funcionario_id: usuario.funcionario_id || '', empresas_vinculo: usuario.empresas_vinculo || [] })
     setEditingId(usuario.id)
     setAbaForm('dados')
     setAcessos(ACESSOS_VAZIO)
@@ -613,7 +614,7 @@ export default function Usuarios() {
       {/* MODAL: CRIAR / EDITAR */}
       {showForm && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-lg border border-slate-200 w-[640px] max-w-full max-h-[90vh] shadow-xl overflow-y-auto my-auto">
+          <div className="bg-white rounded-lg border border-slate-200 w-[920px] max-w-full max-h-[92vh] shadow-xl overflow-y-auto my-auto">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
               <h2 className="text-sm font-bold text-slate-900">
                 {editingId ? 'Editar Usuário' : 'Novo Usuário'}
@@ -639,6 +640,7 @@ export default function Usuarios() {
                 />
               )}
               <div className={abaForm === 'dados' ? 'space-y-3' : 'hidden'}>
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Nome no sistema *</label>
               <input
                 type="text"
                 placeholder="Nome no sistema"
@@ -647,6 +649,7 @@ export default function Usuarios() {
                 required
                 className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Nome completo</label>
               <input
                 type="text"
                 placeholder="Nome completo (usado em documentos, ex.: assinatura da Nota de Débito)"
@@ -654,6 +657,7 @@ export default function Usuarios() {
                 onChange={(e) => setForm({ ...form, nome_completo: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">E-mail *</label>
               <input
                 type="email"
                 placeholder="E-mail"
@@ -662,6 +666,7 @@ export default function Usuarios() {
                 required
                 className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Grupo de acesso</label>
               <select
                 value={form.grupo_id}
                 onChange={(e) => setForm({ ...form, grupo_id: e.target.value })}
@@ -672,6 +677,7 @@ export default function Usuarios() {
                   <option key={g.id} value={g.id}>{g.nome_grupo}{g.is_admin ? ' (Admin)' : ''}</option>
                 ))}
               </select>
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Empresas de que faz parte (só informativo)</label>
               <MultiSearchCombobox
                 value={form.empresas_vinculo}
                 onChange={(ids) => setForm(f => ({ ...f, empresas_vinculo: ids }))}
@@ -684,11 +690,12 @@ export default function Usuarios() {
                 getSearchText={(o) => `${o.nome} ${o.agrupamento}`}
                 resumo={(sel) => textoEmpresas(sel.map(o => o.id))}
               />
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Funcionário vinculado</label>
               <SearchCombobox
                 value={form.funcionario_id}
                 onChange={(id) => {
                   const func = funcionarios.find(f => f.id === id)
-                  setForm(prev => ({ ...prev, funcionario_id: id, cargo_id: func ? (func.cargo_id || '') : prev.cargo_id }))
+                  setForm(prev => ({ ...prev, funcionario_id: id, cargo_id: func ? (func.cargo_id || '') : '' }))
                 }}
                 placeholder="— Nenhum funcionário vinculado —"
                 emptyOptionLabel="— Nenhum funcionário vinculado —"
@@ -702,6 +709,7 @@ export default function Usuarios() {
                 Vincule o funcionário correspondente pra trazer o cargo dele automaticamente (busque por nome, empresa ou cargo).
               </p>
 
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Cargo</label>
               {form.funcionario_id ? (
                 <div className="w-full flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-md bg-slate-50 text-sm text-slate-600">
                   <Link2 className="h-3.5 w-3.5 text-blue-500 shrink-0" title="Vinculado ao funcionário selecionado acima" />
@@ -711,22 +719,14 @@ export default function Usuarios() {
                   )}
                 </div>
               ) : (
-                <SearchCombobox
-                  value={form.cargo_id}
-                  onChange={(id) => setForm({ ...form, cargo_id: id })}
-                  placeholder="— Sem cargo —"
-                  emptyOptionLabel="— Sem cargo —"
-                  searchPlaceholder="Buscar cargo ou empresa..."
-                  notFoundLabel="Nenhum cargo encontrado."
-                  opcoes={[...cargos].sort((a, b) => a.nome_cargo.localeCompare(b.nome_cargo, 'pt-BR') || (a.nome_empresa || '').localeCompare(b.nome_empresa || '', 'pt-BR'))}
-                  getLabel={(o) => <>{o.nome_cargo}{o.nome_empresa ? <span className="text-slate-400"> — {o.nome_empresa}</span> : ''}</>}
-                  getSearchText={(o) => `${o.nome_cargo} ${o.nome_empresa || ''}`}
-                />
+                <div className="w-full px-3 py-2 border border-dashed border-slate-300 rounded-md bg-slate-50 text-sm text-slate-400">
+                  — Sem cargo — vincule o funcionário acima
+                </div>
               )}
               <p className="text-[11px] text-slate-400 -mt-1">
                 {form.funcionario_id
-                  ? 'Cargo definido pelo funcionário vinculado acima — pra trocar, vincule outro funcionário ou desvincule (Nenhum) pra escolher o cargo direto.'
-                  : 'O cargo define quais tarefas de fluxos (BPM) esse usuário pode assumir.'}
+                  ? 'O cargo vem do cadastro de Funcionários e acompanha as mudanças de cargo do funcionário.'
+                  : 'O cargo do usuário vem do cadastro de Funcionários: vincule o funcionário para ele aparecer.'}
               </p>
 
               {!editingId && (

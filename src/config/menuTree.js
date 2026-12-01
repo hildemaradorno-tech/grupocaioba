@@ -252,20 +252,6 @@ export const MENU_TREE = [
     label: 'Controle de Processos',
     children: [
       {
-        // Mesmo padrão da Campanha Pós-Venda: o grupo navega direto pra tela única. A key da tela
-        // (honda/contas-a-receber) é mantida, então o acesso já concedido não muda; cada aba é uma
-        // permissão própria (marcar = pode ver a aba) e os botões são ações em acoesMenu.js.
-        key: '_honda.contas-receber',
-        label: 'Contas a Receber HONDA',
-        navTo: 'honda/contas-a-receber',
-        children: [
-          { key: 'honda/contas-a-receber', label: 'Tela Contas a Receber HONDA' },
-          { key: 'honda/contas-a-receber/garantias', label: 'Aba Garantias' },
-          { key: 'honda/contas-a-receber/revisoes', label: 'Aba Revisões Gratuitas' },
-          { key: 'honda/contas-a-receber/seguradoras', label: 'Aba Seguradoras' },
-        ],
-      },
-      {
         key: '_bpm',
         label: 'Cancelamento/Devolução NF-e',
         navTo: 'bpm/nfe-cancelamento-devolucao',
@@ -420,6 +406,21 @@ export const MENU_TREE = [
         children: [
           { key: 'auditoria-os-aberto/dashboard', label: 'Dashboard' },
           { key: 'auditoria-os-aberto', label: 'Controle' },
+        ],
+      },
+      {
+        // Veio de Controle de Processos (30/11/2026) — keys e endereço (/honda/contas-a-receber) mantidos, então o
+        // acesso já concedido não muda. Mesmo padrão da Campanha Pós-Venda: o grupo navega direto pra tela única; a key
+        // da tela dá o acesso e cada aba é uma permissão própria (marcar = pode ver a aba); botões são ações em acoesMenu.js.
+        key: '_honda.contas-receber',
+        label: 'Contas a Receber HONDA',
+        navTo: 'honda/contas-a-receber',
+        children: [
+          { key: 'honda/contas-a-receber', label: 'Tela Contas a Receber HONDA' },
+          { key: 'honda/contas-a-receber/resumo', label: 'Aba Resumo (gráficos das Garantias)' },
+          { key: 'honda/contas-a-receber/garantias', label: 'Aba Garantias' },
+          { key: 'honda/contas-a-receber/revisoes', label: 'Aba Revisões Gratuitas' },
+          { key: 'honda/contas-a-receber/seguradoras', label: 'Aba Seguradoras' },
         ],
       },
       {

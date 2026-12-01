@@ -63,13 +63,13 @@ export function FundoFoto({ src, veu = 0.72, posicao = 'center' }) {
 
 // Fundo padrão Motos: textura pontilhada escurecida, com brilho suave no alto,
 // e logo Caiobá branco no canto inferior direito.
-function FundoMotos() {
+function FundoMotos({ semLogo = false } = {}) {
   return (
     <>
       <img src={fundoTextura} alt="" draggable={false} style={{ ...sangrar(0, 0, 1280, 720), objectFit: 'cover' }} />
       <div style={{ ...sangrar(0, 0, 1280, 720), background: 'radial-gradient(ellipse 70% 55% at 50% 0%, rgba(30,32,36,.55), rgba(18,19,22,.86) 70%), linear-gradient(180deg, rgba(22,23,26,.70), rgba(14,15,17,.88))' }} />
       {/* logo Caiobá em branco no canto inferior direito (mesmo lugar da apresentação da Trucks), em todos os slides exceto a capa */}
-      <img src={logoCaiobaBranco} alt="Caiobá" draggable={false} style={{ position: 'absolute', right: 'calc(40px - var(--sx, 0px))', bottom: 'calc(26px - var(--sy, 0px))', width: 125, filter: 'brightness(0) invert(1)', opacity: 0.9 }} />
+      {!semLogo && <img src={logoCaiobaBranco} alt="Caiobá" draggable={false} style={{ position: 'absolute', right: 'calc(40px - var(--sx, 0px))', bottom: 'calc(26px - var(--sy, 0px))', width: 125, filter: 'brightness(0) invert(1)', opacity: 0.9 }} />}
     </>
   )
 }
@@ -83,8 +83,12 @@ export function FundoEscuro() {
 }
 // Fundo dos slides 4 em diante: foto da fachada (da apresentação "Pós-Vendas e seus
 // Indicadores") com véu escuro e o logo Caiobá em branco no canto inferior direito.
-export function FundoFachada() {
-  return <FundoMotos />
+export function FundoFachada({ semLogo = false } = {}) {
+  return <FundoMotos semLogo={semLogo} />
+}
+// Logo Caiobá branco centralizado (capas de seção: logo abaixo do título)
+export function LogoCaiobaCentro({ width = 150, marginTop = 26 }) {
+  return <img src={logoCaiobaBranco} alt="Caiobá" draggable={false} style={{ display: 'block', margin: `${marginTop}px auto 0`, width, filter: 'brightness(0) invert(1)', opacity: 0.95 }} />
 }
 
 export const VIDRO = { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(217,169,61,.25)', borderRadius: 16, boxSizing: 'border-box' }

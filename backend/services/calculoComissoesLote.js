@@ -74,6 +74,11 @@ function agregarArquivoParaGrupo(aoa, linha0, itensDoGrupo, colunaEmpresa, colun
   //    e o item é registrado sob cada uma (senão só bateria com a primeira empresa da lista).
   const porEmpresa = new Map()
   const porEmpresaFuncionario = new Map()
+  // Itens que pediram as linhas (títulos) que entraram no cálculo: índices das colunas pedidas
+  // resolvidos UMA vez por arquivo (1ª coluna = identificador da linha, ex: LANCAMENTO).
+  for (const item of itensDoGrupo) {
+    item._idxDetalhe = item._acc.linhas ? item.colunasDetalhe.map(c => cabecalho.indexOf(c)) : null
+  }
   for (const item of itensDoGrupo) {
     const empresaNomes = item.empresaNomes && item.empresaNomes.length > 0 ? item.empresaNomes : ['']
     if (item.funcionarioNome) {
@@ -151,6 +156,13 @@ function agregarArquivoParaGrupo(aoa, linha0, itensDoGrupo, colunaEmpresa, colun
             item._acc.somaPorMovimento.set(categoriaMovimento, (item._acc.somaPorMovimento.get(categoriaMovimento) || 0) + valorTrabalho)
           }
         }
+        if (item._idxDetalhe) {
+          const idxs = item._idxDetalhe
+          const linhaDet = new Array(idxs.length + 1)
+          for (let di = 0; di < idxs.length; di++) linhaDet[di] = idxs[di] >= 0 ? (r[idxs[di]] ?? '') : ''
+          linhaDet[idxs.length] = valorTrabalho
+          item._acc.linhas.push(linhaDet)
+        }
       }
     }
     if (candidatosIndividual) {
@@ -170,6 +182,13 @@ function agregarArquivoParaGrupo(aoa, linha0, itensDoGrupo, colunaEmpresa, colun
           if (categoriaMovimento && item._acc.somaPorMovimento) {
             item._acc.somaPorMovimento.set(categoriaMovimento, (item._acc.somaPorMovimento.get(categoriaMovimento) || 0) + valorTrabalho)
           }
+        }
+        if (item._idxDetalhe) {
+          const idxs = item._idxDetalhe
+          const linhaDet = new Array(idxs.length + 1)
+          for (let di = 0; di < idxs.length; di++) linhaDet[di] = idxs[di] >= 0 ? (r[idxs[di]] ?? '') : ''
+          linhaDet[idxs.length] = valorTrabalho
+          item._acc.linhas.push(linhaDet)
         }
       }
     }
@@ -195,6 +214,8 @@ export async function calcularLote(itens) {
       totalLinhas: 0, totalFiltradas: 0, soma: 0,
       somaPorColuna: partesColuna.length > 1 ? new Array(partesColuna.length).fill(0) : null, partesColuna,
       somaPorMovimento: item.colunaTipoMovimento ? new Map() : null,
+      // colunasDetalhe (opcional): devolve cada linha que entrou no cálculo — [colunas..., valor].
+      linhas: Array.isArray(item.colunasDetalhe) && item.colunasDetalhe.length > 0 ? [] : null,
     }
   }
 
@@ -281,6 +302,7 @@ export async function calcularLote(itens) {
       total_linhas_filtradas: acc.totalFiltradas,
       valor_por_coluna: valorPorColuna,
       valor_por_movimento: valorPorMovimento,
+      linhas: acc.linhas,
     }
   })
 }

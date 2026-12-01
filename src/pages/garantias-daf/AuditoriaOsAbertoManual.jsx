@@ -123,7 +123,7 @@ export default function AuditoriaOsAbertoManual() {
               <li><strong className="text-slate-700">A Responder</strong> — depois do <Btn icon={ShieldCheck}>Conferido</Btn>. As O.S. pendentes devem ser respondidas até o <strong>prazo</strong> mostrado no cartão (com contagem regressiva).</li>
               <li><strong className="text-slate-700">Auditoria encerrada</strong> — por <Btn>Concluir respostas →</Btn> ou automaticamente quando o prazo vence:
                 <Itens itens={[
-                  ['Respondido Total', 'todas as O.S. pendentes com Situação, Observação e Dt. Previsão.'],
+                  ['Respondido Total', 'todas as O.S. pendentes com Situação, Descrição da Situação e Dt. Previsão.'],
                   ['Respondido Parcial', 'só algumas pendentes respondidas quando o prazo venceu.'],
                   ['Sem Resposta', 'nenhuma pendente respondida quando o prazo venceu.'],
                 ]} />
@@ -176,7 +176,7 @@ export default function AuditoriaOsAbertoManual() {
             <Sub titulo="Primeira coluna (Situação)">
               <Itens itens={[
                 ['Responder', 'pendente ainda sem resposta (auditoria em andamento).'],
-                ['Respondido', 'pendente com Situação, Observação e Dt. Previsão preenchidas.'],
+                ['Respondido', 'pendente com Situação, Descrição da Situação e Dt. Previsão preenchidas.'],
                 ['Sem resposta', 'pendente sem resposta numa auditoria já encerrada.'],
                 ['👍', 'O.S. que não é pendente (aparece com Ver todas).'],
               ]} />
@@ -192,7 +192,7 @@ export default function AuditoriaOsAbertoManual() {
           <Secao id="responder" icon={Save} titulo="Responder as O.S.">
             <p>
               Com a auditoria em <strong>A Responder</strong>, as colunas <strong>Situação</strong> (lista do cadastro de situações),{' '}
-              <strong>Observação</strong> e <strong>Dt. Previsão</strong> viram campos na própria tabela. Preencha os três e clique no
+              <strong>Descrição da Situação</strong> e <strong>Dt. Previsão</strong> viram campos na própria tabela. Preencha os três e clique no
               ícone <Btn icon={Save}>gravar</Btn> da coluna Resposta:
             </p>
             <Itens itens={[
@@ -218,7 +218,7 @@ export default function AuditoriaOsAbertoManual() {
             </p>
             <p>
               Ao lado de Reincidência, o ícone <Btn icon={History}>histórico</Btn> abre em quais auditorias anteriores a O.S. apareceu, da
-              mais recente para a mais antiga, com <strong>Na Oficina</strong>, Situação, Observação e Dt. Previsão de cada uma. Só contam as auditorias{' '}
+              mais recente para a mais antiga, com <strong>Na Oficina</strong>, Situação, Descrição da Situação e Dt. Previsão de cada uma. Só contam as auditorias{' '}
               <strong>anteriores</strong> à que está aberta — a primeira auditoria de cada empresa tem todas as O.S. como Nova.
             </p>
           </Secao>

@@ -31,6 +31,7 @@ function getActiveSectionKey(pathname) {
   if (cadastros.includes(pathname)) return '_config'
   if (pathname.startsWith('/metas')) return '_metas'
   if (pathname.startsWith('/garantias-daf')) return '_bi'
+  if (pathname.startsWith('/honda')) return '_bi' // Contas a Receber HONDA: BI › Pós-Vendas (desde 30/11/2026)
   if (pathname.startsWith('/governanca/processos')) return '_documentacoes' // Monitores de Processos (antes da regra /governanca)
   if (pathname.startsWith('/bi/rpa-execucoes')) return '_documentacoes' // Controle de Execuções RPA fica em Governança
   if (pathname.startsWith('/governanca/saude-sistema')) return '_documentacoes'
@@ -565,10 +566,9 @@ export default function SidebarLayout() {
       case '_controle-processos':
         return (
           <>
-            {(canView('honda/contas-a-receber') || canView('bpm/nfe-cancelamento-devolucao') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
+            {(canView('bpm/nfe-cancelamento-devolucao') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
               <FlyGroup label="Controle de Processos" />
             )}
-            {canView('honda/contas-a-receber') && <FlyItem to="/honda/contas-a-receber" icon={Bike} onClose={closeFlyout}>Contas a Receber HONDA</FlyItem>}
             {canView('bpm/nfe-cancelamento-devolucao') && <FlyItem to="/bpm/nfe-cancelamento-devolucao" icon={Workflow} onClose={closeFlyout}>Cancelamento/Devolução NF-e</FlyItem>}
       {(canView('truckpag/titulos') || canView('truckpag/conciliacao')) && (
         <FlyItem to={canView('truckpag/conciliacao') ? "/truckpag/conciliacao" : "/truckpag/titulos"} icon={Truck} onClose={closeFlyout}>TruckPag a Receber</FlyItem>
@@ -618,6 +618,8 @@ export default function SidebarLayout() {
             {canView('bi/agendamento-servicos') && <FlyItem to="/bi/agendamento-servicos" icon={Calendar} onClose={closeFlyout}>Agendamento de Serviços</FlyItem>}
             {/* Auditoria O.S. Aberta (Dashboard | Controle) fica só aqui, desde nov/2026 */}
             {(canView('auditoria-os-aberto/dashboard') || canView('auditoria-os-aberto')) && <FlyItem to="/bi/auditoria-os-aberto" icon={ClipboardList} onClose={closeFlyout}>Auditoria O.S. Aberta</FlyItem>}
+            {/* Contas a Receber HONDA veio de Controle de Processos (30/11/2026) — mesma key e endereço */}
+            {canView('honda/contas-a-receber') && <FlyItem to="/honda/contas-a-receber" icon={Bike} onClose={closeFlyout}>Contas a Receber HONDA</FlyItem>}
             {/* Garantias DAF (Dashboard | Controle) fica só aqui, desde nov/2026 */}
             {(canView('bi/garantias-daf') || canView('garantias-daf-andamento') || canView('garantias-daf') || canView('garantias-daf-historicodeos') || canView('garantias-daf-titulos')) && <FlyItem to="/bi/garantias-daf" icon={ShieldCheck} onClose={closeFlyout}>Garantias DAF</FlyItem>}
             {canView('pos-vendas/produtividade') && <FlyItem to="/pos-vendas/produtividade" icon={Gauge} onClose={closeFlyout}>Indicadores de Produtividade</FlyItem>}

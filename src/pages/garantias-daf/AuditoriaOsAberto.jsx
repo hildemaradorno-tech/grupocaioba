@@ -356,7 +356,7 @@ export default function AuditoriaOsAberto({
   // ── Resposta direto na tabela (Modo Relatório): rascunho por OS + botão Responder por linha ──
   const CAMPOS_RESPOSTA = [
     { campo: 'situacao_id',   label: 'Situação' },
-    { campo: 'observacao',    label: 'Observação' },
+    { campo: 'observacao',    label: 'Descrição da Situação' },
     { campo: 'data_previsao', label: 'Dt. Previsão' },
   ]
   const valorResposta = (row, campo) => (rascunhos[row.id] && campo in rascunhos[row.id] ? rascunhos[row.id][campo] : (row[campo] || ''))
@@ -415,7 +415,7 @@ export default function AuditoriaOsAberto({
 
   const handleSalvarDetalhe = async () => {
     if (!modalDetalheRow) return
-    if (!detalheValido) { setErro('Preencha Situação, Observação e Dt. Previsão antes de salvar.'); return }
+    if (!detalheValido) { setErro('Preencha Situação, Descrição da Situação e Dt. Previsão antes de salvar.'); return }
     setSalvandoDetalhe(true)
     try {
       const sit = situacoes.find(s => s.id === formDetalhe.situacao_id)
@@ -1032,7 +1032,7 @@ export default function AuditoriaOsAberto({
       { label: 'Total', peso: 8, valor: r => (r.total > 0 ? fmt(r.total) : '—'), excel: r => Number(r.total) || 0, alinhar: 'right' },
       { label: 'Na Oficina', peso: 5, valor: naOficinaTxt },
       { label: 'Situação OS', peso: 10, valor: r => txt(r.situacao_nome) },
-      { label: 'Observação', peso: 18, valor: r => txt(r.observacao) },
+      { label: 'Descrição da Situação', peso: 18, valor: r => txt(r.observacao) },
       { label: 'Dt. Previsão', peso: 7, valor: r => (r.data_previsao ? fmtDate(r.data_previsao) : '—') },
       { label: 'O.S. na Auditoria', peso: 8, valor: r => statusOs(r) || '—' },
     ]
@@ -1903,7 +1903,7 @@ export default function AuditoriaOsAberto({
                       <th className="p-3">Auditoria</th>
                       <th className="p-3 text-center">Na Oficina</th>
                       <th className="p-3">Situação</th>
-                      <th className="p-3">Observação</th>
+                      <th className="p-3">Descrição da Situação</th>
                       <th className="p-3">Dt. Previsão</th>
                     </tr>
                   </thead>
@@ -2213,7 +2213,7 @@ export default function AuditoriaOsAberto({
             <div className="p-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">OS {modalDetalheRow.os_numero}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Situação, observação e data de previsão.</p>
+                <p className="text-xs text-slate-500 mt-0.5">Situação, descrição da situação e data de previsão.</p>
               </div>
               <button onClick={fecharModalDetalhe} className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
                 <X className="h-4 w-4" />
@@ -2234,11 +2234,11 @@ export default function AuditoriaOsAberto({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase">Observação <span className="text-red-500">*</span></label>
+                <label className="text-[10px] font-bold text-slate-400 uppercase">Descrição da Situação <span className="text-red-500">*</span></label>
                 <textarea
                   value={formDetalhe.observacao}
                   onChange={e => setFormDetalhe(prev => ({ ...prev, observacao: e.target.value }))}
-                  placeholder="Observação..."
+                  placeholder="Descrição da situação..."
                   rows={3}
                   className="w-full text-xs p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-indigo-500/20 resize-none"
                 />
@@ -2264,7 +2264,7 @@ export default function AuditoriaOsAberto({
               <button
                 onClick={handleExcluirDetalhe}
                 disabled={salvandoDetalhe || !temDetalheSalvo}
-                title={temDetalheSalvo ? 'Apagar Situação, Observação e Dt. Previsão desta OS' : 'Nada salvo para excluir'}
+                title={temDetalheSalvo ? 'Apagar Situação, Descrição da Situação e Dt. Previsão desta OS' : 'Nada salvo para excluir'}
                 className="mr-auto flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -2887,7 +2887,7 @@ export default function AuditoriaOsAberto({
                   {thOrd('total', 'Total', 'text-right', 'end')}
                   {thOrd('na_oficina', 'Na Oficina', 'text-center w-28', 'center')}
                   {thOrd('situacao_nome', 'Situação', 'min-w-[320px]')}
-                  {thOrd('observacao', 'Observação', 'min-w-[260px]')}
+                  {thOrd('observacao', 'Descrição da Situação', 'min-w-[260px]')}
                   {thOrd('data_previsao', 'Dt. Previsão')}
                   {thOrd('status_os', 'O.S. na Auditoria')}
                   {!bloqueioEdicaoOs && <th className="p-3 whitespace-nowrap text-center">Resposta</th>}
@@ -2979,7 +2979,7 @@ export default function AuditoriaOsAberto({
                             <textarea
                               value={valorResposta(row, 'observacao')}
                               onChange={e => setCampoResposta(row, 'observacao', e.target.value)}
-                              placeholder="Descreva a observação..."
+                              placeholder="Descrição da situação..."
                               rows={2}
                               className="w-full min-w-[240px] text-xs p-1.5 border border-slate-200 rounded-md resize-y focus:ring-2 focus:ring-indigo-500/20 outline-none"
                             />

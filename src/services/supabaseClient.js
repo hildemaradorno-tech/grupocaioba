@@ -6504,7 +6504,7 @@ export const apiService = {
     return data || []
   },
 
-  // registro: { chave, categoria, empresa, documento, parcela, nota_fiscal, numero_sinistro, status_seguro, situacao }
+  // registro: { chave, categoria, empresa, documento, parcela, nota_fiscal, numero_sg, numero_sinistro, data_envio, status_id, situacao }
   salvarHondaAnotacao: async (registro) => {
     const { error } = await supabase
       .from('honda_contas_receber_anotacoes')

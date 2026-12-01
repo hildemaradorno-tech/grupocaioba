@@ -518,7 +518,7 @@ function TabelaOs({ linhas, mostrarEmpresa, vazio, reincidentes, onVerHistorico 
             {th('total', 'Total', 'text-right')}
             {th('na_oficina', 'Na Oficina', 'text-center')}
             {th('situacao_os', 'Situação OS')}
-            {th('observacao', 'Observação')}
+            {th('observacao', 'Descrição da Situação')}
             {th('previsao', 'Dt. Previsão')}
             {th('na_auditoria', 'O.S. na Auditoria')}
           </tr>
@@ -1054,7 +1054,7 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
                 {campo('Na Oficina', o.na_oficina === true ? 'Sim' : o.na_oficina === false ? 'Não' : null)}
                 {campo('Situação', o.situacao_nome)}
                 {campo('Dt. Previsão', o.data_previsao ? fmtDate(o.data_previsao) : null)}
-                <div className="col-span-2 md:col-span-3">{campo('Observação', o.observacao)}</div>
+                <div className="col-span-2 md:col-span-3">{campo('Descrição da Situação', o.observacao)}</div>
                 <div className="col-span-2 md:col-span-3 flex items-center gap-2">
                   <span className="text-[10px] font-bold text-slate-400 uppercase">O.S. na Auditoria</span>
                   {!historicoOs ? <span className="text-slate-300 text-xs">…</span> : reinc.length
@@ -1098,7 +1098,7 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
                       <th className="p-3">Auditoria</th>
                       <th className="p-3 text-center">Na Oficina</th>
                       <th className="p-3">Situação</th>
-                      <th className="p-3">Observação</th>
+                      <th className="p-3">Descrição da Situação</th>
                       <th className="p-3">Dt. Previsão</th>
                     </tr>
                   </thead>

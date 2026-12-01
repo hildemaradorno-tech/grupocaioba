@@ -17,6 +17,7 @@ import { montarPercentualPj } from '../utils/regrasPj'
 import MinhaNotaFiscal from './MinhaNotaFiscal'
 import { montarHtmlNotaFiscal, montarNotaFiscalPj, montarPaginasCalculoPj, etapaNfPj, STATUS_NF_PRESTADOR } from '../utils/notaFiscalPj'
 import TabelaNotaFiscal from '../components/TabelaNotaFiscal'
+import { ResumoRetroativos, TitulosComissaoModal, temConferencia } from '../components/RetroativosComissao'
 import AnexoPjSlot from '../components/AnexoPjSlot'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
 
@@ -230,6 +231,27 @@ function calcularComissaoSobre(c, valorBase, metaMap, baseComissaoMetaMap) {
   return { percentual, valorFixo, valorComissao, valorApurado: valorLiquido, valorBruto: valorBase, descontoPct }
 }
 
+// Conferência de pagamentos retroativos (Política › "Conferir pagamentos retroativos: N meses"):
+// ao calcular o mês, relê os N meses anteriores já PROCESSADOS com o arquivo de hoje e paga (ou
+// desconta) a diferença entre o apurado hoje e o já pago (base do mês + complementos anteriores).
+// Só para política de % / R$ Valor sem Regra por faixa (comissão proporcional à base).
+const mesAntes = (iso, k) => {
+  const [y, m] = iso.split('-').map(Number)
+  const d = new Date(y, m - 1 - k, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+const ultimoDiaMes = (ym) => {
+  const [y, m] = ym.split('-').map(Number)
+  return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
+}
+const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100
+const confereRetroativos = (c) => (Number(c?.politica?.conferir_retroativos_meses) || 0) > 0
+  && c.politica.usa_faixa !== 'SIM' && !c.politica.prestacao_pj && !!c.fonte && !c.fonte._microwork
+// Colunas guardadas de cada título: identificador da Fonte (ex: LANCAMENTO) + colunas de detalhe.
+const colunasDetalheDe = (fonte) => fonte?.coluna_identificador
+  ? [fonte.coluna_identificador, ...String(fonte.colunas_detalhe || '').split(',').map(x => x.trim()).filter(Boolean)]
+  : null
+
 // Se o Nome da Base indicar Peças/Serviços, devolve o rótulo correspondente — usado tanto pra
 // escolher o percentual certo da política quanto pra mostrar o tipo na coluna "Comissão".
 const tipoComissaoPorBase = (c) => {
@@ -279,6 +301,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   const [calculando, setCalculando] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState(false)
+  const [titulosModal, setTitulosModal] = useState(null) // títulos pagos / retroativos / descontados
   const [regraModal, setRegraModal] = useState(null) // { nome, baseNome, faixas } da regra aberta na telinha
   const [colunaModal, setColunaModal] = useState(null) // { baseNome, colunas: [{coluna,valor}], total } — Base sem Regra, com Venda/Devolução separadas
   const [valoresPorFuncionario, setValoresPorFuncionario] = useState({})
@@ -507,8 +530,22 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
     ;(async () => {
       setCarregandoValoresSalvos(true)
       try {
-        const salvos = await apiService.getComissoesCalculadas(periodoInicio, periodoFim)
+        const salvosBrutos = await apiService.getComissoesCalculadas(periodoInicio, periodoFim)
         if (cancelado) return
+        // Política excluída/recriada depois do cálculo: o registro salvo fica com politica_id vazio
+        // (ou apontando pra política que não existe mais) e o valor sumia da linha. Religa à política
+        // atual do funcionário com a MESMA Base de Cálculo (cargo do funcionário, senão qualquer uma).
+        const politicasAtuais = dados?.politicas || []
+        const idsPoliticas = new Set(politicasAtuais.map(p => p.id))
+        const cargoDoFunc = new Map((dados?.funcionarios || []).map(f => [f.id, f.cargo_id]))
+        const salvos = salvosBrutos.map(s => {
+          if (s.politica_id && idsPoliticas.has(s.politica_id)) return s
+          if (!s.base_calculo_id || politicasAtuais.length === 0) return s
+          const mesmaBase = politicasAtuais.filter(p => p.base_calculo_id === s.base_calculo_id && !p.prestacao_pj)
+          const atual = mesmaBase.find(p => p.cargo_id && p.cargo_id === cargoDoFunc.get(s.funcionario_id))
+            || (mesmaBase.length === 1 ? mesmaBase[0] : null)
+          return atual ? { ...s, politica_id: atual.id } : s
+        })
         // getComissoesCalculadas vem ordenado por calculado_em desc — o primeiro registro de
         // cada (funcionário + política) encontrado já é o mais recente (ignora duplicatas mais
         // antigas). Um funcionário pode ter mais de uma linha salva (uma por política/base).
@@ -529,6 +566,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
             bonificacao: s.detalhe_calculo?.bonificacao || null,
             percentualPj: s.detalhe_calculo?.percentualPj || null,
             valorPorColuna: s.detalhe_calculo?.valorPorColuna || null,
+            retroativos: s.detalhe_calculo?.retroativos || null,
+            retroTotal: s.detalhe_calculo?.retroTotal ?? null,
+            titulos: s.detalhe_calculo?.titulos || null,
           }
           if (s.detalhe_empresas) detalhePorLinha[chave] = s.detalhe_empresas
         }
@@ -555,7 +595,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       }
     })()
     return () => { cancelado = true }
-  }, [periodoInicio, periodoFim, periodoValido])
+  }, [periodoInicio, periodoFim, periodoValido, dados])
 
   const carregarHistoricoLote = async (loteId) => {
     setCarregandoHistoricoLote(true)
@@ -1292,6 +1332,8 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         // sem os dias de férias de quem não recebe comissão durante as férias.
         dataInicio: c.segInicio || periodoInicio,
         dataFim: c.segFim || periodoFim,
+        // Conferência de retroativos: guarda os títulos (linhas) que formaram a base do mês.
+        colunasDetalhe: confereRetroativos(c) ? colunasDetalheDe(c.fonte) : null,
       })
 
       // Candidato com segmentosLeitura (Regra por % de Meta + férias no meio do mês): manda UM
@@ -1320,7 +1362,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         c.empresaNomes.forEach((empresaNome, i) => {
           const id = `${chaveLinha(c)}::EMP::${i}`
           detalheInfo.push({ id, c, empresaNome })
-          itensDetalhe.push({ id, ...itemBase(c), empresaNomes: [empresaNome] })
+          itensDetalhe.push({ id, ...itemBase(c), empresaNomes: [empresaNome], colunasDetalhe: null })
         })
       })
 
@@ -1376,7 +1418,85 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         }
       }
 
-      const itensLote = [...itens, ...itensDetalhe, ...itensBonificacao]
+      // Conferência de pagamentos retroativos: pra cada mês anterior (até N) que já foi PROCESSADO,
+      // relê o mesmo período com o arquivo de hoje — no MESMO lote (mesma leitura do arquivo).
+      const linhasRetro = elegiveisMotor.filter(c => confereRetroativos(c) && naComissaoFiltrada(c))
+      const retroPlano = [] // { c, chave, ym, ids, pagoBase, titulos: Map|null, colunas }
+      const itensRetro = []
+      if (linhasRetro.length > 0) {
+        const nMax = Math.max(...linhasRetro.map(c => Number(c.politica.conferir_retroativos_meses) || 0))
+        // Busca também os meses DEPOIS do atual: mês reaberto (ex: outubro recalculado com novembro
+        // já processado) precisa enxergar o complemento que novembro já pagou, senão paga de novo.
+        // As linhas do próprio mês que está sendo calculado ficam de fora.
+        const ymAtual = periodoInicio.slice(0, 7)
+        const salvosAnt = (await apiService.getComissoesCalculadas(`${mesAntes(periodoInicio, nMax)}-01`, null))
+          .filter(r => (r.periodo_inicio || '').slice(0, 7) !== ymAtual)
+        const lotesAnt = await apiService.getLotesPorIds([...new Set(salvosAnt.map(r => r.lote_id).filter(Boolean))])
+        const processados = new Set(lotesAnt.filter(l => l.status === 'PROCESSADO').map(l => l.id))
+        // Só o que foi pago (lote Processado); vem por calculado_em desc — fica o mais recente.
+        const vistos = new Set()
+        const pagos = salvosAnt.filter(r => {
+          if (!processados.has(r.lote_id)) return false
+          const k = `${r.funcionario_id}::${r.politica_id}::${r.periodo_inicio}::${r.periodo_fim}`
+          if (vistos.has(k)) return false
+          vistos.add(k)
+          return true
+        })
+        const grupoDe = new Map((dados?.politicas || []).map(p => [p.id, p.grupo_politica_id || p.id]))
+        for (const c of linhasRetro) {
+          const chave = chaveLinha(c)
+          const grupo = c.politica.grupo_politica_id || c.politica.id
+          // Política excluída/recriada depois do pagamento (registro antigo fica com politica_id
+          // vazio ou apontando pra política que não existe mais): casa pelo funcionário + mesma Base.
+          const doFunc = pagos.filter(r => r.funcionario_id === c.func.id && (
+            r.politica_id === c.politica.id || grupoDe.get(r.politica_id) === grupo
+            || ((!r.politica_id || !grupoDe.has(r.politica_id)) && !!c.base?.id && r.base_calculo_id === c.base.id)
+          ))
+          const colsDet = colunasDetalheDe(c.fonte)
+          for (let k = 1; k <= (Number(c.politica.conferir_retroativos_meses) || 0); k++) {
+            const ym = mesAntes(periodoInicio, k)
+            const rowsMes = doFunc.filter(r => (r.periodo_inicio || '').slice(0, 7) === ym)
+            if (rowsMes.length === 0) continue // mês não pago pra ele (não estava na empresa, etc.)
+            // Já pago = base do mês + diferenças pagas/descontadas depois (complementos anteriores).
+            let pagoBase = rowsMes.reduce((s, r) => s + (Number(r.valor_base) || 0), 0)
+            let titulos = null
+            const colunas = colsDet
+            if (colsDet && rowsMes.every(r => r.detalhe_calculo?.titulos?.linhas)) {
+              titulos = new Map()
+              rowsMes.forEach(r => r.detalhe_calculo.titulos.linhas.forEach(l => titulos.set(String(l[0]), l)))
+            }
+            const posteriores = doFunc
+              .filter(r => (r.periodo_inicio || '').slice(0, 7) > ym)
+              .sort((a, b) => (a.periodo_inicio || '').localeCompare(b.periodo_inicio || ''))
+            for (const r of posteriores) {
+              for (const e of r.detalhe_calculo?.retroativos || []) {
+                if (e.mes !== ym) continue
+                pagoBase += Number(e.diferenca) || 0
+                if (Array.isArray(e.titulosApurados)) {
+                  // Conferência sem títulos guardados: ficou a foto dos títulos daquele dia.
+                  titulos = new Map(e.titulosApurados.map(l => [String(l[0]), l]))
+                } else if (titulos) {
+                  ;(e.novos || []).forEach(l => titulos.set(String(l[0]), l))
+                  ;(e.alterados || []).forEach(a => titulos.set(String(a.linha[0]), a.linha))
+                  ;(e.descontados || []).forEach(l => titulos.delete(String(l[0])))
+                }
+              }
+            }
+            // Mesmos pedaços do período pago (ex: sem os dias de férias).
+            const periodos = rowsMes.flatMap(r => Array.isArray(r.detalhe_calculo?.segmentos) && r.detalhe_calculo.segmentos.length > 0
+              ? r.detalhe_calculo.segmentos.map(sg => ({ ini: sg.dataInicio, fim: sg.dataFim }))
+              : [{ ini: r.periodo_inicio, fim: r.periodo_fim }])
+            const ids = periodos.map((pr, i) => {
+              const id = `${chave}::RET::${ym}::${i}`
+              itensRetro.push({ id, ...itemBase(c), empresaNomes: c.empresaNomes, dataInicio: pr.ini, dataFim: pr.fim, colunasDetalhe: colsDet })
+              return id
+            })
+            retroPlano.push({ c, chave, ym, ids, pagoBase, titulos, colunas })
+          }
+        }
+      }
+
+      const itensLote = [...itens, ...itensDetalhe, ...itensBonificacao, ...itensRetro]
       const resultados = itensLote.length > 0 ? await apiService.calcularComissoesLote(itensLote) : []
       const resultadosPorId = new Map(resultados.map(r => [r.id, r]))
       linhasPj.forEach(c => resultadosPorId.set(chaveLinha(c), { id: chaveLinha(c), valor: parseFloat(c.politica.comissao_valor) || 0 }))
@@ -1439,15 +1559,17 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       segmentosPorLinha.forEach((lista, chave) => {
         let soma = 0, totalFonte = 0, totalFiltradas = 0
         const detalhe = []
+        let linhasSeg = null
         lista.forEach(({ tempId, inicio, fim }) => {
           const r = resultadosPorId.get(tempId)
           if (!r) return
+          if (r.linhas) linhasSeg = [...(linhasSeg || []), ...r.linhas]
           soma += r.valor ?? 0
           totalFonte = Math.max(totalFonte, r.total_linhas_fonte ?? 0)
           totalFiltradas += r.total_linhas_filtradas ?? 0
           detalhe.push({ dataInicio: inicio, dataFim: fim, valorBase: r.valor ?? 0 })
         })
-        resultadosPorId.set(chave, { id: chave, valor: soma, total_linhas_fonte: totalFonte, total_linhas_filtradas: totalFiltradas })
+        resultadosPorId.set(chave, { id: chave, valor: soma, total_linhas_fonte: totalFonte, total_linhas_filtradas: totalFiltradas, linhas: linhasSeg })
         segmentosResolvidos[chave] = detalhe
       })
 
@@ -1605,6 +1727,42 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         }
       })
 
+      // Resultado da conferência: diferença (apurado hoje − já pago) × % da política, por mês.
+      const retroPorLinha = new Map() // chave -> { itens, total }
+      for (const pl of retroPlano) {
+        const res = pl.ids.map(id => resultadosPorId.get(id)).filter(Boolean)
+        const bruto = res.reduce((s, r) => s + (r.valor ?? 0), 0)
+        const baseHoje = calcularComissaoSobre(pl.c, bruto, metaMap, baseComissaoMetaMap).valorApurado ?? bruto
+        const probe = calcularComissaoSobre(pl.c, 100, metaMap, baseComissaoMetaMap)
+        const taxa = probe.valorApurado ? (probe.valorComissao || 0) / probe.valorApurado : 0
+        const diferenca = round2(baseHoje - pl.pagoBase)
+        const comissao = round2(diferenca * taxa)
+        const linhasHoje = res.some(r => r.linhas) ? res.flatMap(r => r.linhas || []) : null
+        const entrada = {
+          mes: pl.ym, basePaga: round2(pl.pagoBase), baseHoje: round2(baseHoje), diferenca, comissao,
+          titulosConhecidos: !!pl.titulos, colunas: pl.colunas,
+          novos: [], descontados: [], alterados: [], titulosApurados: null,
+        }
+        if (pl.titulos && linhasHoje) {
+          const hoje = new Map(linhasHoje.map(l => [String(l[0]), l]))
+          hoje.forEach((l, k) => {
+            const pago = pl.titulos.get(k)
+            if (!pago) entrada.novos.push(l)
+            else if (Math.abs((Number(l[l.length - 1]) || 0) - (Number(pago[pago.length - 1]) || 0)) >= 0.005) {
+              entrada.alterados.push({ linha: l, valorAnterior: Number(pago[pago.length - 1]) || 0 })
+            }
+          })
+          pl.titulos.forEach((l, k) => { if (!hoje.has(k)) entrada.descontados.push(l) })
+        } else if (linhasHoje) {
+          // Mês pago sem títulos guardados: guarda a foto de hoje pra próxima conferência ser por título.
+          entrada.titulosApurados = linhasHoje
+        }
+        if (!retroPorLinha.has(pl.chave)) retroPorLinha.set(pl.chave, { itens: [], total: 0 })
+        const acc = retroPorLinha.get(pl.chave)
+        acc.itens.push(entrada)
+        acc.total = round2(acc.total + comissao)
+      }
+
       setValoresPorFuncionario(prev => {
         const novo = { ...prev }
         elegiveisFiltrados.forEach(c => {
@@ -1636,7 +1794,13 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
             valorBase: baseComissao != null ? baseComissao : (valorApurado ?? valorLido),
             valorApurado: baseComissao != null ? valorApurado : undefined,
             valorBruto, descontoPct,
-            valorComissao, percentual, valorFixo, semMeta, percentualAtingido, meta,
+            // Conferência de retroativos: o complemento (ou desconto) dos meses anteriores entra
+            // no valor da comissão do mês; valorBase continua só a base do mês.
+            valorComissao: retroPorLinha.has(chave) ? round2((valorComissao ?? 0) + retroPorLinha.get(chave).total) : valorComissao,
+            retroativos: retroPorLinha.get(chave)?.itens || null,
+            retroTotal: retroPorLinha.has(chave) ? retroPorLinha.get(chave).total : null,
+            titulos: r.linhas ? { colunas: colunasDetalheDe(c.fonte), linhas: r.linhas } : null,
+            percentual, valorFixo, semMeta, percentualAtingido, meta,
             valorPorColuna: r.valor_por_coluna || r.valor_por_movimento || null,
             bonificacao: r.bonificacao || null,
             percentualPj: r.percentualPj || null,
@@ -1913,6 +2077,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
             bonificacao: r.bonificacao ?? null,
             percentualPj: r.percentualPj ?? null,
             segmentos: r.segmentos ?? null,
+            retroativos: r.retroativos ?? null,
+            retroTotal: r.retroTotal ?? null,
+            titulos: r.titulos ?? null,
           },
         }
       })
@@ -2772,6 +2939,11 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                                           empresas: c.politica.detalhar_por_empresa
                                             ? detalhesEmpresa.map(d => ({ empresa: d.empresa, base: fmtValorBase(c, d.valorBase), valorComissao: d.valorComissao }))
                                             : [],
+                                          // Conferência de pagamentos retroativos + títulos do mês.
+                                          conferencia: confereRetroativos(c) || temConferencia(res) ? {
+                                            retroativos: res?.retroativos || [], retroTotal: res?.retroTotal, titulos: res?.titulos || null,
+                                            rotulo: `${c.func.nome_funcionario} — ${codigoPolitica(c.politica) ? `${codigoPolitica(c.politica)} ` : ''}${c.politica.descricao_comissao || ''}`,
+                                          } : null,
                                         })}
                                         title="Ver a base de cálculo desta comissão"
                                         className="ml-1.5 align-middle inline-flex items-center justify-center w-5 h-5 rounded border border-blue-200 bg-white text-blue-600 hover:bg-blue-50 transition-colors">
@@ -2830,7 +3002,13 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                                       <td className="px-3 py-1.5 text-right font-mono">{fmtBRL(c.politica.comissao_valor != null ? parseFloat(c.politica.comissao_valor) : null)}</td>
                                     </>
                                   )}
-                                  <td className={`px-3 py-1.5 text-right font-mono font-semibold ${res?.valorComissao < 0 ? 'text-rose-600' : 'text-slate-800'}`}>{res ? (res.semMeta ? <span className="font-sans font-semibold text-amber-600 text-[11px]" title="Sem meta cadastrada em Planejamento de Metas pra este funcionário/mês">Sem meta</span> : fmtBRL(res.valorComissao)) : '—'}</td>
+                                  <td className={`px-3 py-1.5 text-right font-mono font-semibold ${res?.valorComissao < 0 ? 'text-rose-600' : 'text-slate-800'}`}>{res ? (res.semMeta ? <span className="font-sans font-semibold text-amber-600 text-[11px]" title="Sem meta cadastrada em Planejamento de Metas pra este funcionário/mês">Sem meta</span> : fmtBRL(res.valorComissao)) : '—'}
+                                    {res?.retroTotal != null && Math.abs(res.retroTotal) >= 0.01 && (
+                                      <div className={`text-[9px] font-sans font-semibold ${res.retroTotal < 0 ? 'text-rose-500' : 'text-violet-600'}`} title="Diferença de meses anteriores (pagamentos retroativos) — detalhe na calculadora">
+                                        {res.retroTotal < 0 ? 'desconto' : 'retroativo'} {fmtBRL(res.retroTotal)}
+                                      </div>
+                                    )}
+                                  </td>
                                 </tr>
                                 )}
                                 {mostrarSubtotal && (
@@ -3262,6 +3440,11 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                       <span className="font-mono font-semibold text-slate-700">{fmtBRL(colunaModal.valorFixo)}</span>
                     </div>
                   )}
+                  {colunaModal.conferencia && (
+                    <ResumoRetroativos retroativos={colunaModal.conferencia.retroativos} retroTotal={colunaModal.conferencia.retroTotal}
+                      valorComissao={colunaModal.valorComissao} temTitulos
+                      onVerTitulos={() => setTitulosModal({ ...colunaModal.conferencia, periodo: `${fmtDiaMes(colunaModal.periodoInicio || periodoInicio)} a ${fmtDiaMes(colunaModal.periodoFim || periodoFim)}` })} />
+                  )}
                   <div className="flex items-center justify-between px-3 py-2 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-bold">
                     <span className="text-slate-700">{ehTelaGrupo ? 'Valor Serviços' : 'Valor da Comissão'}</span>
                     <span className="font-mono text-emerald-700">{fmtBRL(colunaModal.valorComissao)}</span>
@@ -3273,6 +3456,10 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         </div>
       )}
 
+      {titulosModal && (
+        <TitulosComissaoModal titulo="Títulos da comissão" subtitulo={`${titulosModal.rotulo} · ${titulosModal.periodo}`}
+          titulos={titulosModal.titulos} retroativos={titulosModal.retroativos} onFechar={() => setTitulosModal(null)} />
+      )}
       </div>
     </div>
   )

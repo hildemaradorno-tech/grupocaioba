@@ -4,7 +4,7 @@
 // mesmo acesso ao SharePoint das outras telas — nada sai do navegador para a Microsoft.
 import React, { useEffect, useState } from 'react'
 import {
-  RefreshCw, CheckCircle2, XCircle, AlertTriangle, LayoutDashboard, FileSpreadsheet, Loader2, Search,
+  RefreshCw, HardDrive, Folder, FileText, ChevronRight as SetaDir, CheckCircle2, XCircle, AlertTriangle, LayoutDashboard, FileSpreadsheet, Loader2, Search,
   KeyRound, ExternalLink, Clock,
 } from 'lucide-react'
 import { PainelControles, Relogio, useAbaNaUrl, useRolarParaAlvo, idAlvo, EngrenagemPlanos } from '../../components/monitor/MonitorUI'
@@ -14,6 +14,7 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 const ABAS = [
   ['visao', 'Visão Geral', LayoutDashboard],
   ['planilhas', 'Planilhas', FileSpreadsheet],
+  ['espaco', 'Espaço', HardDrive],
 ]
 const LINK_STATUS_MS = 'https://status.cloud.microsoft'
 
@@ -58,6 +59,12 @@ const FAIXAS_EM_DIA = [
   { ate: 100, txt: 'Bom', cor: '#10b981' },
 ]
 // Tempo de resposta por pasta: 0–4 s
+// Espaço da biblioteca em % da cota (mesma regra do controle "Espaço da biblioteca")
+const FAIXAS_ESPACO = [
+  { ate: 60, txt: 'Folga', cor: '#10b981' },
+  { ate: 85, txt: 'Atenção', cor: '#fbbf24', corTexto: '#d97706' },
+  { ate: 100, txt: 'Crítico', cor: '#f87171', corTexto: '#dc2626' },
+]
 const FAIXAS_RESP = [
   { ate: 500, txt: 'Ótimo', cor: '#10b981' },
   { ate: 1500, txt: 'Bom', cor: '#6ee7b7', corTexto: '#059669' },
@@ -122,6 +129,7 @@ export default function MonitorSharepoint() {
 
       {dados && aba === 'visao' && <AbaVisao dados={dados} recarregando={carregando} irPlanilhas={() => setAba('planilhas')} onIr={irPara} />}
       {dados && aba === 'planilhas' && <AbaPlanilhas dados={dados} recarregar={() => carregar(true)} />}
+      {dados && aba === 'espaco' && <AbaEspaco biblioteca={dados.biblioteca} />}
     </div>
   )
 }
@@ -132,13 +140,14 @@ function AbaVisao({ dados, recarregando, irPlanilhas, onIr }) {
   const emDia = f.filter(x => x.nivel === 'ok').length
   const pctEmDia = f.length ? (emDia / f.length) * 100 : 0
   const b = dados.biblioteca
+  const pctEspaco = b?.total ? (b.usado / b.total) * 100 : 0
   const senha = dados.aplicativo?.proxima
   const diasSenha = senha ? Math.floor((Date.parse(senha.vence_em) - Date.now()) / 86400000) : null
   return (
     <div className="space-y-3">
       <PainelControles controles={dados.controles} recarregando={recarregando} onIr={onIr} />
       <div id={idAlvo('sp-biblioteca')} className="bg-white border border-slate-200 rounded-xl p-5">
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_auto] gap-6 items-center">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-6 items-center">
           <div className="min-w-0 space-y-3">
             <div>
               <p className="text-[11px] text-slate-400">Biblioteca</p>
@@ -150,17 +159,22 @@ function AbaVisao({ dados, recarregando, irPlanilhas, onIr }) {
               </div>
               {b?.link && <a href={b.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:underline">Abrir no SharePoint <ExternalLink className="h-3 w-3" /></a>}
             </div>
-            <div className="text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-slate-500">
-              {b?.total && <span>Espaço: <strong className="text-slate-800">{tam(b.usado)}</strong> de {tam(b.total)}</span>}
+            <div className="text-[11px] flex flex-col gap-1 text-slate-500">
               {b?.lixeira > 0 && <span>Na lixeira: <strong className="text-slate-800">{tam(b.lixeira)}</strong></span>}
               {senha && (
-                <span className="flex items-center gap-1"><KeyRound className="h-3 w-3" /> Senha do app no Azure:{' '}
+                <span className="flex flex-wrap items-center gap-1 whitespace-nowrap"><KeyRound className="h-3 w-3" /> Senha do app no Azure:{' '}
                   <strong className={diasSenha <= 30 ? 'text-red-600' : diasSenha <= 90 ? 'text-amber-600' : 'text-slate-800'}>vence {new Date(senha.vence_em).toLocaleDateString('pt-BR')}</strong>
                   <span className="text-slate-400">({diasSenha} dias)</span>
                 </span>
               )}
               <span>Status da Microsoft: <a href={LINK_STATUS_MS} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline font-semibold">ver página oficial</a></span>
             </div>
+          </div>
+          {/* Indicador de espaço da biblioteca (30/11/2026): usado × cota; Folga até 60%, Atenção até 85%, Crítico acima */}
+          <div className="w-56 text-center">
+            <p className="text-[11px] font-semibold text-slate-600">Espaço</p>
+            <Relogio valor={pctEspaco} faixas={FAIXAS_ESPACO} marcas={[0, 25, 50, 75, 100]} fmtMarca={v => `${v}%`} rotuloAria={`Espaço usado ${pctEspaco.toFixed(2)}%`} />
+            <p className="text-[11px] text-slate-500">{b?.total ? <><strong className="text-slate-800">{tam(b.usado)}</strong> de {tam(b.total)} · {pctEspaco < 1 ? '<1' : Math.round(pctEspaco)}%</> : '—'}</p>
           </div>
           <div className="w-56 text-center">
             <p className="text-[11px] font-semibold text-slate-600">Planilhas em dia</p>
@@ -293,6 +307,157 @@ function AbaPlanilhas({ dados, recarregar }) {
         Todo dia útil: em dia até {lim.atencaoHorasUteis} h úteis, atrasada até {lim.criticoHorasUteis} h, problema acima (sábado e domingo não contam).
         Semanal: atrasada após 8 dias, problema após 14. Mensal: atrasada após 35 dias, problema após 45. Manual: sem alerta, só mostra a data.
       </p>
+    </div>
+  )
+}
+
+// ── Espaço (30/11/2026): o que mais ocupa a biblioteca ─────────────────────
+// Pastas e arquivos do maior para o menor; clique numa pasta para entrar. "Maiores arquivos" procura nas subpastas.
+const VAL_PASTA = {
+  nome: i => i.nome, tamanho: i => i.tamanho, itens: i => i.itens ?? -1, modificado: i => (i.modificado_em ? Date.parse(i.modificado_em) : 0),
+}
+const VAL_MAIORES = {
+  tamanho: a => a.tamanho, nome: a => a.nome, pasta: a => a.pasta, modificado: a => (a.modificado_em ? Date.parse(a.modificado_em) : 0),
+}
+function ThEsp({ children, col, ord, setOrd, alinhar = 'left', className = '' }) {
+  const ativo = ord.col === col
+  return (
+    <th onClick={() => setOrd(o => ({ col, dir: o.col === col && o.dir === 'desc' ? 'asc' : 'desc' }))} title="Clique para ordenar"
+      className={`text-${alinhar} px-4 py-2 font-semibold whitespace-nowrap cursor-pointer select-none ${ativo ? 'text-indigo-700' : 'hover:text-slate-700'} ${className}`}>
+      {children} <span className="text-[9px]">{ativo ? (ord.dir === 'desc' ? '▼' : '▲') : '↕'}</span>
+    </th>
+  )
+}
+function ordenarPor(lista, ord, val) {
+  const dir = ord.dir === 'asc' ? 1 : -1
+  return [...lista].sort((a, b) => {
+    const x = val[ord.col](a), y = val[ord.col](b)
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), 'pt-BR')) * dir
+  })
+}
+
+function AbaEspaco({ biblioteca }) {
+  const [ordP, setOrdP] = useState({ col: 'tamanho', dir: 'desc' }) // tabela da pasta
+  const [ordM, setOrdM] = useState({ col: 'tamanho', dir: 'desc' }) // maiores arquivos
+  const [caminho, setCaminho] = useState('')
+  const [d, setD] = useState(null)
+  const [erro, setErro] = useState(null)
+  const [maiores, setMaiores] = useState(null)
+  const [buscando, setBuscando] = useState(false)
+  useEffect(() => {
+    setD(null); setErro(null); setMaiores(null)
+    api(`/espaco?caminho=${encodeURIComponent(caminho)}`).then(setD).catch(e => setErro(e.message))
+  }, [caminho])
+  const buscarMaiores = () => {
+    setBuscando(true); setMaiores(null)
+    api(`/maiores?caminho=${encodeURIComponent(caminho)}&limite=50`).then(setMaiores).catch(e => setErro(e.message)).finally(() => setBuscando(false))
+  }
+  const partes = caminho ? caminho.split('/').filter(Boolean) : []
+  const ir = (i) => setCaminho(i < 0 ? '' : '/' + partes.slice(0, i + 1).join('/'))
+  const fmtData = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR') : '—'
+  const ocupadoArquivos = d?.total || 0
+  return (
+    <div className="space-y-3">
+      {biblioteca && !caminho && (
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-[11px] text-sky-900">
+          <p><strong>Espaço usado na biblioteca: {tam(biblioteca.usado)}</strong>{biblioteca.lixeira > 0 && <> · na lixeira: <strong>{tam(biblioteca.lixeira)}</strong></>}.
+            {d && <> Os arquivos atuais somam <strong>{tam(ocupadoArquivos)}</strong>; o restante é <strong>histórico de versões</strong> (o SharePoint guarda uma cópia a cada vez que um arquivo é substituído — os relatórios do robô são regravados todo dia) e a lixeira.</>}</p>
+        </div>
+      )}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="flex flex-wrap items-center gap-1 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px]">
+          <button type="button" onClick={() => ir(-1)} className={`font-semibold ${partes.length ? 'text-indigo-600 hover:underline' : 'text-slate-700'}`}>{biblioteca?.nome || 'Biblioteca'}</button>
+          {partes.map((p, i) => (
+            <span key={i} className="inline-flex items-center gap-1">
+              <SetaDir className="h-3 w-3 text-slate-400" />
+              <button type="button" onClick={() => ir(i)} className={`font-semibold ${i < partes.length - 1 ? 'text-indigo-600 hover:underline' : 'text-slate-700'}`}>{p}</button>
+            </span>
+          ))}
+          <span className="ml-auto text-slate-500">{d ? <>Total desta pasta: <strong className="text-slate-800">{tam(d.total)}</strong></> : ''}</span>
+        </div>
+        {erro && <p className="px-4 py-3 text-[11px] text-red-600">{erro}</p>}
+        {!d && !erro && <p className="px-4 py-3 text-[11px] text-slate-400 flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Lendo a pasta...</p>}
+        {d && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead className="text-slate-500">
+                <tr className="border-b border-slate-100">
+                  <ThEsp col="nome" ord={ordP} setOrd={setOrdP}>Pasta / arquivo</ThEsp>
+                  <ThEsp col="tamanho" ord={ordP} setOrd={setOrdP} alinhar="right">Tamanho</ThEsp>
+                  <ThEsp col="tamanho" ord={ordP} setOrd={setOrdP} className="w-48">% desta pasta</ThEsp>
+                  <ThEsp col="itens" ord={ordP} setOrd={setOrdP} alinhar="right">Itens</ThEsp>
+                  <ThEsp col="modificado" ord={ordP} setOrd={setOrdP}>Modificado</ThEsp>
+                </tr>
+              </thead>
+              <tbody>
+                {ordenarPor(d.itens, ordP, VAL_PASTA).map(i => {
+                  const pct = d.total ? (i.tamanho / d.total) * 100 : 0
+                  return (
+                    <tr key={i.nome} className="border-b border-slate-50 hover:bg-slate-50">
+                      <td className="px-4 py-1.5">
+                        {i.pasta
+                          ? <button type="button" onClick={() => setCaminho(`${caminho}/${i.nome}`)} className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 hover:underline text-left"><Folder className="h-3.5 w-3.5 text-amber-500 shrink-0" /> {i.nome}</button>
+                          : <a href={i.link || '#'} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-slate-700 hover:underline"><FileText className="h-3.5 w-3.5 text-slate-400 shrink-0" /> {i.nome}</a>}
+                      </td>
+                      <td className="px-4 py-1.5 text-right font-semibold text-slate-800 whitespace-nowrap">{tam(i.tamanho)}</td>
+                      <td className="px-4 py-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-2 rounded-full bg-slate-100"><div className={`h-2 rounded-full ${pct >= 40 ? 'bg-red-400' : pct >= 15 ? 'bg-amber-400' : 'bg-indigo-400'}`} style={{ width: `${Math.max(pct, pct > 0 ? 1 : 0)}%` }} /></div>
+                          <span className="w-10 text-right text-slate-500">{pct < 1 && pct > 0 ? '<1' : Math.round(pct)}%</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-1.5 text-right text-slate-500">{i.itens ?? ''}</td>
+                      <td className="px-4 py-1.5 text-slate-500 whitespace-nowrap">{fmtData(i.modificado_em)}</td>
+                    </tr>
+                  )
+                })}
+                {!d.itens.length && <tr><td colSpan={5} className="px-4 py-3 text-slate-400">Pasta vazia.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+          <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide mr-auto">Maiores arquivos {caminho ? 'desta pasta' : 'da biblioteca'} (com subpastas)</p>
+          <button type="button" onClick={buscarMaiores} disabled={buscando}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold disabled:opacity-60">
+            {buscando ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Procurando...</> : <><Search className="h-3.5 w-3.5" /> Procurar</>}
+          </button>
+        </div>
+        {!maiores && !buscando && <p className="px-4 py-3 text-[11px] text-slate-400">Clique em Procurar para listar os 50 maiores arquivos. Na biblioteca inteira leva uns 15 segundos.</p>}
+        {buscando && <p className="px-4 py-3 text-[11px] text-slate-400">Lendo todas as subpastas...</p>}
+        {maiores && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead className="text-slate-500">
+                <tr className="border-b border-slate-100">
+                  <ThEsp col="tamanho" ord={ordM} setOrd={setOrdM} alinhar="right">Tamanho</ThEsp>
+                  <ThEsp col="nome" ord={ordM} setOrd={setOrdM}>Arquivo</ThEsp>
+                  <ThEsp col="pasta" ord={ordM} setOrd={setOrdM}>Pasta</ThEsp>
+                  <ThEsp col="modificado" ord={ordM} setOrd={setOrdM}>Modificado</ThEsp>
+                </tr>
+              </thead>
+              <tbody>
+                {ordenarPor(maiores.arquivos, ordM, VAL_MAIORES).map((a, i) => (
+                  <tr key={i} className="border-b border-slate-50 hover:bg-slate-50">
+                    <td className="px-4 py-1.5 text-right font-semibold text-slate-800 whitespace-nowrap">{tam(a.tamanho)}</td>
+                    <td className="px-4 py-1.5"><a href={a.link || '#'} target="_blank" rel="noopener noreferrer" className="text-slate-700 hover:underline break-all">{a.nome}</a></td>
+                    <td className="px-4 py-1.5">
+                      <button type="button" onClick={() => setCaminho(a.pasta === '/' ? '' : a.pasta)} className="text-indigo-600 hover:underline text-left break-all">{a.pasta}</button>
+                    </td>
+                    <td className="px-4 py-1.5 text-slate-500 whitespace-nowrap">{fmtData(a.modificado_em)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="px-4 py-2 text-[10px] text-slate-400 border-t border-slate-100">
+              {maiores.arquivos_vistos.toLocaleString('pt-BR')} arquivos em {maiores.pastas_lidas} pastas{maiores.incompleto ? ' — a busca parou no limite de pastas; entre numa subpasta para ver o restante' : ''}.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

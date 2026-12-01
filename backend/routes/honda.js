@@ -1,17 +1,25 @@
 import { Router } from 'express'
-import { isMicroworkConfigured, buscarGarantiasReceberHonda } from '../services/microworkIntegracao.js'
+import { lerUltimaConsulta, atualizarContasReceber } from '../services/hondaContasReceber.js'
 
 const router = Router()
 
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next)
 
-// GET /api/honda/contas-a-receber — consulta o relatório de Garantias a Receber (MicroWork Cloud)
+// GET /api/honda/contas-a-receber — última consulta gravada (igual para todos os usuários).
+// A consulta à API do MicroWork roda sozinha 1x ao dia (5h) ou no botão "Atualizar" (POST abaixo).
 router.get('/contas-a-receber', wrap(async (req, res) => {
-  if (!isMicroworkConfigured()) {
-    return res.status(503).json({ error: 'microwork_not_configured', message: 'MICROWORK_API_TOKEN não configurado no ambiente.' })
+  res.json(await lerUltimaConsulta())
+}))
+
+// POST /api/honda/contas-a-receber/atualizar — consulta o MicroWork agora e grava para todos.
+// Liberado para todos que acessam a tela (requireMenuLike('honda') no server.js), igual ao botão da tela (v1.0.94).
+router.post('/contas-a-receber/atualizar', wrap(async (req, res) => {
+  try {
+    res.json(await atualizarContasReceber({ origem: 'manual', usuario: req.user?.email || null }))
+  } catch (e) {
+    const naoConfigurado = /MICROWORK_API_TOKEN/.test(e.message)
+    res.status(naoConfigurado ? 503 : 502).json({ error: 'falha_consulta', message: e.message })
   }
-  const data = await buscarGarantiasReceberHonda()
-  res.json(data)
 }))
 
 export default router

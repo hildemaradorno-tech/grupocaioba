@@ -39,6 +39,7 @@ import saudeSistemaRoutes from './routes/saudeSistema.js'
 import { iniciarSchedulerManifestacao } from './services/manifestacaoScheduler.js'
 import { iniciarSchedulerAuditoria } from './services/auditoriaAgendamento.js'
 import { iniciarSchedulerProjetosTarefas } from './services/projetosTaskScheduler.js'
+import { iniciarSchedulerHondaContasReceber } from './services/hondaContasReceber.js'
 
 const app = express()
 app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization'] }))
@@ -533,6 +534,7 @@ async function start() {
   iniciarSchedulerManifestacao()
   iniciarSchedulerAuditoria()
   iniciarSchedulerProjetosTarefas()
+  iniciarSchedulerHondaContasReceber()
 }
 
 start().catch(console.error)

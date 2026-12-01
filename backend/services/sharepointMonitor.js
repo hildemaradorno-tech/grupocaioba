@@ -284,3 +284,60 @@ export function calcularControles(v) {
     calculado_em: new Date().toISOString(),
   }
 }
+
+// ── Espaço por pasta e por arquivo (30/11/2026) ────────────────────────────
+// Objetivo: achar as pastas e os arquivos que mais ocupam a biblioteca. O SharePoint já devolve o tamanho TOTAL de
+// cada pasta (com tudo dentro), então a tela "desce" pasta a pasta. Caminho relativo à raiz da biblioteca.
+function caminhoSeguro(caminho) {
+  const c = String(caminho || '').split('\\').join('/').replace(/\/+/g, '/').replace(/\/$/, '')
+  if (c.split('/').some(p => p === '..')) { const e = new Error('caminho inválido'); e.status = 400; throw e }
+  return c === '' || c === '/' ? '' : (c.startsWith('/') ? c : `/${c}`)
+}
+const urlFilhos = (c) => c
+  ? `/drives/${driveId()}/root:${encodeURI(c)}:/children?$top=999&$select=name,size,folder,file,lastModifiedDateTime,webUrl`
+  : `/drives/${driveId()}/root/children?$top=999&$select=name,size,folder,file,lastModifiedDateTime,webUrl`
+
+async function filhosCompletos(c) {
+  const itens = []
+  let url = urlFilhos(c)
+  while (url) {
+    const r = await graphGet(url)
+    itens.push(...(r.value || []))
+    url = r['@odata.nextLink'] ? r['@odata.nextLink'].replace('https://graph.microsoft.com/v1.0', '') : null
+  }
+  return itens
+}
+
+// Conteúdo de UMA pasta, do maior para o menor
+export async function espacoPasta(caminho) {
+  if (!isConfigured() || !driveId()) { const e = new Error('sharepoint_not_configured'); e.status = 503; throw e }
+  const c = caminhoSeguro(caminho)
+  const itens = (await filhosCompletos(c)).map(i => ({
+    nome: i.name, pasta: !!i.folder, tamanho: Number(i.size) || 0, itens: i.folder?.childCount ?? null,
+    modificado_em: i.lastModifiedDateTime || null, link: i.webUrl || null,
+  })).sort((a, b) => b.tamanho - a.tamanho)
+  const total = itens.reduce((s, i) => s + i.tamanho, 0)
+  return { caminho: c, total, itens, lido_em: new Date().toISOString() }
+}
+
+// Maiores arquivos dentro de uma pasta (procura nas subpastas, com limite para não pesar o SharePoint)
+export async function maioresArquivos(caminho, { limite = 50, maxPastas = 400 } = {}) {
+  if (!isConfigured() || !driveId()) { const e = new Error('sharepoint_not_configured'); e.status = 503; throw e }
+  const inicio = caminhoSeguro(caminho)
+  const fila = [inicio]
+  const arquivos = []
+  let pastasLidas = 0
+  while (fila.length && pastasLidas < maxPastas) {
+    const lote = fila.splice(0, 6) // 6 pastas por vez
+    const res = await Promise.all(lote.map(c => filhosCompletos(c).then(itens => ({ c, itens })).catch(() => ({ c, itens: [] }))))
+    pastasLidas += lote.length
+    for (const { c, itens } of res) {
+      for (const i of itens) {
+        if (i.folder) fila.push(`${c}/${i.name}`)
+        else if (i.file) arquivos.push({ nome: i.name, pasta: c || '/', tamanho: Number(i.size) || 0, modificado_em: i.lastModifiedDateTime || null, link: i.webUrl || null })
+      }
+    }
+  }
+  arquivos.sort((a, b) => b.tamanho - a.tamanho)
+  return { caminho: inicio, arquivos: arquivos.slice(0, Math.min(200, Number(limite) || 50)), arquivos_vistos: arquivos.length, pastas_lidas: pastasLidas, incompleto: fila.length > 0 }
+}

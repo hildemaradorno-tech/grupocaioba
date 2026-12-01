@@ -95,6 +95,7 @@ const FORM_VAZIO = {
   regra_comissao_id: '',
   comissao_todas_empresas: false,
   comissao_empresas_extras: [],
+  conferir_retroativos_meses: 0,
   detalhar_por_empresa: false,
   vig_inicio: '',
   vig_fim: '',
@@ -360,6 +361,7 @@ export default function PoliticaComissao() {
         regra_comissao: primeiro.regra_comissao,
         comissao_todas_empresas: primeiro.comissao_todas_empresas,
         comissao_empresas_extras: primeiro.comissao_empresas_extras || [],
+        conferir_retroativos_meses: primeiro.conferir_retroativos_meses ?? 0,
         detalhar_por_empresa: primeiro.detalhar_por_empresa,
         vig_inicio: primeiro.vig_inicio,
         vig_fim: primeiro.vig_fim,
@@ -563,6 +565,7 @@ export default function PoliticaComissao() {
       regra_comissao_id: grupo.regra_comissao_id || '',
       comissao_todas_empresas: grupo.comissao_todas_empresas ?? false,
       comissao_empresas_extras: grupo.comissao_empresas_extras || [],
+      conferir_retroativos_meses: grupo.conferir_retroativos_meses ?? 0,
       detalhar_por_empresa: grupo.detalhar_por_empresa ?? false,
       vig_inicio: grupo.vig_inicio || '',
       vig_fim: grupo.vig_fim || '',
@@ -623,6 +626,7 @@ export default function PoliticaComissao() {
           regra_comissao_id: item.regra_comissao_id || null,
           comissao_todas_empresas: item.comissao_todas_empresas ?? false,
           comissao_empresas_extras: item.comissao_empresas_extras || [],
+          conferir_retroativos_meses: item.conferir_retroativos_meses ?? 0,
           detalhar_por_empresa: item.detalhar_por_empresa ?? false,
           vig_inicio: item.vig_inicio || null,
           vig_fim: item.vig_fim || null,
@@ -654,6 +658,8 @@ export default function PoliticaComissao() {
         base_calculo_id: form.base_calculo_id || null,
         codigo_politica: form.codigo_politica?.trim().toUpperCase() || null,
         comissao_empresas_extras: form.comissao_todas_empresas ? [] : (form.comissao_empresas_extras || []),
+        // Conferência de retroativos só vale sem Regra por faixa (comissão proporcional à base).
+        conferir_retroativos_meses: form.usa_faixa === 'SIM' ? 0 : Math.max(0, Math.min(12, parseInt(form.conferir_retroativos_meses, 10) || 0)),
         // Usa Regra = SIM: o percentual vem das faixas da Regra (sobre o valor da Base), então
         // os campos fixos ficam nulos e a Regra escolhida é gravada.
         regra_comissao_id: form.usa_faixa === 'SIM' ? (form.regra_comissao_id || null) : null,
@@ -1245,6 +1251,24 @@ export default function PoliticaComissao() {
                   </p>
                 </div>
 
+                {/* Conferir pagamentos retroativos (ex: títulos pagos com data de meses já processados) */}
+                {form.usa_faixa !== 'SIM' && (
+                  <div className="flex flex-col gap-1">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                      Conferir pagamentos retroativos:
+                      <input type="number" min="0" max="12" name="conferir_retroativos_meses" value={form.conferir_retroativos_meses ?? 0}
+                        onChange={e => setForm(prev => ({ ...prev, conferir_retroativos_meses: e.target.value }))}
+                        className="w-16 text-xs p-1.5 border border-slate-200 rounded-md text-right" />
+                      meses anteriores
+                    </label>
+                    <p className="text-[11px] text-slate-400">
+                      0 = não confere. Ao calcular o mês, o sistema relê esses meses anteriores já processados com o arquivo de hoje: se apareceu valor
+                      novo (ex: título pago com data retroativa) paga a diferença; se o valor diminuiu (título estornado), desconta. Os títulos de cada mês
+                      ficam guardados e aparecem na calculadora da comissão (Pagos no mês / Pagos retroativos / Descontados).
+                    </p>
+                  </div>
+                )}
+
                 {/* Ativo */}
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                   <input type="checkbox" name="ativo" checked={form.ativo} onChange={handleInputChange} className="w-4 h-4" />
@@ -1379,6 +1403,12 @@ export default function PoliticaComissao() {
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Soma Também</span>
                   <span className="text-xs font-semibold text-slate-800">{itemVisualizado.comissao_empresas_extras.map(id => { const e = empresas.find(x => x.id === id); return e ? (e.empresa_fantasia || e.nome_empresa) : '—' }).join(', ')}</span>
+                </div>
+              )}
+              {Number(itemVisualizado.conferir_retroativos_meses) > 0 && (
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Conferir Retroativos</span>
+                  <span className="text-xs font-semibold text-slate-800">{itemVisualizado.conferir_retroativos_meses} {Number(itemVisualizado.conferir_retroativos_meses) === 1 ? 'mês anterior' : 'meses anteriores'}</span>
                 </div>
               )}
               <div className="flex flex-col gap-0.5">

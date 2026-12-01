@@ -112,6 +112,8 @@ router.post('/lote', wrap(async (req, res) => {
     funcionarioNome: it.funcionarioNome || null,
     dataInicio: it.dataInicio || null,
     dataFim: it.dataFim || null,
+    // Opcional: devolve as linhas (ex: títulos) que entraram no cálculo — 1ª coluna = identificador.
+    colunasDetalhe: Array.isArray(it.colunasDetalhe) && it.colunasDetalhe.length > 0 ? it.colunasDetalhe.map(String) : null,
   }))
 
   const faltando = itensNormalizados.find(it => (!it.microwork && (!it.pastaSharepoint || !it.prefixoArquivo)) || !it.colunaValor)

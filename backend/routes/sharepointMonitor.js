@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { getVisao, calcularControles, definirFrequencia } from '../services/sharepointMonitor.js'
+import { getVisao, calcularControles, definirFrequencia, espacoPasta, maioresArquivos } from '../services/sharepointMonitor.js'
 
 // Governança › Monitor SharePoint (19/11/2026) — montado em /api/sharepoint-monitor com requireMenu('governanca/monitor-sharepoint')
 const router = Router()
@@ -20,5 +20,10 @@ router.put('/frequencia', wrap(async (req, res) => {
   await definirFrequencia(String(fonte_id || ''), String(frequencia || ''), req.user?.email || req.user?.id || null)
   res.json({ ok: true })
 }))
+
+// GET /api/sharepoint-monitor/espaco?caminho=/Pasta — conteúdo da pasta do maior para o menor (30/11/2026)
+router.get('/espaco', wrap(async (req, res) => res.json(await espacoPasta(req.query.caminho))))
+// GET /api/sharepoint-monitor/maiores?caminho=/Pasta&limite=50 — maiores arquivos dentro da pasta e subpastas
+router.get('/maiores', wrap(async (req, res) => res.json(await maioresArquivos(req.query.caminho, { limite: req.query.limite }))))
 
 export default router

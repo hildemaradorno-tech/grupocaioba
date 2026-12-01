@@ -72,17 +72,21 @@ export function FundoEscuro() {
 }
 
 // Logo Caiobá em branco no canto inferior direito — em todos os slides, exceto a capa.
+// Logo Caiobá branco centralizado (capas de seção: logo abaixo do título)
+export function LogoCaiobaCentro({ width = 150, marginTop = 26 }) {
+  return <img src={logoCaiobaGrupo} alt="Caiobá" draggable={false} style={{ display: 'block', margin: `${marginTop}px auto 0`, width, filter: 'brightness(0) invert(1)', opacity: 0.95 }} />
+}
 export function LogoCaiobaBranco() {
   return <img src={logoCaiobaGrupo} alt="Caiobá" draggable={false} style={{ position: 'absolute', right: 'calc(40px - var(--sx, 0px))', bottom: 'calc(26px - var(--sy, 0px))', width: 125, filter: 'brightness(0) invert(1)', opacity: 0.9 }} />
 }
 // Fundo dos slides 4 em diante: foto da fachada (da apresentação "Pós-Vendas e seus
 // Indicadores") com véu escuro e o logo Caiobá em branco no canto inferior direito.
-export function FundoFachada() {
+export function FundoFachada({ semLogo = false } = {}) {
   return (
     <>
       <img src={fundoFachada} alt="" draggable={false} style={{ ...sangrar(0, 0, 1280, 720), objectFit: 'cover' }} />
       <div style={{ ...sangrar(0, 0, 1280, 720), background: 'linear-gradient(180deg, rgba(16,22,26,.80) 0%, rgba(16,22,26,.66) 45%, rgba(16,22,26,.78) 100%)' }} />
-      <LogoCaiobaBranco />
+      {!semLogo && <LogoCaiobaBranco />}
     </>
   )
 }
