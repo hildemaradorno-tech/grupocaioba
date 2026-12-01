@@ -8,9 +8,23 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 
 // Cabeçalho de autenticação pras rotas do backend que exigem sessão (validada no servidor com o
 // mesmo access_token do Supabase Auth).
-const authHeaders = async () => {
+// getSession devolve a sessão guardada no navegador — com a aba parada (computador suspenso, aba
+// em segundo plano) o access_token pode já ter vencido sem a renovação automática ter rodado, e o
+// backend respondia "Token inválido ou expirado". Vencendo em menos de 1 min (ou forçado), renova.
+const tokenAtual = async (forcarRenovacao = false) => {
   const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
+  const sessao = data.session
+  if (!sessao) return null
+  const venceEm = (sessao.expires_at || 0) * 1000 - Date.now()
+  if (forcarRenovacao || venceEm < 60_000) {
+    const { data: novo } = await supabase.auth.refreshSession()
+    return novo.session?.access_token || null
+  }
+  return sessao.access_token
+}
+
+const authHeaders = async () => {
+  const token = await tokenAtual()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
@@ -29,12 +43,19 @@ if (typeof window !== 'undefined' && !window.__backendFetchPatched) {
     const url = typeof input === 'string' ? input : input?.url || ''
     if (!BACKEND_HOSTS.some(h => url.startsWith(h + '/api/'))) return fetchOriginal(input, init)
     const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined))
-    if (!headers.has('Authorization')) {
-      const { data } = await supabase.auth.getSession()
-      const token = data.session?.access_token
-      if (token) headers.set('Authorization', `Bearer ${token}`)
+    const token = await tokenAtual()
+    // Sempre o token renovado (o Authorization vindo da chamada pode ter sido montado com um vencido).
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const resposta = await fetchOriginal(input, { ...init, headers })
+    // Recusado por token vencido: renova a sessão e tenta mais uma vez.
+    if (resposta.status === 401 && typeof input === 'string') {
+      const novo = await tokenAtual(true)
+      if (novo && novo !== token) {
+        headers.set('Authorization', `Bearer ${novo}`)
+        return fetchOriginal(input, { ...init, headers })
+      }
     }
-    return fetchOriginal(input, { ...init, headers })
+    return resposta
   }
 }
 

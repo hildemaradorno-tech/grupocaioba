@@ -1,5 +1,5 @@
 -- Férias calculadas (importadas do arquivo do SharePoint
--- "RH/Férias/Relacao de Ferias Calculadas <ano>.xls"). Compartilhado entre todos os
+-- "Banco de Dados - RH/Férias/Relacao de Ferias Calculadas <ano>.xls"). Compartilhado entre todos os
 -- gerentes: quem importar primeiro vale pra todos.
 CREATE TABLE IF NOT EXISTS rh_ferias (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),

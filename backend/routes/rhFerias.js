@@ -6,7 +6,7 @@ const router = Router()
 
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next)
 
-const PASTA_FERIAS = '/Banco de Dados - DAF - Pós-Vendas/RH/Férias'
+const PASTA_FERIAS = '/Banco de Dados - RH/Férias'
 const PREFIXO_FERIAS = 'Relacao de Ferias Calculadas'
 
 // Colunas do arquivo -> campos da tabela rh_ferias (definidas com o usuário; o arquivo tem

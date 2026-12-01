@@ -14,7 +14,12 @@ export async function authMiddleware(req, res, next) {
   if (!supabaseAdmin) return res.status(503).json({ error: 'SUPABASE_SERVICE_KEY não configurada no backend.' })
 
   const { data, error } = await supabaseAdmin.auth.getUser(token)
-  if (error || !data?.user) return res.status(401).json({ error: 'Token inválido ou expirado.' })
+  if (error || !data?.user) {
+    // Motivo real do Supabase (ex: session_not_found = sessão encerrada no servidor; exige novo login).
+    const motivo = error?.code || error?.message || 'sem usuário'
+    console.warn(`[auth] token recusado: ${motivo}`)
+    return res.status(401).json({ error: `Sessão inválida ou expirada — saia do Portal e entre novamente. (${motivo})` })
+  }
 
   req.user = { id: data.user.id, email: data.user.email }
   next()
