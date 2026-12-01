@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx'
 import axios from 'axios'
 import { graphGet, selecionarArquivosRelatorio } from './graphClient.js'
 
-const PASTA = '/Banco de Dados - DAF - Financeiro'
+const PASTA = '/Banco de Dados - Financeiro'
 // RFN003 já saiu como 1 arquivo único e como 1 arquivo POR UNIDADE ("..._CAMPO GRANDE.xls" etc.) —
 // a escolha entre os formatos é feita por selecionarArquivosRelatorio (ver graphClient.js).
 const PREFIX_TITULOS = 'RFN003_PosicaoAnaliticoReceber_Excel'
