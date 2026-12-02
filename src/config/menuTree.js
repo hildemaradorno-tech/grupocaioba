@@ -161,7 +161,6 @@ export const MENU_TREE = [
             children: [
               { key: 'controladoria/dre', label: 'DRE' },
               { key: 'controladoria/plano-contas', label: 'Plano de Contas' },
-              { key: 'controladoria/de-para', label: 'De Para' },
               { key: 'controladoria/centro-resultado', label: 'Centro de Resultado' },
             ],
           },

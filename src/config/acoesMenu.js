@@ -332,7 +332,7 @@ export const ACOES_POR_MENU = [
     ],
   },
   // Controladoria (Configurações → Departamentos → Controladoria)
-  ...['controladoria/dre', 'controladoria/plano-contas', 'controladoria/de-para', 'controladoria/centro-resultado'].map(menuPath => ({
+  ...['controladoria/dre', 'controladoria/plano-contas', 'controladoria/centro-resultado'].map(menuPath => ({
     menuPath,
     acoes: [
       { value: 'editar', label: 'Incluir / Editar' },

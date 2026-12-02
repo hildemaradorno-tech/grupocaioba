@@ -315,7 +315,7 @@ export async function getRobert({ refresh = false } = {}) {
   }
   if (!qtdErros) c.push({ id: 'rpa-erros-ok', grupo: 'Erros de hoje', nivel: 'ok', titulo: `Nenhum erro dos robôs hoje (${execHoje.length} execuções)`, destino: { aba: 'execucoes', alvo: null } })
 
-  // 2) Horários de hoje que já passaram há mais de 1 h sem execução (mesma tolerância do monitor: 10 min antes a 3 h depois)
+  // 2) Horários de hoje que já passaram há mais de 1 h sem NENHUMA execução (com sucesso ou erro) (mesma tolerância do monitor: 10 min antes a 3 h depois)
   const ds = diaSemanaIso(hoje)
   const naoRodou = new Map() // processo -> horários de hoje sem execução
   for (const a of d.agenda.filter(x => x.ativo !== false)) {
@@ -324,7 +324,9 @@ export async function getRobert({ refresh = false } = {}) {
       if (agoraMin - hm < 60) continue // ainda aguardando
       // 23/11/2026: execução mais tarde no mesmo dia (ex.: manual) também conta — não só até 3 h depois
       const proxH = [...new Set(a.horarios.filter(x => x.dia_semana === ds).map(x => x.hora))].map(minutosDe).filter(m => m > hm).sort((x, y) => x - y)[0] ?? Infinity
-      const rodou = execHoje.some(e => processoDe(e.robo) === a && e.status === 'Sucesso' && (() => { const m = minutosDe(e.inicio.slice(11, 16)); return m >= hm - 10 && m < proxH - 10 })())
+      // 02/12/2026: rodou e deu ERRO também conta como executado — o aviso fica só em "Erros de hoje" (sem duplicar
+      // como "não rodou"), igual ao Monitor Robert, onde esse horário aparece como Erro e não como Não executado.
+      const rodou = execHoje.some(e => processoDe(e.robo) === a && (() => { const m = minutosDe(e.inicio.slice(11, 16)); return m >= hm - 10 && m < proxH - 10 })())
       if (!rodou) { if (!naoRodou.has(a.nome)) naoRodou.set(a.nome, []); naoRodou.get(a.nome).push(h) }
     }
   }

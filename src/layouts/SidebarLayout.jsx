@@ -514,7 +514,7 @@ export default function SidebarLayout() {
                 {/* Abre na 1ª aba liberada (DRE / Plano de Contas / Centro de Resultado). Aba Orçamento retirada em 01/12/2026. */}
                 {canViewSection('_contabilidade.configuracoes.plano-contas') && (
                   <FlyItem
-                    to={'/' + (['controladoria/dre', 'controladoria/plano-contas', 'controladoria/de-para', 'controladoria/centro-resultado'].find(canView))}
+                    to={'/' + (['controladoria/dre', 'controladoria/plano-contas', 'controladoria/centro-resultado'].find(canView))}
                     icon={ListChecks}
                     onClose={closeFlyout}
                   >

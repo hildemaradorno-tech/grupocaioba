@@ -110,7 +110,6 @@ import Orcamentos from './pages/gestao/Orcamentos'
 import DreGerencial from './pages/gestao/dre/DreGerencial'
 import PlanoContas from './pages/controladoria/PlanoContas'
 import CentroResultado from './pages/controladoria/CentroResultado'
-import DePara from './pages/controladoria/DePara'
 import ControladoriaPowerBi from './pages/integracoes/ControladoriaPowerBi'
 import Organograma from './pages/Organograma'
 import BiGarantiasDaf from './pages/bi/BiGarantiasDaf'
@@ -365,7 +364,6 @@ export default function App() {
           { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: 'gestao/dre-gerencial' },
           { path: '/controladoria/dre', element: <Dre />, menuPath: 'controladoria/dre' },
           { path: '/controladoria/plano-contas', element: <PlanoContas />, menuPath: 'controladoria/plano-contas' },
-          { path: '/controladoria/de-para', element: <DePara />, menuPath: 'controladoria/de-para' },
           { path: '/controladoria/centro-resultado', element: <CentroResultado />, menuPath: 'controladoria/centro-resultado' },
           { path: '/integracoes/controladoria', element: <ControladoriaPowerBi />, menuPath: 'integracoes/controladoria' },
           { path: '/organograma', element: <Organograma />, menuPath: 'organograma' },

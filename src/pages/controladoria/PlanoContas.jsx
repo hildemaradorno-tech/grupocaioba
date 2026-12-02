@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, ListTree, Search, FolderOpen, FolderClosed, FileText, FileSpreadsheet, ChevronRight, ChevronsDownUp, ChevronsUpDown, DownloadCloud, AlertTriangle, Link2 } from 'lucide-react'
+import { Plus, ListTree, Search, FolderOpen, FolderClosed, FileText, FileSpreadsheet, ChevronRight, ChevronsDownUp, ChevronsUpDown, DownloadCloud, AlertTriangle, Link2, ArrowRightLeft } from 'lucide-react'
 import ImportarPlanoContasModal from './ImportarPlanoContasModal'
 import AtualizarPlanoSharePointModal, { situacaoArquivo } from './AtualizarPlanoSharePointModal'
 import MenuEngrenagem from '../../components/MenuEngrenagem'
@@ -66,6 +66,8 @@ export default function PlanoContas() {
   const [selecionados, setSelecionados] = useState(() => new Set()) // contas marcadas para definir o Cód. Grupo DRE em lote
   const [loteDre, setLoteDre] = useState('') // Cód. Grupo DRE escolhido na barra de lote
   const [aplicandoLote, setAplicandoLote] = useState(false)
+  const [deParaTodas, setDeParaTodas] = useState(false) // De Para: aplicar também no mesmo código das outras empresas
+  const [soDePara, setSoDePara] = useState(false) // filtro: só contas analíticas com De Para
   const [soVinculaveis, setSoVinculaveis] = useState(false) // só as contas do Cód. Grupo DRE (logo antes das analíticas)
   const [soSemDre, setSoSemDre] = useState(false) // mostra só as contas de DRE sem Cód. Grupo DRE
   const [alertaAberto, setAlertaAberto] = useState(false) // lista de empresas do alerta (sem empresa selecionada)
@@ -160,7 +162,7 @@ export default function PlanoContas() {
   }, [contasSemDre])
   const qtdSemDre = filtroEmpresa ? (semDrePorEmpresa.get(filtroEmpresa) || 0) : contasSemDre.length
   useEffect(() => { if (!filtroEmpresa || !qtdSemDre) setSoSemDre(false) }, [filtroEmpresa, qtdSemDre])
-  useEffect(() => { if (!filtroEmpresa) setSoVinculaveis(false) }, [filtroEmpresa])
+  useEffect(() => { if (!filtroEmpresa) { setSoVinculaveis(false); setSoDePara(false) } }, [filtroEmpresa])
   useEffect(() => { if (soSemDre) setSoVinculaveis(false) }, [soSemDre])
   useEffect(() => { if (soVinculaveis) setSoSemDre(false) }, [soVinculaveis])
 
@@ -180,6 +182,7 @@ export default function PlanoContas() {
   // Plano de Contas - Padrão) ou que fica direto embaixo de uma sintética que não é a penúltima (ex.: 3.1.1.04.03).
   const analiticaExcecao = (c) => c.tipo === 'ANALITICA' && (!!c.linha_dre_id || (!!c.conta_pai_id && !temFilhaAnalitica.has(c.conta_pai_id)))
   const vinculavel = (c) => c.demonstrativo === 'DRE' && ((c.tipo === 'SINTETICA' && temFilhaAnalitica.has(c.id)) || analiticaExcecao(c))
+  const qtdDePara = useMemo(() => contasDaEmpresa.filter(c => c.tipo === 'ANALITICA' && c.linha_dre_id).length, [contasDaEmpresa])
   // Botão "Contas do Cód. Grupo DRE": só as contas onde o vínculo é feito (vinculadas e em branco).
   const qtdVinculaveis = useMemo(() => {
     const lista = contasDaEmpresa.filter(vinculavel)
@@ -187,7 +190,7 @@ export default function PlanoContas() {
   }, [contasDaEmpresa, temFilhaAnalitica]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const arvore = useMemo(() => montarArvore(contasDaEmpresa), [contasDaEmpresa])
-  const filtrando = !!busca.trim() || !!filtroDemonstrativo || soSemDre || soVinculaveis
+  const filtrando = !!busca.trim() || !!filtroDemonstrativo || soSemDre || soVinculaveis || soDePara
   // Quantos filhos diretos cada conta tem (só as que têm filhos ganham o botão de expandir).
   const filhosPorConta = useMemo(() => {
     const m = new Map()
@@ -199,6 +202,7 @@ export default function PlanoContas() {
     let lista = arvore
     if (soSemDre) lista = lista.filter(c => semDreIds.has(c.id))
     if (soVinculaveis) lista = lista.filter(vinculavel)
+    if (soDePara) lista = lista.filter(c => c.tipo === 'ANALITICA' && c.linha_dre_id)
     if (filtroDemonstrativo) lista = lista.filter(c => filtroDemonstrativo === '__sem' ? !c.demonstrativo : c.demonstrativo === filtroDemonstrativo)
     if (t) lista = lista.filter(c => c.codigo.toLowerCase().includes(t) || c.descricao.toLowerCase().includes(t) || (c.conta_reduzida || '').includes(t))
     if (filtrando) return lista // buscando/filtrando: lista achatada, sem recolher
@@ -213,7 +217,7 @@ export default function PlanoContas() {
       if (filhosPorConta.get(c.id) && !abertas.has(c.id)) escondeAbaixoDe = c.nivel
     }
     return saida
-  }, [arvore, busca, filtroDemonstrativo, filtrando, filhosPorConta, abertas, soSemDre, semDreIds, soVinculaveis, temFilhaAnalitica])
+  }, [arvore, busca, filtroDemonstrativo, filtrando, filhosPorConta, abertas, soSemDre, semDreIds, soVinculaveis, temFilhaAnalitica, soDePara])
 
   const alternar = (id) => setAbertas(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const expandirTudo = () => setAbertas(new Set(contasDaEmpresa.filter(c => filhosPorConta.get(c.id)).map(c => c.id)))
@@ -231,6 +235,7 @@ export default function PlanoContas() {
     const empresa_id = pai ? (pai.empresa_id || '') : (filtroEmpresa === SEM_EMPRESA ? '' : filtroEmpresa)
     setForm({ ...FORM_VAZIO, empresa_id, conta_pai_id: pai?.id || '', codigo: pai ? `${pai.codigo}.` : '', demonstrativo: pai?.demonstrativo || '' })
     setAplicarFilhas(true)
+    setDeParaTodas(false)
     setErroModal(null)
     setModalAberto(true)
   }
@@ -242,6 +247,7 @@ export default function PlanoContas() {
       conta_pai_id: c.conta_pai_id || '', linha_dre_id: c.linha_dre_id || '', demonstrativo: c.demonstrativo || '', cr_visual_id: c.cr_visual_id || '', ativo: c.ativo ?? true,
     })
     setAplicarFilhas(true)
+    setDeParaTodas(false)
     setErroModal(null)
     setModalAberto(true)
   }
@@ -253,6 +259,10 @@ export default function PlanoContas() {
       // Só conta Analítica entra na DRE — Sintética só agrupa.
       await apiService.salvarCtbPlanoConta(editingId, { ...form, linha_dre_id: form.demonstrativo === 'BALANCO' ? null : form.linha_dre_id })
       // Sintética: o Tipo de Conta pode descer pra todas as contas abaixo dela.
+      if (form.tipo === 'ANALITICA' && form.demonstrativo === 'DRE' && deParaTodas) {
+        const ids = (await apiService.getCtbContasMesmoCodigo(form.codigo.trim())).map(c => c.id)
+        if (ids.length) await apiService.definirCtbLinhaDreContas(ids, form.linha_dre_id || null)
+      }
       if (editingId && form.tipo === 'SINTETICA' && aplicarFilhas) {
         const abaixo = [...descendentes(contas, editingId)].filter(id => id !== editingId)
         if (abaixo.length) await apiService.definirCtbDemonstrativo(abaixo, form.demonstrativo || null)
@@ -356,6 +366,13 @@ export default function PlanoContas() {
                 className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-bold transition-colors ${soVinculaveis ? 'bg-violet-600 border-violet-600 text-white' : 'bg-violet-50 border-violet-300 text-violet-700 hover:bg-violet-100'}`}>
                 <Link2 className="h-3.5 w-3.5" /> Contas do Cód. Grupo DRE
                 <span className={`font-semibold ${soVinculaveis ? 'text-violet-100' : 'text-violet-500'}`}>{qtdVinculaveis.vinculadas} vinculadas · {qtdVinculaveis.total - qtdVinculaveis.vinculadas} em branco</span>
+              </button>
+            )}
+            {filtroEmpresa && qtdDePara > 0 && (
+              <button type="button" onClick={() => setSoDePara(v => !v)}
+                title={soDePara ? 'Mostrar todas as contas' : 'Mostrar só as contas analíticas com De Para (grupo próprio)'}
+                className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-bold transition-colors ${soDePara ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-violet-300 text-violet-700 hover:bg-violet-50'}`}>
+                <ArrowRightLeft className="h-3.5 w-3.5" /> De Para <span className={soDePara ? 'text-violet-100' : 'text-violet-500'}>{qtdDePara}</span>
               </button>
             )}
             {contasSemDre.length > 0 && (filtroEmpresa ? qtdSemDre > 0 : true) && (
@@ -488,7 +505,10 @@ export default function PlanoContas() {
                           if (!d) return <span className="text-slate-300">—</span>
                           return d.herdada
                             ? <span className="text-slate-400" title="Herdada da conta acima">{rotuloDre(d.linha)}</span>
-                            : <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-violet-50 text-violet-700 border-violet-200">{rotuloDre(d.linha)}</span>
+                            : <span className="inline-flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-violet-50 text-violet-700 border-violet-200">{rotuloDre(d.linha)}</span>
+                                {c.tipo === 'ANALITICA' && <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-violet-600 text-white" title="De Para: grupo próprio desta conta, no lugar do da conta de cima">De Para</span>}
+                              </span>
                         })()}
                       </td>
                       <td className="p-3 text-center"><BadgeAtivo ativo={c.ativo} /></td>
@@ -578,10 +598,27 @@ export default function PlanoContas() {
               </label>
             )}
           </div>
-          {/* Cód. Grupo DRE só na conta logo acima das analíticas (mesma regra da seleção em lote). */}
-          {form.demonstrativo === 'DRE' && (form.tipo === 'SINTETICA'
-            ? (!editingId || temFilhaAnalitica.has(editingId))
-            : !!editingId && analiticaExcecao({ ...contaPorId.get(editingId), linha_dre_id: contaPorId.get(editingId)?.linha_dre_id })) && (
+          {/* De Para (01/12/2026): na própria conta analítica — grupo próprio no lugar do da conta de cima. */}
+          {form.demonstrativo === 'DRE' && form.tipo === 'ANALITICA' && (() => {
+            const atual = editingId ? contaPorId.get(editingId) : null
+            const pai = atual?.conta_pai_id ? linhaDreEfetiva(contaPorId.get(atual.conta_pai_id)) : (form.conta_pai_id ? linhaDreEfetiva(contaPorId.get(form.conta_pai_id)) : null)
+            return (
+              <div className="flex flex-col gap-1.5 border border-violet-200 bg-violet-50/50 rounded-lg p-3">
+                <label className={LABEL}>De Para — Cód. Grupo DRE desta conta</label>
+                <select value={form.linha_dre_id} onChange={e => setForm(f => ({ ...f, linha_dre_id: e.target.value }))} className={INPUT}>
+                  <option value="">— Segue a conta de cima{pai ? `: ${rotuloDre(pai.linha)}` : ''} —</option>
+                  {linhasDreA.map(l => <option key={l.id} value={l.id}>{rotuloDre(l)}</option>)}
+                </select>
+                <p className="text-[11px] text-slate-500">Use só quando esta conta deve entrar numa linha da DRE diferente da conta de cima (aba "De Para" da planilha Plano de Contas - Padrão).</p>
+                <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={deParaTodas} onChange={e => setDeParaTodas(e.target.checked)} className="w-3.5 h-3.5" />
+                  Aplicar também nas outras empresas que têm conta com o mesmo código ({form.codigo || '—'})
+                </label>
+              </div>
+            )
+          })()}
+          {/* Cód. Grupo DRE (regra geral) na conta sintética logo acima das analíticas. */}
+          {form.demonstrativo === 'DRE' && form.tipo === 'SINTETICA' && (!editingId || temFilhaAnalitica.has(editingId)) && (
             <div className="flex flex-col gap-1.5">
               <label className={LABEL}>Cód. Grupo DRE</label>
               <select value={form.linha_dre_id} onChange={e => setForm(f => ({ ...f, linha_dre_id: e.target.value }))} className={INPUT}>

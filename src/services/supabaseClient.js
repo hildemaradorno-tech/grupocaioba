@@ -6824,25 +6824,6 @@ export const apiService = {
     const { error } = await supabase.from('ctb_plano_contas').update(campos).eq('id', id)
     if (error) throw error
   },
-  // De Para: contas ANALÍTICAS com Cód. Grupo DRE próprio (exceção à regra "vínculo na conta antes da analítica").
-  getCtbDeParaContas: async () => {
-    const { data, error } = await supabase.from('ctb_plano_contas')
-      .select('id, empresa_id, codigo, descricao, conta_pai_id, linha_dre_id')
-      .eq('tipo', 'ANALITICA').not('linha_dre_id', 'is', null).order('codigo')
-    if (error) throw error
-    return data || []
-  },
-  // Cód. Grupo DRE efetivo (próprio ou herdado) de várias contas — usado para mostrar o grupo da conta de cima.
-  getCtbGrupoEfetivoContas: async (ids) => {
-    const out = []
-    for (let i = 0; i < ids.length; i += 150) {
-      const { data, error } = await supabase.from('vw_ctb_plano_contas')
-        .select('conta_id, codigo, descricao, codigo_grupo_dre, linha_dre_efetiva').in('conta_id', ids.slice(i, i + 150))
-      if (error) throw error
-      out.push(...(data || []))
-    }
-    return out
-  },
   // Contas analíticas com o mesmo código em outras empresas (De Para vale pelo código, como no Power BI).
   getCtbContasMesmoCodigo: async (codigo) => {
     const { data, error } = await supabase.from('ctb_plano_contas').select('id, empresa_id, codigo, descricao').eq('tipo', 'ANALITICA').eq('codigo', codigo)

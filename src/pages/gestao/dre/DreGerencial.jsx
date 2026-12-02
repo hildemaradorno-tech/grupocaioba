@@ -254,10 +254,10 @@ export default function DreGerencial() {
         </div>
         {aba !== 'resumo' && (
           <div className="flex items-center gap-2">
-            <span className={ROTULO}>Buscar por conta analítica</span>
+            <span className={ROTULO}>Por conta analítica</span>
             <div className="relative">
               <Search className="h-3.5 w-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input value={buscaConta} onChange={e => setBuscaConta(e.target.value)} placeholder="CÓDIGO OU TEXTO"
+              <input value={buscaConta} onChange={e => setBuscaConta(e.target.value)} placeholder="BUSCA CÓDIGO OU TEXTO"
                 className="h-8 pl-8 pr-3 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white placeholder:text-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 w-72" />
             </div>
           </div>

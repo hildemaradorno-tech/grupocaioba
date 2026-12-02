@@ -1,6 +1,6 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
-import { FileBarChart, ListTree, Target, ArrowRightLeft, X, AlertTriangle } from 'lucide-react'
+import { FileBarChart, ListTree, Target, X, AlertTriangle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 // Abas do menu Controladoria (Configurações → Departamentos → Controladoria) — cada aba é uma
@@ -8,7 +8,6 @@ import { useAuth } from '../../context/AuthContext'
 const LINKS = [
   { to: '/controladoria/dre', label: 'DRE', icon: FileBarChart },
   { to: '/controladoria/plano-contas', label: 'Plano de Contas', icon: ListTree },
-  { to: '/controladoria/de-para', label: 'De Para', icon: ArrowRightLeft },
   { to: '/controladoria/centro-resultado', label: 'Centro de Resultado', icon: Target },
 ]
 
