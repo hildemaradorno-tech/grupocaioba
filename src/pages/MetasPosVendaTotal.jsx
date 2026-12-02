@@ -4,7 +4,7 @@ import { TrendingUp, ChevronRight, ChevronDown, Loader2, Calculator, CheckCircle
 import { useAuth } from '../context/AuthContext'
 import BotaoIconeTooltip from '../components/BotaoIconeTooltip'
 import TooltipTexto from '../components/TooltipTexto'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
 import { EmpresaMultiFilter, empresaParam, filtrarPorEmpresas, useEscopoEmpresasMetas, useFiltroEmpresaEfetivo } from '../components/EmpresaMultiFilter'
 import SeletorMeses, { CssMesesOcultos } from '../components/SeletorMeses'
 import { valoresMetaMecanico, resolverPosicaoMecanico } from '../utils/metasMecanico'
@@ -251,12 +251,12 @@ export default function MetasPosVendaTotal({ modoAprovacao: modoAprovacaoProp = 
     try {
       const empId = empresaParam(filtroEmpresa)
       const [emps, depts, sets, bxs, cargs, funcs, pecas, mecanico, consultor, terceiros, funilaria] = await Promise.all([
-        apiService.getEmpresas(),
-        apiService.getDepartamentos(),
-        apiService.getSetores(),
-        apiService.getBox(),
-        apiService.getCargos(),
-        apiService.getFuncionarios(),
+        apiCadastros.getEmpresas(),
+        apiCadastros.getDepartamentos(),
+        apiCadastros.getSetores(),
+        apiCadastros.getBox(),
+        apiCadastros.getCargos(),
+        apiCadastros.getFuncionarios(),
         apiService.getMetasPecas(empId, filtroAno),
         apiService.getMetasMecanico(empId, filtroAno),
         apiService.getMetasConsultor(empId, filtroAno),

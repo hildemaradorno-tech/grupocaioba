@@ -7,6 +7,7 @@ import PermissionActionButtons from '../components/PermissionActionButtons'
 import SeletorEmpresasAgrupado from '../components/SeletorEmpresasAgrupado'
 import ImportarFeriadosModal from './ImportarFeriadosModal'
 import { apiService } from '../services/api'
+import { confirmar } from '../components/AvisoGlobal'
 
 const TIPOS_PAUSA   = ['FERIADO', 'PARADA PARCIAL', 'PARADA TOTAL']
 const TIPOS_FERIADO = ['ESTADUAL', 'MUNICIPAL', 'NACIONAL']
@@ -571,7 +572,7 @@ export default function Feriados() {
 
   const handleExcluirSelecionados = async () => {
     if (selecionados.length === 0) return
-    if (!window.confirm(`Excluir ${selecionados.length} feriado(s) selecionado(s)? Eles serão removidos de todas as empresas em que aparecem.`)) return
+    if (!await confirmar(`Excluir ${selecionados.length} feriado(s) selecionado(s)? Eles serão removidos de todas as empresas em que aparecem.`)) return
     const ids = ocorrencias
       .filter(o => selecionados.includes(o.chave))
       .flatMap(o => o.registros.map(r => r.id))
@@ -619,7 +620,7 @@ export default function Feriados() {
     }
     try {
       const jaExistentes = await apiService.getFeriados(null, anoDestino)
-      if (jaExistentes.length > 0 && !window.confirm(`Já existem ${jaExistentes.length} registro(s) de feriado em ${anoDestino}. Duplicar mesmo assim (pode gerar registros repetidos)?`)) return
+      if (jaExistentes.length > 0 && !await confirmar(`Já existem ${jaExistentes.length} registro(s) de feriado em ${anoDestino}. Duplicar mesmo assim (pode gerar registros repetidos)?`)) return
       const registros = ocorrenciasOrigem
         .filter(o => !naoDuplicar.includes(o.chave))
         .flatMap(o => {

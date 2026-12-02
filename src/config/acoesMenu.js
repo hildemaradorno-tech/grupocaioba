@@ -124,14 +124,18 @@ export const ACOES_POR_MENU = [
     ],
   },
   {
-    // Comissões - GRUPO (Outras Caiobá): mesmas ações da DAF, com permissão própria.
+    // Prestadores de Serviços (ex-Comissões GRUPO): ações da DAF + as próprias dos PJ.
     menuPath: 'calculo-comissoes-grupo',
     acoes: [
       { value: 'calcular',   label: 'Calcular Comissões' },
       { value: 'salvar',     label: 'Salvar Comissões (Rascunho)' },
       { value: 'conferir',   label: 'Conferir Comissões (Gerente)' },
-      { value: 'salvar_pdf', label: 'Salvar PDF' },
+      { value: 'salvar_pdf', label: 'Salvar PDF / Exportar' },
       { value: 'excluir',    label: 'Excluir Histórico' },
+      { value: 'boleto',     label: 'Lançar Boleto da Coparticipação (Base de Cálculo)' },
+      { value: 'documentos', label: 'Documentos do Prestador — Anexar e Remover' },
+      { value: 'aba_nota_fiscal', label: 'Aba Nota Fiscal — Ver e Baixar PDF' },
+      { value: 'anexar_nota_fiscal', label: 'Aba Nota Fiscal — Anexar Notas e Confirmar Envio' },
     ],
   },
   {
@@ -140,6 +144,7 @@ export const ACOES_POR_MENU = [
       { value: 'confirmar_conferencia', label: 'Confirmar Conferência (DP)' },
       { value: 'processar', label: 'Processar p/ Pagamento e Autorizar Reprocessamento (RH/Seletiva)' },
       { value: 'excluir', label: 'Excluir Lote (reabre pra recalcular)' },
+      { value: 'configurar_inicio', label: 'Configurar Início das Comissões por Empresa (engrenagem)' },
     ],
   },
   {
@@ -327,7 +332,7 @@ export const ACOES_POR_MENU = [
     ],
   },
   // Controladoria (Configurações → Departamentos → Controladoria)
-  ...['controladoria/dre', 'controladoria/plano-contas', 'controladoria/centro-resultado'].map(menuPath => ({
+  ...['controladoria/dre', 'controladoria/plano-contas', 'controladoria/de-para', 'controladoria/centro-resultado'].map(menuPath => ({
     menuPath,
     acoes: [
       { value: 'editar', label: 'Incluir / Editar' },
@@ -335,9 +340,15 @@ export const ACOES_POR_MENU = [
     ],
   })),
   {
-    menuPath: 'controladoria/orcamento',
+    menuPath: 'gestao/dre-gerencial',
     acoes: [
-      { value: 'editar', label: 'Editar / Salvar Orçamento' },
+      { value: 'editar', label: 'Atualizar realizado (ler o Livro Razão)' },
+    ],
+  },
+  {
+    menuPath: 'gestao/orcamentos',
+    acoes: [
+      { value: 'editar', label: 'Editar valores e Centro de Resultado' },
     ],
   },
   {

@@ -1,15 +1,15 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
-import { FileBarChart, ListTree, Target, PiggyBank, X, AlertTriangle } from 'lucide-react'
+import { FileBarChart, ListTree, Target, ArrowRightLeft, X, AlertTriangle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 // Abas do menu Controladoria (Configurações → Departamentos → Controladoria) — cada aba é uma
-// rota/permissão própria (menuTree _config.departamentos.controladoria).
+// rota/permissão própria (menuTree _contabilidade.configuracoes.plano-contas).
 const LINKS = [
   { to: '/controladoria/dre', label: 'DRE', icon: FileBarChart },
   { to: '/controladoria/plano-contas', label: 'Plano de Contas', icon: ListTree },
+  { to: '/controladoria/de-para', label: 'De Para', icon: ArrowRightLeft },
   { to: '/controladoria/centro-resultado', label: 'Centro de Resultado', icon: Target },
-  { to: '/controladoria/orcamento', label: 'Orçamento', icon: PiggyBank },
 ]
 
 export default function ControladoriaNav() {
@@ -40,8 +40,8 @@ export function CabecalhoControladoria({ descricao, acao }) {
     <div className="border-b border-slate-200 pb-4 space-y-3">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Controladoria</h1>
-          <p className="text-xs text-slate-500">{descricao}</p>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Estrutura Contábil</h1>
+          {/* Texto explicativo abaixo do título retirado de todas as abas a pedido do usuário (01/12/2026). */}
         </div>
         {acao}
       </div>

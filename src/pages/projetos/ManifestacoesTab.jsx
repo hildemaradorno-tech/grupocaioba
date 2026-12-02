@@ -3,6 +3,7 @@ import { CheckCircle2, Send, Loader2, ShieldCheck, FileDown, Lock, Unlock, Users
 import { apiService } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import ResponderManifestacaoModal, { RESULTADO_COR } from './ResponderManifestacaoModal'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const ManifestacaoRichEditor = lazy(() => import('./ManifestacaoRichEditor'))
 
@@ -122,7 +123,7 @@ export default function ManifestacoesTab({ projeto, onReload, convidados = [], m
   }
 
   const excluirManifestacao = async (m) => {
-    if (!window.confirm(`Excluir a manifestação de "${m.usuario_nome || m.usuario_email}"? Esta ação não pode ser desfeita.`)) return
+    if (!await confirmar(`Excluir a manifestação de "${m.usuario_nome || m.usuario_email}"? Esta ação não pode ser desfeita.`)) return
     try {
       await apiService.deleteManifestacao(m.id)
       await carregar()
@@ -133,7 +134,7 @@ export default function ManifestacoesTab({ projeto, onReload, convidados = [], m
 
 
   const reabrirPeriodo = async () => {
-    if (!window.confirm('Reabrir o Período de Manifestação? O projeto voltará à fase de Manifestação.')) return
+    if (!await confirmar('Reabrir o Período de Manifestação? O projeto voltará à fase de Manifestação.')) return
     setReabrindo(true)
     try {
       await apiService.reabrirPeriodoManifestacao(projeto.id)
@@ -146,7 +147,7 @@ export default function ManifestacoesTab({ projeto, onReload, convidados = [], m
   }
 
   const encerrarPeriodo = async () => {
-    if (!window.confirm('Encerrar o Período de Manifestação? O projeto avançará para a fase de Consolidado e Encerramento.')) return
+    if (!await confirmar('Encerrar o Período de Manifestação? O projeto avançará para a fase de Consolidado e Encerramento.')) return
     setEncerrando(true)
     try {
       await apiService.encerrarPeriodoManifestacao(projeto.id)

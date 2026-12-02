@@ -6,6 +6,7 @@ import { ACOES_POR_PATH } from '../config/acoesMenu'
 import { DIMENSOES_COMISSAO, escopoComissaoTudoLiberado } from '../utils/permissoesComissao'
 import MenuEngrenagem from '../components/MenuEngrenagem'
 import SeletorDimensaoComissao from '../components/SeletorDimensaoComissao'
+import { confirmar } from '../components/AvisoGlobal'
 
 // Usado pra só exibir "Acesso por Departamento — Auditoria Externa" quando o grupo já tem pelo menos
 // uma página do módulo liberada em Acesso a Páginas. (O "Acesso por Departamento" geral aparece sempre.)
@@ -155,9 +156,6 @@ export default function Grupos() {
   const [empresaModoIndividual, setEmpresaModoIndividual] = useState(false)
   const [empresaExpandido, setEmpresaExpandido] = useState(false)
   const [selectedDeptosProjetos, setSelectedDeptosProjetos] = useState(new Set())
-  // Acesso por Setor (regra geral; Configurações → Setor de Serviços)
-  const [setorModo, setSetorModo] = useState('TODOS')
-  const [selectedSetores, setSelectedSetores] = useState(new Set())
   const [projetosDeptoModo, setProjetosDeptoModo] = useState('TODOS')
   const [garantiasVisao, setGarantiasVisao] = useState('tabela') // 'dashboard' | 'tabela' (= Controle)
   const [auditoriaVisao, setAuditoriaVisao] = useState('dashboard') // Auditoria O.S. Aberta: 'dashboard' | 'controle'
@@ -230,7 +228,7 @@ export default function Grupos() {
   const openEditForm = (grupo) => openPermissoes(grupo)
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Excluir este grupo? Usuários neste grupo perderão seus acessos.')) return
+    if (!await confirmar('Excluir este grupo? Usuários neste grupo perderão seus acessos.')) return
     try {
       await apiService.deleteGrupo(id)
       setGrupos(prev => prev.filter(g => g.id !== id))
@@ -341,9 +339,6 @@ export default function Grupos() {
         apiService.getVisaoGarantiasGrupo(grupo.id),
         apiService.getVisaoAuditoriaGrupo(grupo.id),
       ])
-      apiService.getPermissoesSetorPorGrupo(grupo.id)
-        .then(r => { setSetorModo(r.modo); setSelectedSetores(new Set(r.valores)) })
-        .catch(() => { setSetorModo('TODOS'); setSelectedSetores(new Set()) })
       setSelectedPaths(new Set(paths))
       setSelectedAcoes(new Set(acoes.map(a => `${a.menu_path}|${a.acao}`)))
       setSelectedEmpresas(new Set(empIds))

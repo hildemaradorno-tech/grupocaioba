@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Target, X, Loader2, ChevronLeft, ChevronRight, Copy } from 'lucide-react'
 import { apiService } from '../../services/api'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // Metas dos indicadores do SETOR GARANTIA (Matriz de KPIs › Bloco 3 - Serviços), por empresa — engrenagem das
 // Regras do Sistema de Garantias DAF. Mesmo modelo das Metas dos indicadores da Auditoria O.S. Aberta:
@@ -74,8 +75,8 @@ export default function MetasGarantiaModal({ usuario, onClose, indicadores = nul
     return { ...p, [empresa]: { ...e, anos: { ...e.anos, [ano]: Array.from({ length: 12 }, () => ({ ...jan })) } } }
   })
   // Copia geral + todos os anos desta empresa para as outras três
-  const copiarParaTodas = () => {
-    if (!window.confirm(`Copiar as metas de ${empresa} (geral e por mês) para as outras empresas? As metas já digitadas nelas serão substituídas.`)) return
+  const copiarParaTodas = async () => {
+    if (!await confirmar(`Copiar as metas de ${empresa} (geral e por mês) para as outras empresas? As metas já digitadas nelas serão substituídas.`)) return
     setRascunho(p => Object.fromEntries(EMPRESAS.map(e => [e, e === empresa ? p[e] : JSON.parse(JSON.stringify(p[empresa]))])))
   }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import { MultiSearchCombobox } from './SearchCombobox'
 import { useAuth } from '../context/AuthContext'
 
@@ -59,9 +59,20 @@ export function useEscopoEmpresasMetas() {
 }
 // Mesmo filtro efetivo, já memorizado (a identidade do array só muda quando seleção/lista/escopo mudam —
 // os useEffect de carga dependem dele).
+// IMPORTANTE (01/12/2026): para quem não é administrador, efetivo() monta um array NOVO toda vez que a lista de
+// empresas é regravada — e as telas regravam a lista a cada carga. Isso fazia carga → nova lista → "novo" filtro →
+// carga... sem parar (~27 mil leituras por tabela em 3h30, estourando o egress do Supabase). Por isso, se o
+// conteúdo não mudou, devolve o MESMO array de antes.
 export function useFiltroEmpresaEfetivo(sel, lista) {
   const { efetivo } = useEscopoEmpresasMetas()
-  return useMemo(() => efetivo(sel, lista), [efetivo, sel, lista])
+  const anterior = useRef(null)
+  return useMemo(() => {
+    const novo = efetivo(sel, lista)
+    const ant = anterior.current
+    if (ant && ant.length === novo.length && ant.every((v, i) => v === novo[i])) return ant
+    anterior.current = novo
+    return novo
+  }, [efetivo, sel, lista])
 }
 
 // Com exatamente uma empresa a API filtra direto; com várias (ou nenhuma) busca tudo e filtra em memória.

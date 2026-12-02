@@ -6,6 +6,7 @@ import { apiService } from '../../services/api'
 import ProjetosNav from './ProjetosNav'
 import { textoPlano } from './textoFormatado'
 import { SearchCombobox } from '../../components/SearchCombobox'
+import { confirmar } from '../../components/AvisoGlobal'
 
 export const CATEGORIAS_CUSTO = [
   'Desenvolvimento',
@@ -189,7 +190,7 @@ export default function CustosProjetos() {
     const novo = (item.status || 'em_andamento') === 'concluido' ? 'em_andamento' : 'concluido'
     const dataEntrega = novo === 'concluido' ? (item.data_entrega || hoje()) : item.data_entrega
     if (novo === 'concluido' && item.tarefa_id && item.proj_tarefas?.status_kanban !== 'concluido') {
-      if (!window.confirm(`Concluir também a tarefa vinculada "${textoPlano(item.proj_tarefas?.nome || '')}" com término em ${fmtData(dataEntrega)}?`)) return
+      if (!await confirmar(`Concluir também a tarefa vinculada "${textoPlano(item.proj_tarefas?.nome || '')}" com término em ${fmtData(dataEntrega)}?`)) return
     }
     setDados(ds => ds.map(d => d.id === item.id ? { ...d, status: novo, data_entrega: dataEntrega } : d))
     try {

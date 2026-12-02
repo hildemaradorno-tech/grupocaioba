@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiService } from '../services/api'
 import AcoesDropdown from '../components/AcoesDropdown'
 import { codigoPolitica, compararCodigoPolitica } from '../utils/comissoesFormat'
+import { confirmar } from '../components/AvisoGlobal'
 
 // Documentos PJ: documentos que o prestador PJ envia todo mês (pj_documentos_exigidos). Vale para todos
 // os prestadores PJ ou só para quem tem uma Regra PJ (ex: Unimed). Obrigatório: em Prestadores de
@@ -111,7 +112,7 @@ export default function DocumentosPJ() {
   }
 
   const handleExcluir = async (d) => {
-    if (!window.confirm(`Excluir o documento "${d.nome}"? Os arquivos já anexados continuam guardados.`)) return
+    if (!await confirmar(`Excluir o documento "${d.nome}"? Os arquivos já anexados continuam guardados.`)) return
     try {
       await apiService.excluirPjDocumentoExigido(d.id)
       await loadData()

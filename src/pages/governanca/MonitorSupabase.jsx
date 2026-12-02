@@ -477,6 +477,8 @@ function AbaRequisicoes() {
   const dadosGraf = (pontos || []).map(p => ({ ...p, hora: new Date(p.ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) }))
   const tot = (k) => (pontos || []).reduce((s, p) => s + p[k], 0)
   return (
+    <div className="space-y-4">
+    <PicosPorHora />
     <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide mr-auto">Requisições ao Supabase</p>
@@ -514,6 +516,56 @@ function AbaRequisicoes() {
         </>
       )}
     </div>
+    </div>
+  )
+}
+
+// ── Picos de pedidos por hora (01/12/2026) ────────────────────────────────
+// Pega tela em loop no mesmo dia: acima de 15 mil/h = atenção, 40 mil/h = crítico (normal: até ~8 mil/h).
+function PicosPorHora() {
+  const [d, setD] = useState(null)
+  const [erro, setErro] = useState(null)
+  useEffect(() => { api('/picos').then(setD).catch(e => setErro(e.message)) }, [])
+  const lim = d?.limites || { atencao: 15000, critico: 40000 }
+  const maxN = Math.max(lim.critico, ...(d?.horas || []).map(h => h.pedidos))
+  const cor = (n) => n >= lim.critico ? 'bg-red-500' : n >= lim.atencao ? 'bg-amber-400' : 'bg-indigo-400'
+  const hora = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  return (
+    <div id={idAlvo('picos')} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+      <div>
+        <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">Pedidos por hora — últimas 24 h</p>
+        <p className="text-[11px] text-slate-500">Normal: até ~8 mil por hora. Acima de {num(lim.atencao)}/h (atenção) ou {num(lim.critico)}/h (crítico) costuma ser uma tela recarregando sem parar — gasta o egress do plano.</p>
+      </div>
+      {erro && <p className="text-[11px] text-red-600">{erro}</p>}
+      {!d && !erro && <p className="text-[11px] text-slate-400 flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando...</p>}
+      {d && (
+        <>
+          <div className="space-y-1">
+            {d.horas.map(h => (
+              <div key={h.hora} className="flex items-center gap-2 text-[11px]">
+                <span className="w-24 shrink-0 text-slate-500 tabular-nums">{hora(h.hora)}</span>
+                <div className="flex-1 bg-slate-100 rounded h-3 overflow-hidden">
+                  <div className={`h-3 ${cor(h.pedidos)}`} style={{ width: `${Math.max(0.5, (h.pedidos / maxN) * 100)}%` }} />
+                </div>
+                <span className={`w-20 shrink-0 text-right tabular-nums ${h.pedidos >= lim.atencao ? 'font-bold text-red-600' : 'text-slate-700'}`}>{num(h.pedidos)}</span>
+              </div>
+            ))}
+          </div>
+          {d.top?.length > 0 && (
+            <div className="border-t border-slate-100 pt-3">
+              <p className="text-[11px] font-semibold text-slate-600 mb-1.5">Mais chamadas no pior horário ({hora(d.maior.hora)}) — mostra qual tela está em loop</p>
+              <table className="w-full text-[11px]">
+                <tbody className="divide-y divide-slate-100">
+                  {d.top.map(t => (
+                    <tr key={t.caminho}><td className="py-1 font-mono text-slate-700">{t.tabela}</td><td className="py-1 text-right tabular-nums text-slate-700">{num(t.pedidos)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -529,9 +581,13 @@ function AbaLogs() {
     api(`/logs?tipo=${tipo}&horas=${horas}`).then(j => setLogs(j.logs)).catch(e => setErro(e.message))
   }
   useEffect(carregar, [tipo, horas])
-  const filtrados = (logs || []).filter(l => !busca || `${l.mensagem} ${l.caminho || ''}`.toLowerCase().includes(busca.toLowerCase()))
+  // Erros do banco: por padrão só os do portal (testes de desenvolvimento não precisam de verificação)
+  const [soPortal, setSoPortal] = useState(true)
+  const filtrados = (logs || [])
+    .filter(l => tipo !== 'banco' || !soPortal || l.origem === 'portal')
+    .filter(l => !busca || `${l.mensagem} ${l.caminho || ''}`.toLowerCase().includes(busca.toLowerCase()))
   return (
-    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+    <div id={idAlvo('logs-banco')} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
         {[['banco', 'Erros do banco'], ['api', 'Erros da API (5xx)']].map(([k, n]) => (
           <button key={k} onClick={() => setTipo(k)} className={`px-2 py-1 rounded-md text-[11px] font-semibold border ${tipo === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{n}</button>
@@ -539,6 +595,11 @@ function AbaLogs() {
         <select value={horas} onChange={e => setHoras(Number(e.target.value))} className="border border-slate-200 rounded-md px-2 py-1 text-[11px] bg-white text-slate-700">
           {[1, 6, 24].map(h => <option key={h} value={h}>Últimas {h} h</option>)}
         </select>
+        {tipo === 'banco' && (
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer" title="Desmarcado, mostra também as consultas de teste feitas no desenvolvimento (SQL Editor/CLI)">
+            <input type="checkbox" checked={soPortal} onChange={e => setSoPortal(e.target.checked)} /> Só erros do portal
+          </label>
+        )}
         <div className="relative ml-auto">
           <Search className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar..." className="pl-7 pr-2 py-1 border border-slate-200 rounded-md text-[11px] w-56" />
@@ -554,6 +615,7 @@ function AbaLogs() {
             <div key={i} className="px-4 py-1.5 text-[11px] flex gap-3">
               <span className="text-slate-400 whitespace-nowrap">{dataHora(l.ts)}</span>
               {l.severidade && <span className="font-bold text-red-600 whitespace-nowrap">{l.severidade}</span>}
+              {l.origem && <span className={`whitespace-nowrap px-1.5 rounded text-[10px] font-semibold ${l.origem === 'portal' ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-500'}`}>{l.origem === 'portal' ? 'Portal' : l.origem === 'teste' ? 'Teste (desenvolvimento)' : 'Interno'}</span>}
               {l.status && <span className="font-bold text-red-600 whitespace-nowrap">{l.status}</span>}
               {l.metodo && <span className="text-slate-500 whitespace-nowrap">{l.metodo} {l.caminho}</span>}
               <span className="text-slate-700 font-mono text-[10px] break-all">{l.mensagem}</span>

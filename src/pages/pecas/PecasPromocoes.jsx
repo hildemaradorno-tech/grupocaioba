@@ -6,6 +6,7 @@ import { Abas, Badge, BadgeClasse, btnPri, btnSec, CardGrafico, CardKpi, eixo, f
 import { atualizarPromocao, criarPromocao, excluirPromocao, listarPromocoes } from './gestorPecasApi'
 import { INFO } from './gestorPecasTextos'
 import { useSegmento } from './segmento'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const chave = (r) => `${r.codigo}|${r.empresa_nome}`
 const hoje = () => new Date().toISOString().slice(0, 10)
@@ -108,7 +109,7 @@ export default function PecasPromocoes() {
                           {['Planejada', 'Ativa', 'Encerrada', 'Cancelada'].map(s => <option key={s}>{s}</option>)}
                         </select>
                       )}
-                      {podeCriar && <button type="button" className="p-1 text-slate-400 hover:text-red-600" title="Excluir campanha" onClick={() => window.confirm('Excluir esta campanha?') && excluirPromocao(c.id).then(carregarCampanhas)}><Trash2 className="h-4 w-4" /></button>}
+                      {podeCriar && <button type="button" className="p-1 text-slate-400 hover:text-red-600" title="Excluir campanha" onClick={async () => await confirmar('Excluir esta campanha?') && excluirPromocao(c.id).then(carregarCampanhas)}><Trash2 className="h-4 w-4" /></button>}
                     </div>
                     {abertas === c.id && (
                       <div className="border-t border-slate-100 p-2">

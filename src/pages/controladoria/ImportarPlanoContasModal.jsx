@@ -1,208 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import * as XLSX from 'xlsx'
-import { X, Upload, ListTree, AlertTriangle, CheckCircle2, Loader2, Plus as PlusIcon, RefreshCw, MinusCircle } from 'lucide-react'
+import { X, Upload, ListTree, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { INPUT, LABEL } from './ControladoriaNav'
+import { lerArquivoPlano, analisar, importarEmpresa, STATUS, ROTULO_CAMPO, fmtValor, chaveDe, soDigitos } from './planoContasArquivo'
 
-// Importação do Plano de Contas exportado do DMS, para uma ou mais empresas:
-//  • Dealer.net  → planilha REL_CNT_PLANOCONTA (.xlsx): PlanoConta_IDNivel (código), PlanoConta_Codigo
-//    (reduzida), PlanoConta_Descricao, PlanoConta_Tipo (S/A), PlanoConta_Natureza (D/C).
-//  • MicroWork   → relatório "LISTAGEM DO PLANO DE CONTAS" (.txt, largura fixa, Windows-1252):
-//    Conta Analítica (código), Conta Reduzida, Conta Ref. ECD/ECF, Descrição. Não traz tipo nem
-//    natureza: conta com reduzida = Analítica, sem = Sintética; natureza vem do grupo (1º dígito).
-// Chave da conta (dentro da empresa): Dealer.net = PlanoConta_Codigo (conta reduzida) — o código
-// IDNivel pode mudar ou se repetir; MicroWork = código + conta reduzida.
+// Importação manual do Plano de Contas (arquivo escolhido no computador), para uma ou mais empresas.
+// Formatos, leitura, comparação e gravação ficam em planoContasArquivo.js (os mesmos da atualização
+// pelo SharePoint). Se o nome do arquivo já tem empresas vinculadas (ctb_plano_contas_arquivos), elas
+// já vêm marcadas; senão, a empresa do CNPJ do arquivo.
 // Compara, em cada empresa marcada, com o que já existe nela:
 // Novo (cria), Atualizar (muda código/descrição/tipo/natureza/referencial/conta pai), Igual (nada).
 // Tipo de Conta (DRE/Balanço) e Ativo nunca são alterados pela importação; conta que sumiu do arquivo só é listada.
-// Conta nova recebe o Tipo de Conta pelo grupo: 1 Ativo / 2 Passivo = Balanço; 3 / 4 = DRE; demais em branco.
-
-const norm = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
-const soDigitos = (v) => String(v ?? '').replace(/\D/g, '')
-const chaveDe = (codigo, reduzida) => `${codigo}|${reduzida || ''}`
-// Chave de comparação por sistema (ver cabeçalho).
-const chaveSistema = (sistema, codigo, reduzida) => sistema === 'Dealer.net' ? `R|${reduzida || ''}` : chaveDe(codigo, reduzida)
-
-// Natureza pelo grupo no MicroWork (o .txt não traz): 1 Ativo, 4 Custos/Despesas e 7 Compensação
-// Ativa = Devedora; 2 Passivo, 3 Receita, 6 Encerramento e 8 Compensação Passiva = Credora.
-const NATUREZA_GRUPO = { 1: 'DEVEDORA', 2: 'CREDORA', 3: 'CREDORA', 4: 'DEVEDORA', 5: 'DEVEDORA', 6: 'CREDORA', 7: 'DEVEDORA', 8: 'CREDORA', 9: 'DEVEDORA' }
-const DEMONSTRATIVO_GRUPO = { 1: 'BALANCO', 2: 'BALANCO', 3: 'DRE', 4: 'DRE' }
-
-// Dealer.net: pai = código sem o último segmento (1.1.1.01.01.001 → 1.1.1.01.01 → ...).
-function ancestraisDealer(codigo) {
-  const p = codigo.split('.')
-  const lista = []
-  while (p.length > 1) { p.pop(); lista.push(p.join('.')) }
-  return lista
-}
-// MicroWork: código de tamanho fixo; pai = zera o último segmento não zerado (1.1.1.02.001 → 1.1.1.02.000 → 1.1.1.00.000 ...).
-function ancestraisMicroWork(codigo) {
-  const p = codigo.split('.')
-  const lista = []
-  for (let i = p.length - 1; i > 0; i--) {
-    if (/^0+$/.test(p[i])) continue
-    p[i] = '0'.repeat(p[i].length)
-    lista.push(p.join('.'))
-  }
-  return lista
-}
-
-function lerDealer(buffer) {
-  const wb = XLSX.read(buffer, { type: 'array' })
-  const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false })
-  if (raw.length === 0) throw new Error('A planilha está vazia.')
-  if (!('PlanoConta_IDNivel' in raw[0]) || !('PlanoConta_Descricao' in raw[0])) {
-    throw new Error('Planilha não reconhecida: esperado o relatório de Plano de Contas do Dealer.net (colunas PlanoConta_IDNivel, PlanoConta_Codigo, PlanoConta_Descricao, PlanoConta_Tipo, PlanoConta_Natureza).')
-  }
-  return raw.map(r => ({
-    codigo: norm(r.PlanoConta_IDNivel),
-    reduzida: norm(r.PlanoConta_Codigo),
-    referencial: null,
-    descricao: norm(r.PlanoConta_Descricao),
-    tipo: norm(r.PlanoConta_Tipo).toUpperCase() === 'S' ? 'SINTETICA' : 'ANALITICA',
-    natureza: norm(r.PlanoConta_Natureza).toUpperCase() === 'C' ? 'CREDORA' : 'DEVEDORA',
-    ancestrais: ancestraisDealer(norm(r.PlanoConta_IDNivel)),
-  })).filter(r => r.codigo && r.descricao)
-}
-
-function lerMicroWork(buffer) {
-  const texto = new TextDecoder('windows-1252').decode(buffer)
-  if (!/PLANO DE CONTAS/i.test(texto)) throw new Error('Arquivo .txt não reconhecido: esperado o relatório "Listagem do Plano de Contas" do MicroWork.')
-  const cnpj = texto.match(/C\.N\.P\.J\.:\s*([\d./-]+)/)?.[1] || null
-  // Código (1.1.1.02.001) · reduzida (000103, opcional) · referencial ECD/ECF (1.01.01.02.01, opcional) · descrição
-  const re = /^\s*(\d(?:\.\d+)+)\s{2,}(?:(\d+)\s+)?(?:(\d+(?:\.\d+)+)\s+)?(\S.*?)\s*$/
-  const linhas = []
-  for (const l of texto.split(/\r?\n/)) {
-    const m = l.match(re)
-    if (!m) continue
-    const reduzida = m[2] || null
-    linhas.push({
-      codigo: m[1],
-      reduzida,
-      referencial: m[3] || null,
-      descricao: norm(m[4]),
-      tipo: reduzida ? 'ANALITICA' : 'SINTETICA',
-      natureza: NATUREZA_GRUPO[m[1][0]] || 'DEVEDORA',
-      ancestrais: ancestraisMicroWork(m[1]),
-    })
-  }
-  if (linhas.length === 0) throw new Error('Nenhuma conta encontrada no relatório.')
-  return { linhas, cnpj }
-}
-
-const STATUS = {
-  novo: { label: 'Novo', chip: 'bg-blue-50 text-blue-700 border-blue-200', icon: PlusIcon },
-  atualizar: { label: 'Atualizar', chip: 'bg-amber-50 text-amber-700 border-amber-200', icon: RefreshCw },
-  igual: { label: 'Igual', chip: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2 },
-  fora: { label: 'Fora do arquivo', chip: 'bg-slate-100 text-slate-500 border-slate-200', icon: MinusCircle },
-}
-
-// Classificação do arquivo contra as contas de UMA empresa.
-function analisar(arquivo, existentes) {
-  const chave = (codigo, reduzida) => chaveSistema(arquivo.sistema, codigo, reduzida)
-  const exPorChave = new Map(existentes.map(c => [chave(c.codigo, c.conta_reduzida), c]))
-  const exPorId = new Map(existentes.map(c => [c.id, c]))
-  // Código → conta pai candidata (prefere Sintética quando o código se repete).
-  const exPorCodigo = new Map()
-  for (const c of existentes) if (!exPorCodigo.has(c.codigo) || c.tipo === 'SINTETICA') exPorCodigo.set(c.codigo, c)
-  const codigosArquivo = new Set(arquivo.linhas.map(l => l.codigo))
-  const ehMicroWork = arquivo.sistema === 'MicroWork'
-
-  const linhas = arquivo.linhas.map(l => {
-    // Pai = ancestral mais próximo que existe no arquivo ou já no cadastro.
-    const paiCodigo = l.ancestrais.find(a => codigosArquivo.has(a) || exPorCodigo.has(a)) || null
-    const atual = exPorChave.get(chave(l.codigo, l.reduzida))
-    if (!atual) return { ...l, paiCodigo, status: 'novo', mudancas: [] }
-    const mudancas = []
-    // Dealer.net identifica pela conta reduzida: se o código mudou no DMS, atualiza o código.
-    if (atual.codigo !== l.codigo) mudancas.push({ campo: 'codigo', de: atual.codigo, para: l.codigo })
-    if (atual.descricao !== l.descricao) mudancas.push({ campo: 'descricao', de: atual.descricao, para: l.descricao })
-    if (atual.tipo !== l.tipo) mudancas.push({ campo: 'tipo', de: atual.tipo, para: l.tipo })
-    // MicroWork não traz natureza (é deduzida): não sobrescreve o que estiver cadastrado.
-    if (!ehMicroWork && atual.natureza !== l.natureza) mudancas.push({ campo: 'natureza', de: atual.natureza, para: l.natureza })
-    if (ehMicroWork && (atual.conta_referencial || null) !== l.referencial) mudancas.push({ campo: 'conta_referencial', de: atual.conta_referencial, para: l.referencial })
-    // Pai que só existe no arquivo (vai ser criado agora) conta como mudança.
-    const paiNovoId = paiCodigo ? (exPorCodigo.get(paiCodigo)?.id ?? 'a-criar') : null
-    if (paiNovoId !== (atual.conta_pai_id || null)) {
-      mudancas.push({ campo: 'conta_pai', de: exPorId.get(atual.conta_pai_id)?.codigo || null, para: paiCodigo })
-    }
-    return { ...l, paiCodigo, atual, status: mudancas.length ? 'atualizar' : 'igual', mudancas }
-  })
-  const chavesArquivo = new Set(arquivo.linhas.map(l => chave(l.codigo, l.reduzida)))
-  const fora = existentes
-    .filter(c => !chavesArquivo.has(chave(c.codigo, c.conta_reduzida)))
-    .map(c => ({ codigo: c.codigo, reduzida: c.conta_reduzida, descricao: c.descricao, tipo: c.tipo, status: 'fora', mudancas: [] }))
-  const contagem = { novo: 0, atualizar: 0, igual: 0, fora: fora.length }
-  for (const l of linhas) contagem[l.status]++
-  return { linhas, fora, contagem, pendentes: contagem.novo + contagem.atualizar }
-}
-
-// Grava a análise de UMA empresa: cria as novas por nível (pais antes dos filhos, já com a conta
-// pai) e atualiza só os campos que mudaram nas existentes.
-async function importarEmpresa({ empresaId, arquivo, existentes, analise, progresso }) {
-  const erros = []
-  let criados = 0
-  let atualizados = 0
-  try {
-    const idPorCodigo = new Map()
-    const registrar = (c) => { if (!idPorCodigo.has(c.codigo) || c.tipo === 'SINTETICA') idPorCodigo.set(c.codigo, c.id) }
-    existentes.forEach(registrar)
-
-    const novas = analise.linhas.filter(l => l.status === 'novo')
-    // Tem que ser das linhas da análise (as do arquivo não trazem paiCodigo) — senão todas caem no nível 0
-    // e são gravadas antes dos pais, ficando sem conta pai.
-    const porCodigoArquivo = new Map()
-    for (const l of analise.linhas) if (!porCodigoArquivo.has(l.codigo) || l.tipo === 'SINTETICA') porCodigoArquivo.set(l.codigo, l)
-    const nivelCache = new Map()
-    const nivel = (l, guarda = 0) => {
-      if (nivelCache.has(l)) return nivelCache.get(l)
-      const pai = l.paiCodigo ? porCodigoArquivo.get(l.paiCodigo) : null
-      const n = pai && guarda < 30 ? nivel(pai, guarda + 1) + 1 : 0
-      nivelCache.set(l, n)
-      return n
-    }
-    const niveis = new Map()
-    for (const l of novas) { const n = nivel(l); niveis.set(n, [...(niveis.get(n) || []), l]) }
-    for (const n of [...niveis.keys()].sort((a, b) => a - b)) {
-      progresso(`criando contas: ${criados} de ${novas.length}...`)
-      const criadas = await apiService.inserirCtbPlanoContasLote(niveis.get(n).map(l => ({
-        empresa_id: empresaId,
-        codigo: l.codigo,
-        descricao: l.descricao,
-        tipo: l.tipo,
-        natureza: l.natureza,
-        demonstrativo: DEMONSTRATIVO_GRUPO[l.codigo[0]] || null,
-        conta_reduzida: l.reduzida || null,
-        conta_referencial: l.referencial || null,
-        conta_pai_id: (l.paiCodigo && idPorCodigo.get(l.paiCodigo)) || null,
-        ativo: true,
-      })))
-      criadas.forEach(registrar)
-      criados += criadas.length
-    }
-
-    const mudar = analise.linhas.filter(l => l.status === 'atualizar')
-    for (let i = 0; i < mudar.length; i += 10) {
-      progresso(`atualizando contas: ${i} de ${mudar.length}...`)
-      await Promise.all(mudar.slice(i, i + 10).map(async l => {
-        const campos = {}
-        for (const m of l.mudancas) {
-          if (m.campo === 'conta_pai') campos.conta_pai_id = (l.paiCodigo && idPorCodigo.get(l.paiCodigo)) || null
-          else campos[m.campo] = m.para
-        }
-        try {
-          await apiService.atualizarCtbPlanoConta(l.atual.id, campos)
-          atualizados++
-        } catch (err) {
-          erros.push(`${l.codigo} — ${l.descricao}: ${err.message || String(err)}`)
-        }
-      }))
-    }
-  } catch (err) {
-    erros.push(err.message || String(err))
-  }
-  return { criados, atualizados, erros }
-}
+// Conta nova recebe o Tipo de Conta pelo grupo: 1 Ativo / 2 Passivo = Balanço; todos os demais grupos = DRE.
 
 const nomeEmp = (e) => e ? `${e.codigo_empresa} — ${e.empresa_fantasia || e.nome_empresa}` : ''
 
@@ -220,6 +29,9 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
   const [filtro, setFiltro] = useState('pendentes') // pendentes | novo | atualizar | igual | fora | todos
   const [progresso, setProgresso] = useState('')
   const [resultado, setResultado] = useState(null) // [{ empresaId, criados, atualizados, erros }]
+  const [vinculos, setVinculos] = useState([]) // arquivo → empresas (ctb_plano_contas_arquivos)
+
+  useEffect(() => { apiService.getCtbPlanoContasArquivos().then(setVinculos).catch(() => {}) }, [])
 
   const empresasAtivas = useMemo(() => empresas.filter(e => e.ativo !== false), [empresas])
   const agrupamentos = useMemo(
@@ -257,25 +69,15 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
     const reader = new FileReader()
     reader.onload = (e) => {
       try {
-        const buffer = new Uint8Array(e.target.result)
-        const ehTxt = /\.txt$/i.test(file.name)
-        let linhas, sistema, cnpj = null
-        if (ehTxt) { ({ linhas, cnpj } = lerMicroWork(buffer)); sistema = 'MicroWork' }
-        else { linhas = lerDealer(buffer); sistema = 'Dealer.net' }
-
-        // Mesma chave (código + reduzida) duas vezes no arquivo: fica a primeira.
-        const vistos = new Set()
-        linhas = linhas.filter(l => { const k = chaveSistema(sistema, l.codigo, l.reduzida); if (vistos.has(k)) return false; vistos.add(k); return true })
-        // Mesmo código com reduzidas diferentes (acontece no Dealer.net): importa as duas, mas avisa.
-        const porCodigo = new Map()
-        for (const l of linhas) porCodigo.set(l.codigo, [...(porCodigo.get(l.codigo) || []), l])
-        const repetidos = [...porCodigo.values()].filter(g => g.length > 1)
-
-        linhas.sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }))
-        setArquivo({ nome: file.name, sistema, cnpj, linhas, repetidos })
-        // MicroWork traz o CNPJ: já marca a empresa.
-        if (cnpj) {
-          const achada = empresasAtivas.find(emp => soDigitos(emp.cnpj) === soDigitos(cnpj))
+        const lido = lerArquivoPlano(file.name, new Uint8Array(e.target.result))
+        setArquivo(lido)
+        // Empresas já vinculadas a este arquivo (mesmo nome do SharePoint); senão, a do CNPJ do arquivo.
+        const vinculo = vinculos.find(v => v.arquivo.toLowerCase() === file.name.toLowerCase())
+        const ativasIds = new Set(empresasAtivas.map(emp => emp.id))
+        const doVinculo = (vinculo?.empresa_ids || []).filter(id => ativasIds.has(id))
+        if (doVinculo.length) setEmpresaIds(doVinculo)
+        else if (lido.cnpj) {
+          const achada = empresasAtivas.find(emp => soDigitos(emp.cnpj) === soDigitos(lido.cnpj))
           if (achada) setEmpresaIds(ids => ids.includes(achada.id) ? ids : [...ids, achada.id])
         }
         setFiltro('pendentes')
@@ -326,8 +128,6 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
     setEtapa('resultado')
   }
 
-  const rotuloCampo = { codigo: 'Código', descricao: 'Descrição', tipo: 'Tipo', natureza: 'Natureza', conta_referencial: 'Ref. ECD/ECF', conta_pai: 'Conta pai' }
-  const fmt = (v) => v === 'SINTETICA' ? 'Sintética' : v === 'ANALITICA' ? 'Analítica' : v === 'DEVEDORA' ? 'Devedora' : v === 'CREDORA' ? 'Credora' : (v || '—')
   const totalErros = resultado ? resultado.reduce((s, r) => s + r.erros.length, 0) : 0
 
   return (
@@ -338,7 +138,7 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
             <div className="p-2 bg-blue-100 rounded-lg"><ListTree className="h-5 w-5 text-blue-600" /></div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Importar Plano de Contas</h2>
-              <p className="text-[11px] text-slate-500">Dealer.net (planilha .xlsx) ou MicroWork (relatório .txt) — o plano é gravado em cada empresa marcada.</p>
+              <p className="text-[11px] text-slate-500">Dealer.net (planilha .xlsx) ou arquivo .txt (exportação contábil / MicroWork) — o plano é gravado em cada empresa marcada.</p>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors"><X className="h-5 w-5" /></button>
@@ -356,7 +156,7 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
               >
                 <Upload className="h-10 w-10 mx-auto text-slate-300 mb-3" />
                 <p className="text-sm font-semibold text-slate-700">Arraste o arquivo do Plano de Contas aqui</p>
-                <p className="text-xs text-slate-400 mt-1">ou clique para selecionar — .xlsx (Dealer.net) / .txt (MicroWork)</p>
+                <p className="text-xs text-slate-400 mt-1">ou clique para selecionar — .xlsx (Dealer.net) / .txt (exportação contábil ou MicroWork)</p>
                 <input ref={fileRef} type="file" accept=".xlsx,.xls,.txt" className="hidden" onChange={(e) => { processarArquivo(e.target.files[0]); e.target.value = '' }} />
               </div>
               {erroArquivo && (
@@ -371,8 +171,8 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
                   <p className="text-[11px] text-slate-500">Relatório REL_CNT_PLANOCONTA. Usa código (IDNivel), conta reduzida, descrição, tipo (S/A) e natureza (D/C).</p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-1.5">
-                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">MicroWork — .txt</p>
-                  <p className="text-[11px] text-slate-500">Listagem do Plano de Contas. Usa conta analítica, reduzida, referencial ECD/ECF e descrição; a empresa do CNPJ do relatório já vem marcada.</p>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Arquivo .txt</p>
+                  <p className="text-[11px] text-slate-500">Exportação contábil "…planoconta….txt" (registros 01/02/99) ou Listagem do Plano de Contas do MicroWork. Usa código, tipo, reduzida, referencial ECD/ECF e descrição.</p>
                 </div>
               </div>
             </>
@@ -383,7 +183,8 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
               <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg p-3">
                 <CheckCircle2 className="h-4 w-4 text-blue-500 shrink-0" />
                 <p className="text-xs text-blue-700">
-                  <strong>{arquivo.nome}</strong> — {arquivo.sistema}, {arquivo.linhas.length} conta(s)
+                  <strong>{arquivo.nome}</strong> — {arquivo.formato}, {arquivo.linhas.length} conta(s)
+                  {arquivo.razaoSocial && <> · {arquivo.razaoSocial}</>}
                   {arquivo.cnpj && <> · CNPJ {arquivo.cnpj}</>}
                 </p>
               </div>
@@ -413,16 +214,16 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
                 <p className="text-[11px] text-slate-400">
                   {arquivo.sistema === 'Dealer.net'
                     ? 'Em cada empresa compara pela PlanoConta_Codigo (conta reduzida): cria o que não existe e atualiza código, descrição, tipo, natureza e conta pai.'
-                    : 'Em cada empresa compara Código + Conta Reduzida: cria o que não existe e atualiza descrição, tipo, referencial ECD/ECF e conta pai.'} Conta nova já recebe o Tipo de Conta pelo grupo (1 e 2 = Balanço Patrimonial, 3 e 4 = DRE); nas existentes, Tipo de Conta e Situação não são alterados.
-                  {arquivo.sistema === 'MicroWork' && ' A natureza das contas novas vem do grupo (1 Ativo e 4 Custos = Devedora; 2 Passivo e 3 Receita = Credora), pois o relatório não traz.'}
+                    : 'Em cada empresa compara Código + Conta Reduzida: cria o que não existe e atualiza descrição, tipo, referencial ECD/ECF e conta pai.'} Conta nova já recebe o Tipo de Conta pelo grupo (1 e 2 = Balanço Patrimonial, demais grupos = DRE); nas existentes, Tipo de Conta e Situação não são alterados.
+                  {arquivo.sistema === 'TXT' && ' A natureza das contas novas vem do grupo (1 Ativo e 4 Custos = Devedora; 2 Passivo e 3 Receita = Credora), pois o relatório não traz.'}
                 </p>
               </div>
 
               {/* Dealer.net identifica pela conta reduzida: código repetido lá não atrapalha, não avisa. */}
               {arquivo.sistema !== 'Dealer.net' && arquivo.repetidos.length > 0 && (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1">
-                  <p className="text-[11px] font-bold text-amber-700 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> Contas diferentes com o mesmo código no {arquivo.sistema}</p>
-                  <p className="text-[11px] text-amber-800">Todas serão importadas (a conta reduzida diferencia uma da outra). Se quiser corrigir, ajuste o código delas no {arquivo.sistema} e importe de novo.</p>
+                  <p className="text-[11px] font-bold text-amber-700 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> Contas diferentes com o mesmo código no arquivo</p>
+                  <p className="text-[11px] text-amber-800">Todas serão importadas (a conta reduzida diferencia uma da outra). Se quiser corrigir, ajuste o código delas no sistema contábil e importe de novo.</p>
                   {arquivo.repetidos.map(g => (
                     <div key={g[0].codigo} className="text-[11px] text-amber-900 pl-2 border-l-2 border-amber-300">
                       <span className="font-mono font-bold">{g[0].codigo}</span> está em {g.length} contas:
@@ -512,10 +313,10 @@ export default function ImportarPlanoContasModal({ empresas, empresaInicial, onC
                                 <td className="p-2 text-[11px] text-slate-800">
                                   <span className={l.tipo === 'SINTETICA' ? 'font-bold' : 'font-medium'}>{l.descricao}</span>
                                   {l.mudancas.map(m => (
-                                    <div key={m.campo} className="text-[10px] text-amber-700">{rotuloCampo[m.campo]}: <span className="line-through text-slate-400">{fmt(m.de)}</span> → {fmt(m.para)}</div>
+                                    <div key={m.campo} className="text-[10px] text-amber-700">{ROTULO_CAMPO[m.campo]}: <span className="line-through text-slate-400">{fmtValor(m.de)}</span> → {fmtValor(m.para)}</div>
                                   ))}
                                 </td>
-                                <td className="p-2 text-[11px] text-slate-500">{fmt(l.tipo)}</td>
+                                <td className="p-2 text-[11px] text-slate-500">{fmtValor(l.tipo)}</td>
                                 <td className="p-2">
                                   <span className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold ${STATUS[l.status].chip}`}>{STATUS[l.status].label}</span>
                                 </td>

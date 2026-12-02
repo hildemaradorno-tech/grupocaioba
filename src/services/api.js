@@ -1,1 +1,1 @@
-export { apiService } from './supabaseClient'
+export { apiService, apiCadastros, limparCacheCadastros } from './supabaseClient'

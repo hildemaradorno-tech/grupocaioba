@@ -9,7 +9,7 @@ import { EmpresaMultiFilter, empresaParam, filtrarPorEmpresas, empresaUnica, use
 import { valoresMetaMecanico } from '../utils/metasMecanico'
 import { agruparPorSegmento } from '../utils/segmentoMarca'
 import { LogoGrupo, LogoSegmento } from '../components/LogosMarca'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
 
 const anoAtual = new Date().getFullYear()
 const ANOS = Array.from({ length: 7 }, (_, i) => anoAtual - 1 + i)
@@ -138,7 +138,7 @@ export default function MetasServicosConsultor({ empresaExterna = null, anoExter
   const [boxMesesSel, setBoxMesesSel] = useState({}) // { [boxId]: Set(meses) } marcados na tela "% por Box"
   useEffect(() => { setTrocaColab(null); setBoxesAberto(false) }, [modalAberto])
   // Recarrega o cadastro ao abrir o modal: quem foi ativado/cadastrado em Funcionários com esta tela já aberta aparece no seletor.
-  useEffect(() => { if (modalAberto) apiService.getFuncionarios().then(f => setFuncionarios(sortNome(f, 'nome_funcionario'))).catch(() => {}) }, [modalAberto])
+  useEffect(() => { if (modalAberto) apiCadastros.getFuncionarios().then(f => setFuncionarios(sortNome(f, 'nome_funcionario'))).catch(() => {}) }, [modalAberto])
   const [boxCalcSel, setBoxCalcSel] = useState(new Set()) // boxes escolhidos pra "Aplicar % sobre os boxes"
   const [boxCalcPct, setBoxCalcPct] = useState({}) // { [mes]: % a aplicar }
   useEffect(() => { if (boxesAberto) { setBoxMesesSel({}); setBoxCalcSel(new Set()); setBoxCalcPct({}) } }, [boxesAberto])
@@ -164,8 +164,8 @@ export default function MetasServicosConsultor({ empresaExterna = null, anoExter
   const loadLookups = async () => {
     try {
       const [emps, depts, sets, bxs, cargs, funcs] = await Promise.all([
-        apiService.getEmpresas(), apiService.getDepartamentos(), apiService.getSetores(),
-        apiService.getBox(), apiService.getCargos(), apiService.getFuncionarios(),
+        apiCadastros.getEmpresas(), apiCadastros.getDepartamentos(), apiCadastros.getSetores(),
+        apiCadastros.getBox(), apiCadastros.getCargos(), apiCadastros.getFuncionarios(),
       ])
       setEmpresas(sortNome(listarEmpresasPermitidas(emps), 'empresa_fantasia'))
       setDepartamentos(sortNome(depts, 'nome_departamento'))

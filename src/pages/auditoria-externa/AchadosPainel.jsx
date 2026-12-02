@@ -9,6 +9,7 @@ import AchadoDetalheDrawer from './AchadoDetalheDrawer'
 import AuditAiChatDrawer from './AuditAiChatDrawer'
 import ImportarDivergenciasModal from './ImportarDivergenciasModal'
 import { fmtMoeda, compararPorCodigo, empresaNoEscopo, departamentoNoEscopo, nomeEmpresa } from './auditExtConstants'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const FILTROS_VAZIOS = { empresa: '', tipoDivergenciaId: '', motivo: '', impactos: '' }
 
@@ -127,7 +128,7 @@ export default function AchadosPainel() {
   const handleLimparFiltros = () => setFiltros(FILTROS_VAZIOS)
 
   const handleExcluir = async (item) => {
-    if (!window.confirm(`Excluir o achado "${item.numero_codigo} — ${item.titulo}"? Todas as divergências vinculadas também serão excluídas.`)) return
+    if (!await confirmar(`Excluir o achado "${item.numero_codigo} — ${item.titulo}"? Todas as divergências vinculadas também serão excluídas.`)) return
     try {
       await apiService.deleteAuditExtAchado(item.id)
       await loadDados()

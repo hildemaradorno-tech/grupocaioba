@@ -2,7 +2,7 @@
 import { useSessionState, useLimparSessaoAoEntrar } from '../hooks/useSessionState'
 
 import { ClipboardCheck, AlertTriangle, CheckCircle2, Loader2, Package, Wrench, TrendingUp, BarChart3, Cog, XCircle, Ban } from 'lucide-react'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
 import MetasPosVendaTotal from './MetasPosVendaTotal'
 import { useAuth } from '../context/AuthContext'
 import { EmpresaMultiFilter, useEscopoEmpresasMetas, useFiltroEmpresaEfetivo } from '../components/EmpresaMultiFilter'
@@ -47,7 +47,7 @@ export default function MetasGestaoAprovacao() {
   const { listar: listarEmpresasPermitidas } = useEscopoEmpresasMetas()
   const filtroEmpresa = useFiltroEmpresaEfetivo(filtroEmpresaSel, empresasLista)
   useEffect(() => {
-    apiService.getEmpresas()
+    apiCadastros.getEmpresas()
       .then(emps => setEmpresasLista([...listarEmpresasPermitidas(emps)].sort((a, b) => (a.empresa_fantasia || '').localeCompare(b.empresa_fantasia || ''))))
       .catch(() => {})
   }, [])

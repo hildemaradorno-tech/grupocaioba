@@ -214,7 +214,7 @@ export default function CentroResultado() {
           <MenuEngrenagem itens={[
             { icon: Plus, cor: 'text-indigo-600', titulo: 'Incluir Centro de Resultado', descricao: 'Cadastra um novo centro de resultado', onClick: abrirIncluir },
             { icon: FileSpreadsheet, cor: 'text-emerald-600', titulo: 'Importar Excel', descricao: 'Importa código e descrição de uma planilha para um sistema e as empresas marcadas', onClick: () => setModalImportarAberto(true) },
-            { icon: Eye, cor: 'text-violet-600', titulo: 'Centro de Resultado (Visual)', descricao: 'Cadastra as nomenclaturas de centro de resultado usadas em Orçamento e dashboards', onClick: () => setModalCrVisualAberto(true) },
+            { icon: Eye, cor: 'text-violet-600', titulo: 'Centro de Resultado (Visual)', descricao: 'Cadastra as nomenclaturas de centro de resultado usadas nos dashboards', onClick: () => setModalCrVisualAberto(true) },
           ]} />
         )}
       />
@@ -301,12 +301,12 @@ export default function CentroResultado() {
                     </th>
                   )}
                   <th className="p-3 w-24 text-center">Ações</th>
-                  <Th campo="codigo" className="w-32">Código</Th>
-                  <Th campo="descricao">Descrição no Sistema</Th>
+                  <Th campo="visual" className="whitespace-nowrap">Descrição (PARA)</Th>
+                  <Th campo="codigo" className="w-32 whitespace-nowrap">Código DMS</Th>
+                  <Th campo="descricao" className="whitespace-nowrap">Descrição no DMS (DE)</Th>
                   <Th campo="sigla" className="w-32">Sigla/Fisco</Th>
-                  <Th campo="sistema" className="w-48">Sistema</Th>
+                  <Th campo="sistema" className="w-48">DMS</Th>
                   <Th campo="empresas">Empresas</Th>
-                  <Th campo="visual" className="w-48">Descrição no Orçamento</Th>
                   <Th campo="situacao" className="w-24 text-center">Situação</Th>
                 </tr>
               </thead>
@@ -321,14 +321,15 @@ export default function CentroResultado() {
                       </td>
                     )}
                     <td className="p-3"><PermissionActionButtons engrenagem menuPath={MENU} onEdit={() => abrirEditar(c)} onDelete={() => setExcluir(c)} /></td>
+                    <td className="p-3 text-[11px] font-semibold text-violet-700 whitespace-nowrap">{crVisuaisMap[c.cr_visual_id]?.descricao || <span className="text-slate-300 font-normal">—</span>}</td>
                     <td className="p-3 font-mono text-slate-600">{c.codigo}</td>
-                    <td className="p-3 font-bold text-slate-900">
-                      <div className="flex items-center gap-2"><Target className="h-3.5 w-3.5 text-indigo-500 shrink-0" />{c.descricao}</div>
+                    <td className="p-3 font-bold text-slate-900 whitespace-nowrap">
+                      <div className="flex items-center gap-2 whitespace-nowrap"><Target className="h-3.5 w-3.5 text-indigo-500 shrink-0" />{c.descricao}</div>
                     </td>
                     <td className="p-3 font-mono text-slate-600">{c.sigla || <span className="text-slate-300">—</span>}</td>
-                    <td className="p-3 text-[11px]">
+                    <td className="p-3 text-[11px] whitespace-nowrap">
                       {c.sistema_id && sistemasMap[c.sistema_id] ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap"
                           style={{ backgroundColor: sistemasMap[c.sistema_id].cor || '#1e293b', color: sistemasMap[c.sistema_id].cor_texto || '#ffffff' }}>
                           {sistemasMap[c.sistema_id].nome}
                         </span>
@@ -336,16 +337,16 @@ export default function CentroResultado() {
                     </td>
                     <td className="p-3">
                       {(c.empresa_ids || []).length ? (
-                        <div className="flex flex-nowrap gap-1 whitespace-nowrap">
+                        // Nome fantasia, uma empresa por linha, em letra pequena.
+                        <div className="flex flex-col gap-0.5">
                           {[...c.empresa_ids].sort((a, b) => ordemEmpresa(a) - ordemEmpresa(b)).map(id => (
-                            <span key={id} title={nomeEmpresaCompleto(empresasMap[id])} className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600 whitespace-nowrap">
-                              {siglaEmpresa(empresasMap[id])}
+                            <span key={id} title={nomeEmpresaCompleto(empresasMap[id])} className="text-[9px] leading-tight font-semibold text-slate-600 whitespace-nowrap">
+                              {empresasMap[id]?.empresa_fantasia || empresasMap[id]?.nome_empresa || siglaEmpresa(empresasMap[id])}
                             </span>
                           ))}
                         </div>
                       ) : <span className="text-[11px] text-amber-600 font-semibold">Sem empresa</span>}
                     </td>
-                    <td className="p-3 text-[11px] font-semibold text-violet-700">{crVisuaisMap[c.cr_visual_id]?.descricao || <span className="text-slate-300 font-normal">—</span>}</td>
                     <td className="p-3 text-center"><BadgeAtivo ativo={c.ativo} /></td>
                   </tr>
                 ))}
@@ -367,11 +368,11 @@ export default function CentroResultado() {
         >
           <div className="grid grid-cols-3 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label className={LABEL}>Código *</label>
+              <label className={LABEL}>Código DMS *</label>
               <input required value={form.codigo} onChange={e => setForm(f => ({ ...f, codigo: e.target.value }))} placeholder="Ex: 101" className={`${INPUT} font-mono`} />
             </div>
             <div className="flex flex-col gap-1.5 col-span-2">
-              <label className={LABEL}>Descrição no Sistema *</label>
+              <label className={LABEL}>Descrição no DMS (DE) *</label>
               <input required value={form.descricao} onChange={e => setForm(f => ({ ...f, descricao: e.target.value }))} placeholder="Ex: Oficina Campo Grande" className={INPUT} />
             </div>
           </div>
@@ -380,7 +381,7 @@ export default function CentroResultado() {
             <input required value={form.sigla} onChange={e => setForm(f => ({ ...f, sigla: e.target.value.toUpperCase() }))} placeholder="Ex: OFC-CG" maxLength={20} className={`${INPUT} font-mono`} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className={LABEL}>Sistema</label>
+            <label className={LABEL}>DMS</label>
             <select value={form.sistema_id} onChange={e => setForm(f => ({ ...f, sistema_id: e.target.value }))} className={INPUT}>
               <option value="">— Não se aplica —</option>
               {/* Inativos só aparecem se já estiverem vinculados a este centro. */}
@@ -400,7 +401,7 @@ export default function CentroResultado() {
               <option value="">— Sem Centro de Resultado (Visual) —</option>
               {crVisuais.filter(v => v.ativo !== false || v.id === form.cr_visual_id).map(v => <option key={v.id} value={v.id}>{v.codigo} — {v.descricao}{v.ativo === false ? ' (inativo)' : ''}</option>)}
             </select>
-            <p className="text-[11px] text-slate-400">Cadastro na engrenagem → Centro de Resultado (Visual). Usado em Orçamento e dashboards.</p>
+            <p className="text-[11px] text-slate-400">Cadastro na engrenagem → Centro de Resultado (Visual). Usado nos dashboards.</p>
           </div>
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
             <input type="checkbox" checked={form.ativo} onChange={e => setForm(f => ({ ...f, ativo: e.target.checked }))} className="w-4 h-4" />
@@ -473,7 +474,7 @@ export default function CentroResultado() {
             <span className="block mt-1.5 max-h-28 overflow-y-auto text-slate-600">
               {centros.filter(c => selecionados.has(c.id)).map(c => <span key={c.id} className="block">{c.codigo} — {c.descricao}{c.sigla ? ` (${c.sigla})` : ''}</span>)}
             </span>
-            <span className="block mt-1.5">As empresas ligadas e os valores de Orçamento desses centros também serão excluídos.</span>
+            <span className="block mt-1.5">As empresas ligadas a esses centros também serão desvinculadas.</span>
           </>}
           onVoltar={() => setExcluirLote(false)}
           onConfirmar={handleExcluirLote}

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Copy, Eraser, Settings, X } from 'lucide-react'
 import { supabase } from '../../services/supabaseClient'
 import { CORES, HEX_COR, INDICADORES, REGRA_PADRAO } from './produtividadeCalculos'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // Engrenagem da tela Indicadores de Produtividade: regras de cores (verde / amarelo / vermelho) da
 // Eficiência, Eficácia e Produtividade, mês a mês, por ano. Grava em pv_prod_regras_cor.
@@ -65,8 +66,8 @@ export default function RegrasCoresModal({ regras, anoInicial, usuario, onClose,
     return [...new Set([...regras.map(r => r.ano), atual - 1, atual, atual + 1, anoInicial])].sort()
   }, [regras, anoInicial])
 
-  const trocarAno = (a) => {
-    if (alterado && !window.confirm('Há alterações não salvas neste ano. Trocar de ano e descartar?')) return
+  const trocarAno = async (a) => {
+    if (alterado && !await confirmar('Há alterações não salvas neste ano. Trocar de ano e descartar?')) return
     setAno(a); setDados(montar(regras, a)); setAlterado(false); setErro('')
   }
   const mudar = (mes, campo, valor) => {

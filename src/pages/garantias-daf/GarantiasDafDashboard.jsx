@@ -10,6 +10,7 @@ import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import EngrenagemRegras from './EngrenagemRegras'
 import { situacaoPrazoRecusa } from './prazoRecusa'
 import { carregarRegrasMes, regraDoMes, prazoSolucaoDoMes, textoFaixaDias } from './regrasGarantiasMes'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_MAP = {
   A:  { label: 'Em Análise',                      cor: 'bg-blue-100 text-blue-700' },
@@ -437,10 +438,10 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   // fazendo a OS sair desta lista e passar a aparecer em Histórico de O.S.
   const handleBuscarFaturamentoLote = useCallback(async () => {
     if (grpNaoEncontrado.length === 0) return
-    const confirmar = window.confirm(
+    const ok = await confirmar(
       `Buscar faturamento para ${grpNaoEncontrado.length} O.S. que não estão mais como Encerradas no Dealer.net?\n\nAs OS com Nota Fiscal emitida terão o status alterado automaticamente para "E — Nota Fiscal Emitida" e passarão a aparecer em Histórico de O.S.`
     )
-    if (!confirmar) return
+    if (!ok) return
 
     setBuscandoFaturamentoLote(true)
     setProgressoBuscaLote({ atual: 0, total: grpNaoEncontrado.length })

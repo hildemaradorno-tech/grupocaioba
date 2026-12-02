@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Plus, Pencil, Trash2, Loader2, Save } from 'lucide-react'
 import { apiService } from '../../services/api'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // Engrenagem do BI Possibilidades (aba Tempo na Oficina): cadastro das regras do relógio
 // "% dos veículos que saíram em até N dias" — por mês ou anual, para todas as empresas ou uma só (24/11/2026).
@@ -54,7 +55,7 @@ export default function TempoOficinaRegrasModal({ aberto, onFechar, empresas = [
   }
 
   const excluir = async (r) => {
-    if (!window.confirm(`Excluir a regra de ${r.mes ? `${MESES[r.mes - 1]}/` : 'Anual '}${r.ano} — ${nomeEmpresa(r.empresa_id)}?`)) return
+    if (!await confirmar(`Excluir a regra de ${r.mes ? `${MESES[r.mes - 1]}/` : 'Anual '}${r.ano} — ${nomeEmpresa(r.empresa_id)}?`)) return
     try { await apiService.excluirTempoOficinaRegra(r.id); carregar(); onSalvo?.() }
     catch (e) { setErro(e.message || String(e)) }
   }

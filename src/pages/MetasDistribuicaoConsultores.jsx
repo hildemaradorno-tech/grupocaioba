@@ -3,7 +3,7 @@ import { useSessionState } from '../hooks/useSessionState'
 import { Plus, Trash2, X, AlertTriangle, ChevronRight, ChevronDown, Users, Loader2, CheckCircle2, Sparkles, Pencil, Info, Cog, Paintbrush, FileText, ClipboardCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
 import { EmpresaMultiFilter, empresaParam, filtrarPorEmpresas, empresaUnica } from '../components/EmpresaMultiFilter'
 
 const anoAtual = new Date().getFullYear()
@@ -118,8 +118,8 @@ export default function MetasDistribuicaoConsultores() {
   const loadLookups = async () => {
     try {
       const [emps, depts, sets, bxs, cargs, funcs] = await Promise.all([
-        apiService.getEmpresas(), apiService.getDepartamentos(), apiService.getSetores(),
-        apiService.getBox(), apiService.getCargos(), apiService.getFuncionarios(),
+        apiCadastros.getEmpresas(), apiCadastros.getDepartamentos(), apiCadastros.getSetores(),
+        apiCadastros.getBox(), apiCadastros.getCargos(), apiCadastros.getFuncionarios(),
       ])
       setEmpresas(sortNome(emps, 'empresa_fantasia'))
       setDepartamentos(sortNome(depts, 'nome_departamento'))
@@ -135,7 +135,7 @@ export default function MetasDistribuicaoConsultores() {
     try {
       const [rows, todasEmpresas, terRows, funRows] = await Promise.all([
         apiService.getMetasConsultor(empresaParam(filtroEmpresa), filtroAno),
-        apiService.getEmpresas(),
+        apiCadastros.getEmpresas(),
         apiService.getMetasTerceiros(empresaParam(filtroEmpresa), filtroAno),
         apiService.getMetasFunilaria(empresaParam(filtroEmpresa), filtroAno),
       ])

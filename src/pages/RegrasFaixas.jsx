@@ -3,6 +3,7 @@ import { Plus, X, AlertTriangle, Percent, Trash2, Loader2, PhoneCall } from 'luc
 import { useAuth } from '../context/AuthContext'
 import AcoesDropdown from '../components/AcoesDropdown'
 import { apiService } from '../services/api'
+import { confirmar } from '../components/AvisoGlobal'
 
 const OPERADORES = [
   { value: '>=', label: 'maior ou igual (>=)' },
@@ -240,7 +241,7 @@ export default function RegrasFaixas() {
   }
 
   const handleExcluir = async (item) => {
-    if (!window.confirm(`Excluir a regra "${item.nome}"? Políticas que a usam impedem a exclusão.`)) return
+    if (!await confirmar(`Excluir a regra "${item.nome}"? Políticas que a usam impedem a exclusão.`)) return
     try {
       await apiService.deleteRegraComissao(item.id)
       await loadData()

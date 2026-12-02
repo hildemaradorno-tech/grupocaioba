@@ -181,7 +181,9 @@ export function AuthProvider({ children }) {
       setProjetosDeptoModo(perfil?.depto_modo || null)
       setGarantiasVisaoPadrao(grupo?.garantias_daf_default_view || null)
       setAuditoriaVisaoPadrao(grupo?.auditoria_os_default_view || null)
-      setDepartamentosPermitidos(perfil?.depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome)) : new Set())
+      setDepartamentosPermitidos(perfil?.depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome))
+        : perfil?.depto_modo === 'DESABILITADO' ? new Set(['__nenhum_departamento__']) // Desabilitado: nenhum projeto
+        : new Set())
       setDepartamentosPermitidosAuditoria(grupo?.auditoria_depto_modo === 'INDIVIDUAL' ? new Set((deptoAuditPerms || []).map(p => p.departamento_nome)) : new Set())
       setEmpresasPermitidasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setPermissoesAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
@@ -254,7 +256,7 @@ export function AuthProvider({ children }) {
     try {
       const { data: perfil } = await supabase
         .from('usuarios')
-        .select('grupo_id, cargo_id, depto_modo, comissao_escopo_habilitado')
+        .select('grupo_id, cargo_id, depto_modo, comissao_escopo_habilitado, nome, nome_completo, email, funcionario_id')
         .eq('id', usuario.id)
         .maybeSingle()
 
@@ -267,7 +269,8 @@ export function AuthProvider({ children }) {
       }
 
       if (!perfil?.grupo_id) {
-        setImpersonando({ ...usuario, semGrupo: true })
+        window.__visualizarComoEmail = usuario.email || perfil?.email || null
+        setImpersonando({ ...usuario, ...(perfil || {}), id: usuario.id, semGrupo: true })
         setImpersonandoPermissions(new Set())
         setImpersonandoIsAdmin(false)
         setImpersonandoEmpresas(new Set())
@@ -297,11 +300,14 @@ export function AuthProvider({ children }) {
       setImpersonandoProjetosDeptoModo(perfil?.depto_modo || null)
       setImpersonandoGarantiasVisaoPadrao(grupo?.garantias_daf_default_view || null)
       setImpersonandoAuditoriaVisaoPadrao(grupo?.auditoria_os_default_view || null)
-      setImpersonandoDeptos(perfil?.depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome)) : new Set())
+      setImpersonandoDeptos(perfil?.depto_modo === 'INDIVIDUAL' ? new Set((deptoPerms || []).map(p => p.departamento_nome))
+        : perfil?.depto_modo === 'DESABILITADO' ? new Set(['__nenhum_departamento__']) // Desabilitado: nenhum projeto
+        : new Set())
       setImpersonandoDeptosAuditoria(grupo?.auditoria_depto_modo === 'INDIVIDUAL' ? new Set((deptoAuditPerms || []).map(p => p.departamento_nome)) : new Set())
       setImpersonandoEmpresasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setImpersonandoAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
-      setImpersonando(usuario)
+      window.__visualizarComoEmail = usuario.email || perfil?.email || null
+      setImpersonando({ ...usuario, ...(perfil || {}), id: usuario.id })
 
       // Best-effort — nunca deve impedir a visualização como o usuário mesmo se falhar.
       try {
@@ -325,6 +331,7 @@ export function AuthProvider({ children }) {
   }
 
   const encerrarVisualizacao = () => {
+    window.__visualizarComoEmail = null
     setImpersonando(null)
     setImpersonandoPermissions(new Set())
     setImpersonandoIsAdmin(false)
@@ -467,12 +474,23 @@ export function AuthProvider({ children }) {
   const agrupamentoCargoIdEfetivo = impersonando ? impersonandoAgrupamentoCargoId : userAgrupamentoCargoId
 
   return (
+    // "Visualizar como": tudo o que as telas leem do usuário (identidade, administrador, empresas,
+    // departamentos, cargo, funcionário) passa a ser o do usuário visualizado — a tela fica igual à dele.
+    // `user` continua sendo o login real (gravações registram quem fez). `isAdminReal` = administrador de verdade.
     <AuthContext.Provider value={{
-      user, loading, permissionsLoading, userNome, userNomeCompleto, usuarioId, userCargoId, userFuncionarioId, cargoIdEfetivo, agrupamentoCargoIdEfetivo,
+      user, loading, permissionsLoading,
+      userNome: impersonando ? (impersonando.nome || '') : userNome,
+      userNomeCompleto: impersonando ? (impersonando.nome_completo || '') : userNomeCompleto,
+      usuarioId: impersonando ? impersonando.id : usuarioId,
+      userCargoId: impersonando ? impersonandoCargoId : userCargoId,
+      userFuncionarioId: impersonando ? (impersonando.funcionario_id || null) : userFuncionarioId,
+      emailEfetivo: impersonando ? impersonando.email : user?.email,
+      cargoIdEfetivo, agrupamentoCargoIdEfetivo,
       login, logout,
       hasPermission, hasAction, hasActionOrDefault, hasEmpresaPermission,
-      isAdmin, isAdminEfetivo, empresasPermitidas, empresasPermitidasEfetivas,
-      departamentosPermitidos, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, garantiasVisaoPadraoEfetiva, auditoriaVisaoPadraoEfetiva,
+      isAdmin: isAdminEfetivo, isAdminReal: isAdmin, isAdminEfetivo,
+      empresasPermitidas: impersonando ? impersonandoEmpresas : empresasPermitidas, empresasPermitidasEfetivas,
+      departamentosPermitidos: impersonando ? impersonandoDeptos : departamentosPermitidos, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, garantiasVisaoPadraoEfetiva, auditoriaVisaoPadraoEfetiva,
       departamentosPermitidosAuditoriaEfetivos, empresasPermitidasAuditoriaEfetivas,
       comissaoEscopoEfetivo, comissaoNivelSetorEfetivo,
       trocarSenha, marcarSenhaTrocada,

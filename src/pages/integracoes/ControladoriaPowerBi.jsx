@@ -28,27 +28,33 @@ const VIEWS = [
   },
   {
     nome: 'vw_ctb_cr_visuais',
-    desc: 'Centro de Resultado (Visual): nomenclaturas dos centros de resultado usadas em Orçamento e dashboards.',
+    desc: 'Centro de Resultado (Visual): nomenclaturas dos centros de resultado usadas nos dashboards.',
     origem: 'Controladoria → Centro de Resultado → engrenagem → Centro de Resultado (Visual)',
     colunas: 'cr_visual_id, cr_visual_codigo, cr_visual, ativo, qtd_centros',
   },
   {
+    nome: 'vw_ctb_realizado',
+    desc: 'Realizado do Livro Razão (SharePoint) somado por empresa, mês, conta e centro — já com conta do plano, Cód. Grupo DRE e Centro de Resultado (PARA).',
+    origem: 'Gestão → DRE Gerencial (leitura do Livro Razão)',
+    colunas: 'realizado_id, competencia, ano, mes, valor, lancamentos, empresa_id, codigo_empresa, sigla_empresa, empresa, conta_id, conta_codigo, conta_descricao, codigo_grupo_dre, linha_dre, centro_sigla, cr_visual_id, cr_visual_codigo, cr_visual',
+  },
+  {
     nome: 'vw_ctb_orcamento',
-    desc: 'Orçamento por centro de resultado, conta e mês (valores). Já traz conta, linha do DRE e centro por nome.',
-    origem: 'Controladoria → Orçamento',
-    colunas: 'orcamento_id, ano, mes, data_competencia, valor, conta_id, conta_codigo, conta_descricao, conta_natureza, linha_dre_id, linha_dre_ordem, linha_dre, linha_dre_sinal, centro_resultado_id, centro_resultado_codigo, centro_resultado, centro_resultado_sigla, cr_visual_id, cr_visual_codigo, cr_visual, sistema_id, sistema, atualizado_por, atualizado_em',
+    desc: 'Orçamento por empresa, conta, Centro de Resultado (PARA) e mês — uma linha por mês com valor. Conta, Cód. Grupo DRE e centro vêm dos cadastros; centro vazio na linha usa o padrão da conta (cr_visual_origem = ORCAMENTO ou CONTA).',
+    origem: 'Gestão → Orçamentos',
+    colunas: 'orcamento_id, linha_id, competencia, ano, mes, valor, empresa_id, codigo_empresa, sigla_empresa, empresa, conta_id, conta_codigo, conta_descricao, conta_tipo, demonstrativo, codigo_grupo_dre, linha_dre, cr_visual_id, cr_visual_codigo, cr_visual, centro_texto, grupo_arquivo, atualizado_por, atualizado_em, cr_visual_origem',
   },
   {
     nome: 'vw_ctb_plano_contas',
     desc: 'Plano de Contas por empresa, com nível, caminho hierárquico, conta pai, grupo, linha do DRE, conta reduzida e referencial ECD/ECF.',
     origem: 'Controladoria → Plano de Contas (importado do Dealer.net / MicroWork)',
-    colunas: 'conta_id, codigo, descricao, tipo, natureza, ativo, nivel, caminho_codigo, caminho_descricao, conta_pai_id, conta_pai_codigo, conta_pai_descricao, grupo_codigo, grupo_descricao, linha_dre_id, linha_dre_ordem, linha_dre, linha_dre_sinal, empresa_id, codigo_empresa, sigla_empresa, empresa, conta_reduzida, conta_referencial, demonstrativo, demonstrativo_descricao',
+    colunas: 'conta_id, codigo, descricao, tipo, natureza, ativo, nivel, caminho_codigo, caminho_descricao, conta_pai_id, conta_pai_codigo, conta_pai_descricao, grupo_codigo, grupo_descricao, linha_dre_id, linha_dre_ordem, linha_dre, linha_dre_sinal, empresa_id, codigo_empresa, sigla_empresa, empresa, conta_reduzida, conta_referencial, demonstrativo, demonstrativo_descricao, linha_dre_efetiva_id, codigo_grupo_dre, linha_dre_efetiva, linha_dre_efetiva_tipo, linha_dre_herdada, cr_visual_id, cr_visual_codigo, cr_visual',
   },
   {
     nome: 'vw_ctb_dre_estrutura',
     desc: 'Estrutura (linhas) do DRE, com a quantidade de contas em cada linha.',
     origem: 'Controladoria → DRE',
-    colunas: 'linha_dre_id, ordem, linha_dre, tipo, sinal, destaque, ativo, qtd_contas',
+    colunas: 'linha_dre_id, ordem, linha_dre, tipo, sinal, destaque, ativo, qtd_contas, codigo_grupo, descricao_detalhe, formula, tipo_descricao',
   },
 ]
 

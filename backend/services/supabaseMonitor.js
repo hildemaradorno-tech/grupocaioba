@@ -156,7 +156,8 @@ const SQL_LOGS = {
           log_attributes['request.method'] as method, log_attributes['request.path'] as path
         from logs where source = 'edge_logs' and toInt32OrZero(log_attributes['response.status_code']) between 500 and 599
         order by timestamp desc limit 200`,
-  banco: `select timestamp, event_message, log_attributes['parsed.error_severity'] as error_severity
+  banco: `select timestamp, event_message, log_attributes['parsed.error_severity'] as error_severity,
+            log_attributes['parsed.application_name'] as app, log_attributes['parsed.user_name'] as usuario
           from logs where source = 'postgres_logs' and log_attributes['parsed.error_severity'] in ('ERROR','FATAL','PANIC')
           order by timestamp desc limit 200`,
 }
@@ -175,7 +176,67 @@ export async function getLogs({ tipo = 'banco', horas = 24 }) {
     ts: typeof x.timestamp === 'number' ? new Date(x.timestamp / 1000).toISOString() : iso(x.timestamp),
     mensagem: x.event_message, status: x.status_code ?? null, metodo: x.method ?? null, caminho: x.path ?? null,
     severidade: x.error_severity ?? null,
+    origem: tipo === 'banco' ? origemErro(x.app, x.usuario) : null,
   }))
+}
+
+// Origem de um erro do banco (01/12/2026): 'teste' = consultas manuais de desenvolvimento (SQL Editor do Supabase,
+// CLI `supabase db query` → application_name mgmt-api / postgres-meta) — não precisam de verificação.
+// 'portal' = telas e backend do portal (PostgREST) e demais conexões (ex.: Power BI) — viram alerta.
+const APPS_TESTE = ['mgmt-api', 'postgres-meta', 'supabase/dashboard', 'pgadmin', 'psql']
+function origemErro(app, usuario) {
+  const a = String(app || '').toLowerCase()
+  if (APPS_TESTE.some(t => a.startsWith(t))) return 'teste'
+  if (usuario === 'supabase_admin') return 'interno'
+  return 'portal'
+}
+export const LIMITES_ERROS = { critico: 50 } // a mesma falha mais de 50 vezes em 24 h = crítico
+let cacheErros = null
+export async function getErrosPortal({ refresh = false } = {}) {
+  if (!refresh && cacheErros && Date.now() - cacheErros.t < TTL_MS) return cacheErros.dados
+  const fim = new Date()
+  const ini = new Date(fim.getTime() - 24 * 3600 * 1000)
+  const linhas = await sqlLogs(`select substring(event_message, 1, 200) as msg, log_attributes['parsed.application_name'] as app,
+      log_attributes['parsed.user_name'] as usuario, count(*) as n, max(timestamp) as ultima
+    from logs where source = 'postgres_logs' and log_attributes['parsed.error_severity'] in ('ERROR','FATAL','PANIC')
+    group by msg, app, usuario order by n desc limit 100`, ini, fim)
+  const dados = linhas.filter(x => origemErro(x.app, x.usuario) === 'portal')
+    .map(x => ({ mensagem: x.msg, vezes: Number(x.n) || 0, ultima: typeof x.ultima === 'number' ? new Date(x.ultima / 1000).toISOString() : iso(x.ultima) }))
+  cacheErros = { t: Date.now(), dados }
+  return dados
+}
+
+// ── Picos de pedidos por hora (01/12/2026) ───────────────────────────────
+// Motivo: em 01/12/2026 uma tela de Metas entrou em loop e fez ~140 mil pedidos/hora por 3 h (normal: até ~8 mil/h
+// no horário de pico), estourando o egress do plano gratuito. Este controle pega o loop no mesmo dia.
+export const LIMITES_PICO = { atencao: 15000, critico: 40000 }
+const iso = (t) => typeof t === 'string' && !/[zZ]$|[+-]\d\d:?\d\d$/.test(t) ? `${t.replace(' ', 'T')}Z` : t
+async function sqlLogs(sql, ini, fim) {
+  const qs = new URLSearchParams({ sql, iso_timestamp_start: ini.toISOString(), iso_timestamp_end: fim.toISOString() })
+  const j = await mgmt(`/v1/projects/${projetoRef()}/analytics/endpoints/logs?${qs}`)
+  if (j?.error) throw Object.assign(new Error(`Supabase API: ${typeof j.error === 'string' ? j.error : j.error.message}`), { status: 502 })
+  return j?.result || []
+}
+let cachePicos = null
+export async function getPicos({ refresh = false } = {}) {
+  if (!refresh && cachePicos && Date.now() - cachePicos.t < TTL_MS) return cachePicos.dados
+  const fim = new Date()
+  const ini = new Date(fim.getTime() - 24 * 3600 * 1000)
+  const horas = (await sqlLogs(`select toStartOfHour(timestamp) as hora, count(*) as n from logs where source = 'edge_logs' group by hora order by hora`, ini, fim))
+    .map(x => ({ hora: iso(x.hora), pedidos: Number(x.n) || 0 }))
+  const maior = horas.reduce((m, h) => (!m || h.pedidos > m.pedidos ? h : m), null)
+  // No pior horário: quais tabelas/caminhos foram mais chamados (mostra a tela que entrou em loop)
+  let top = []
+  if (maior && maior.pedidos >= LIMITES_PICO.atencao) {
+    const hIni = new Date(maior.hora)
+    const hFim = new Date(Math.min(hIni.getTime() + 3600 * 1000, fim.getTime()))
+    top = (await sqlLogs(`select log_attributes['request.path'] as caminho, count(*) as n from logs where source = 'edge_logs'
+      group by caminho order by n desc limit 8`, hIni, hFim).catch(() => []))
+      .map(x => ({ caminho: x.caminho, tabela: String(x.caminho || '').replace(/^\/rest\/v1\/(rpc\/)?/, ''), pedidos: Number(x.n) || 0 }))
+  }
+  const dados = { horas, maior, top, limites: LIMITES_PICO }
+  cachePicos = { t: Date.now(), dados }
+  return dados
 }
 
 // ── Plano efetivo ─────────────────────────────────────────────────────────
@@ -224,6 +285,31 @@ export async function calcularControles({ refresh = false } = {}) {
         ? { id: 'saude', grupo: 'Serviços', nivel: 'critico', titulo: `${ruins.length} serviço(s) com problema: ${ruins.map(s => s.servico).join(', ')}`,
             detalhe: ruins.map(s => `${s.servico}: ${s.erro || s.status}`).join(' · '), link: LINK_DASH(ref), linkTxt: 'Abrir painel' }
         : { id: 'saude', grupo: 'Serviços', nivel: 'ok', titulo: 'Banco, API, login e Storage respondendo' })
+    }
+    // Pico de pedidos por hora nas últimas 24 h (loop de tela consome o egress do plano)
+    const picos = await tentar(() => getPicos({ refresh }))
+    if (picos.erro) c.push({ id: 'pico', grupo: 'Consumo', nivel: 'info', titulo: 'Não foi possível ler os pedidos por hora', detalhe: picos.erro })
+    else if (picos.dados.maior) {
+      const m = picos.dados.maior
+      const n = m.pedidos
+      const nv = n >= LIMITES_PICO.critico ? 'critico' : n >= LIMITES_PICO.atencao ? 'atencao' : 'ok'
+      const quando = new Date(m.hora).toLocaleString('pt-BR', { timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      const tabelas = picos.dados.top.slice(0, 3).map(t => `${t.tabela} (${t.pedidos.toLocaleString('pt-BR')})`).join(', ')
+      c.push(nv === 'ok'
+        ? { id: 'pico', grupo: 'Consumo', nivel: 'ok', titulo: `Pedidos por hora normais (maior: ${n.toLocaleString('pt-BR')} às ${quando})` }
+        : { id: 'pico', grupo: 'Consumo', nivel: nv, titulo: `Pico de ${n.toLocaleString('pt-BR')} pedidos em 1 hora (${quando}) — limite ${LIMITES_PICO.atencao.toLocaleString('pt-BR')}/h`,
+            detalhe: `Provável tela em loop recarregando sem parar — consome o egress do plano.${tabelas ? ` Mais chamadas: ${tabelas}.` : ''}` })
+    }
+    // Erros do banco vindos do PORTAL (telas/backend) nas últimas 24 h — testes de desenvolvimento ficam de fora
+    const errs = await tentar(() => getErrosPortal({ refresh }))
+    if (errs.erro) c.push({ id: 'erros-banco', grupo: 'Banco', nivel: 'info', titulo: 'Não foi possível ler os erros do banco', detalhe: errs.erro })
+    else if (!errs.dados.length) c.push({ id: 'erros-banco', grupo: 'Banco', nivel: 'ok', titulo: 'Nenhum erro do portal no banco nas últimas 24 h' })
+    else {
+      const total = errs.dados.reduce((s, e) => s + e.vezes, 0)
+      const pior = errs.dados[0]
+      c.push({ id: 'erros-banco', grupo: 'Banco', nivel: pior.vezes >= LIMITES_ERROS.critico ? 'critico' : 'atencao',
+        titulo: `${errs.dados.length} erro(s) do portal no banco nas últimas 24 h (${total.toLocaleString('pt-BR')} ocorrência(s))`,
+        detalhe: `Alguma tela ou rotina está falhando ao ler/gravar. Mais frequente: "${pior.mensagem.slice(0, 120)}" (${pior.vezes}×).` })
     }
     if (api.dados.disco?.total_bytes) {
       const d = api.dados.disco
@@ -285,7 +371,8 @@ export async function calcularControles({ refresh = false } = {}) {
     disco: { aba: 'plano', alvo: 'plano-projeto' }, 'banco-tamanho': { aba: 'plano', alvo: 'uso-banco' }, storage: { aba: 'plano', alvo: 'uso-storage' },
     mau: { aba: 'plano', alvo: 'uso-mau' }, pausa: { aba: 'plano', alvo: 'plano-projeto' }, banco: { aba: 'banco', alvo: 'banco-resumo' },
     conexoes: { aba: 'banco', alvo: 'banco-resumo' }, presas: { aba: 'banco', alvo: 'banco-resumo' }, cache: { aba: 'banco', alvo: 'banco-resumo' },
-    lentas: { aba: 'banco', alvo: 'banco-lentas' },
+    lentas: { aba: 'banco', alvo: 'banco-lentas' }, pico: { aba: 'requisicoes', alvo: 'picos' },
+    'erros-banco': { aba: 'logs', alvo: 'logs-banco' },
   }
   for (const x of c) x.destino = DESTINO[x.id] || { aba: 'visao', alvo: null }
   const ordem = { critico: 0, atencao: 1, info: 2, ok: 3 }

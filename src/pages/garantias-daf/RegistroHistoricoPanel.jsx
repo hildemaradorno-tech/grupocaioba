@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Edit2, Trash2, Loader2, X, Check } from 'lucide-react'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const fmtDataHora = (s) => {
   if (!s) return '—'
@@ -53,7 +54,7 @@ export default function RegistroHistoricoPanel({
   }
 
   const excluir = async (id) => {
-    if (!confirm('Excluir este registro?')) return
+    if (!await confirmar('Excluir este registro?')) return
     setExcluindoId(id)
     try {
       await onDelete(id)

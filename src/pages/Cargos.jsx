@@ -5,6 +5,7 @@ import { useSessionState } from '../hooks/useSessionState'
 import { Plus, X, AlertTriangle, Briefcase, CheckSquare, Square, Eye, ArrowUp, ArrowDown, ArrowUpDown, FileSpreadsheet, ChevronDown, RefreshCw, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import PermissionActionButtons from '../components/PermissionActionButtons'
+import MenuEngrenagem from '../components/MenuEngrenagem'
 import { apiService } from '../services/api'
 import ImportarCargosModal from './ImportarCargosModal'
 import CargoFormModal from '../components/CargoFormModal'
@@ -419,31 +420,13 @@ export default function Cargos() {
           <p className="text-xs text-slate-500">Gerencie os cargos vinculados a agrupamentos, departamentos e setores.</p>
         </div>
         {canEdit && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleSincronizarFuncionarios}
-              disabled={sincronizando}
-              title="Reaplica o Departamento/Setor mais recente do Cargo em quem ainda está com o dado antigo"
-              className="flex items-center gap-2 border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold px-3 py-2 rounded-md transition-colors"
-            >
-              {sincronizando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              Atualizar Funcionários
-            </button>
-            <button
-              onClick={() => setModalImportarAberto(true)}
-              className="flex items-center gap-2 border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold px-3 py-2 rounded-md transition-colors"
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              Importar Excel
-            </button>
-            <button
-              onClick={abrirIncluir}
-              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm transition-colors"
-            >
-              <Plus className="h-4 w-4" />
-              Incluir Cargo
-            </button>
-          </div>
+          <MenuEngrenagem itens={[
+            { icon: Plus, cor: 'text-blue-600', titulo: 'Incluir Cargo', onClick: abrirIncluir },
+            { icon: FileSpreadsheet, cor: 'text-emerald-600', titulo: 'Importar Excel', onClick: () => setModalImportarAberto(true) },
+            { icon: sincronizando ? Loader2 : RefreshCw, cor: 'text-slate-600', titulo: sincronizando ? 'Atualizando funcionários...' : 'Atualizar Funcionários',
+              descricao: 'Reaplica o Departamento/Setor mais recente do Cargo em quem ainda está com o dado antigo',
+              disabled: sincronizando, onClick: handleSincronizarFuncionarios },
+          ]} />
         )}
       </div>
 
@@ -460,6 +443,7 @@ export default function Cargos() {
         <table className="w-full text-left border-collapse min-w-[900px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 text-[11px] font-semibold uppercase tracking-wider">
+              <th className="p-3 w-16 text-center">Ações</th>
               <th className="p-3 w-28">Código</th>
               <th className="p-3 w-24">
                 <button onClick={() => toggleSort('tipoContratacao')} className="flex items-center gap-1 hover:text-slate-600 transition-colors w-full">
@@ -497,9 +481,9 @@ export default function Cargos() {
                 </button>
               </th>
               <th className="p-3 w-32">Nível</th>
-              <th className="p-3 w-24 text-center">Ações</th>
             </tr>
             <tr className="bg-slate-50 border-b border-slate-200">
+              <td className="px-3 pb-2" />
               <td className="px-3 pb-2">
                 <input value={filtros.codigo} onChange={e => setFiltro('codigo', e.target.value)} placeholder="Buscar..." className="w-full text-[11px] p-1.5 border border-slate-200 rounded bg-white text-slate-700 placeholder-slate-300 focus:outline-none focus:border-blue-400" />
               </td>
@@ -527,7 +511,6 @@ export default function Cargos() {
               <td className="px-3 pb-2">
                 <FiltroMultiSelect placeholder="Todos" opcoes={niveisUnicos} selecionados={filtros.nivel} onChange={v => setFiltro('nivel', v)} />
               </td>
-              <td className="px-3 pb-2" />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
@@ -540,6 +523,15 @@ export default function Cargos() {
             ) : (
               dadosFiltrados.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="p-3 text-center">
+                    <PermissionActionButtons
+                      engrenagem
+                      menuPath="cargos"
+                      onView={() => abrirVisualizar(item)}
+                      onEdit={() => abrirEditar(item)}
+                      onDelete={() => abrirExcluir(item)}
+                    />
+                  </td>
                   <td className="p-3 font-mono text-slate-500 text-[11px]">{item.codigo_cargo || '—'}</td>
                   <td className="p-3">
                     <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
@@ -583,14 +575,6 @@ export default function Cargos() {
                     {item.nivel_cargo
                       ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-blue-50 text-blue-700 border-blue-200 whitespace-nowrap">{item.nivel_cargo}</span>
                       : <span className="text-slate-300">—</span>}
-                  </td>
-                  <td className="p-3">
-                    <PermissionActionButtons
-                      menuPath="cargos"
-                      onView={() => abrirVisualizar(item)}
-                      onEdit={() => abrirEditar(item)}
-                      onDelete={() => abrirExcluir(item)}
-                    />
                   </td>
                 </tr>
               ))

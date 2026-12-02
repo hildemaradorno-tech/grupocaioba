@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSessionState, useLimparSessaoAoEntrar } from '../hooks/useSessionState'
 import { Cog, AlertTriangle } from 'lucide-react'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
 import { EmpresaMultiFilter, empresaParam, filtrarPorEmpresas, useEscopoEmpresasMetas, useFiltroEmpresaEfetivo } from '../components/EmpresaMultiFilter'
 import { useAuth } from '../context/AuthContext'
 import { linhaPendente } from '../utils/totalPosVendas'
@@ -61,7 +61,7 @@ export default function MetasPosVendaServicos() {
   const [pendentes,     setPendentes]     = useState(0)
 
   useEffect(() => {
-    apiService.getEmpresas()
+    apiCadastros.getEmpresas()
       .then(emps => setEmpresas([...listar(emps)].sort((a, b) => (a.empresa_fantasia || '').localeCompare(b.empresa_fantasia || ''))))
       .catch(() => {})
       .finally(() => setEmpresasCarregadas(true))

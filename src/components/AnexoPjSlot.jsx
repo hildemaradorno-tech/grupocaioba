@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { Paperclip, Upload, X, Loader2, CheckCircle2, AlertTriangle, FileText, Eye } from 'lucide-react'
 import { apiService } from '../services/api'
+import { confirmar } from './AvisoGlobal'
 
 // Um documento a anexar do prestador PJ (documento exigido por Regra PJ ou Nota Fiscal de um CNPJ):
 // mostra se já foi anexado, abre/remove os arquivos e envia um novo (PDF/PNG/JPG até 5 MB).
@@ -31,7 +32,7 @@ export default function AnexoPjSlot({ rotulo, detalhe, anexos = [], dados, podeE
   }
 
   const remover = async (a) => {
-    if (!window.confirm(`Remover o anexo "${a.nome_arquivo}"?`)) return
+    if (!await confirmar(`Remover o anexo "${a.nome_arquivo}"?`)) return
     setErro(null)
     try {
       await apiService.removerPjAnexo(a)

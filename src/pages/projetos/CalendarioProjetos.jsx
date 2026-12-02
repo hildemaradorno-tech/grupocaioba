@@ -88,7 +88,7 @@ const fmtDiaSemana = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T
 // Lista de Tarefas (a aba Agenda foi excluída em 16/11/2026)
 export default function CalendarioProjetos() {
   const navigate = useNavigate()
-  const { isAdmin, departamentosPermitidosEfetivos, hasActionOrDefault } = useAuth()
+  const { isAdmin, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, hasActionOrDefault } = useAuth()
   const ctx = useProjetosFiltros()
   const { modoVerTodos, setModoVerTodos } = ctx
   const canVerTodos       = !isAdmin && hasActionOrDefault('projetos', 'ver_todos_projetos')
@@ -198,10 +198,11 @@ export default function CalendarioProjetos() {
 
   // Projetos após filtros globais compartilhados
   // modoVerTodos ignora restrição de departamento e bloqueia edições
-  const projetosGlobal = useMemo(() => aplicarFiltrosGlobais(projetos, ctx, modoVerTodos ? null : departamentosPermitidosEfetivos), [
+  // Departamentos de Projetos "Desabilitado": nenhum projeto (nem em "Ver Todos")
+  const projetosGlobal = useMemo(() => (!isAdmin && projetosDeptoModoEfetivo === 'DESABILITADO') ? [] : aplicarFiltrosGlobais(projetos, ctx, modoVerTodos ? null : departamentosPermitidosEfetivos), [
     projetos, ctx.filtroEmpresa, ctx.filtroDepartamento, ctx.filtroArea,
     ctx.filtroFase, ctx.filtroSistema, ctx.filtroRespProjeto, ctx.filtroRespTarefa,
-    departamentosPermitidosEfetivos, modoVerTodos,
+    departamentosPermitidosEfetivos, modoVerTodos, isAdmin, projetosDeptoModoEfetivo,
   ])
 
   // Todas as tarefas achatadas com nome do projeto, departamento e projeto_id

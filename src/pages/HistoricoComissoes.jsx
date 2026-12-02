@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, Loader2, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Eye, X, RotateCcw, Truck, ShieldCheck, CheckCircle2, Circle, Download, Trash2, ClipboardCheck, Calculator, History, BookOpen, Paperclip, Receipt } from 'lucide-react'
+import { Settings, Search, Loader2, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Eye, X, RotateCcw, Truck, ShieldCheck, CheckCircle2, Circle, Download, Trash2, ClipboardCheck, Calculator, History, BookOpen, Paperclip, Receipt } from 'lucide-react'
 import { apiService } from '../services/api'
 import { passaEscopoComissao, setorSoVisualizacao, empresaNoEscopoComissao } from '../utils/permissoesComissao'
 import { useAuth } from '../context/AuthContext'
@@ -17,6 +17,7 @@ import AnexoPjSlot from '../components/AnexoPjSlot'
 import VisualizadorAnexosPj from '../components/VisualizadorAnexosPj'
 import { ResumoRetroativos } from '../components/RetroativosComissao'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
+import { confirmar } from '../components/AvisoGlobal'
 
 
 const SEL = 'text-xs p-2 border border-slate-200 rounded-md bg-white font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
@@ -377,6 +378,7 @@ export default function HistoricoComissoes() {
   const podeConfirmarConferenciaDp = hasAction('processamento-comissoes', 'confirmar_conferencia')
   const podeProcessar = hasAction('processamento-comissoes', 'processar')
   const podeExcluirLote = hasAction('processamento-comissoes', 'excluir')
+  const podeConfigurarInicio = hasAction('processamento-comissoes', 'configurar_inicio')
   // Quem fez a ação (calculou/conferiu/processou/importou): nome do usuário; e-mail só se não tiver nome.
   const usuarioLabel = userNomeCompleto || userNome || user?.email || 'desconhecido'
   const anoAtual = new Date().getFullYear()
@@ -394,6 +396,9 @@ export default function HistoricoComissoes() {
 
   const [buscando, setBuscando] = useState(false)
   const [jaBuscou, setJaBuscou] = useState(false)
+  const [periodoBuscado, setPeriodoBuscado] = useState(null) // yyyy-mm-01 do último Visualizar
+  const [configInicio, setConfigInicio] = useState(null) // engrenagem: { [empresa_id]: 'yyyy-mm' } em edição
+  const [salvandoInicio, setSalvandoInicio] = useState(false)
   const [resultados, setResultados] = useState([])
   const [detalheAberto, setDetalheAberto] = useState(null)
   const [historicoAberto, setHistoricoAberto] = useState(null) // { grupo, itens: null | [] }
@@ -525,11 +530,36 @@ export default function HistoricoComissoes() {
     setMes(String(data.getMonth() + 1).padStart(2, '0'))
   }
 
+  // Engrenagem — Início das comissões no portal, por empresa (dim_empresas.comissao_inicio).
+  const empresasConfigInicio = useMemo(() => (dados?.empresas || [])
+    .filter(e => empresaProcessaComissao(e) && AGRUPAMENTOS_COMISSAO.includes(e.agrupamento_nome) && empresaNoEscopoComissao(e.id, comissaoEscopoEfetivo))
+    .sort((a, b) => (a.empresa_fantasia || a.nome_empresa || '').localeCompare(b.empresa_fantasia || b.nome_empresa || '', 'pt-BR')),
+  [dados, comissaoEscopoEfetivo])
+  const abrirConfigInicio = () => setConfigInicio(Object.fromEntries(empresasConfigInicio.map(e => [e.id, (e.comissao_inicio || '').slice(0, 7)])))
+  const salvarConfigInicio = async () => {
+    setSalvandoInicio(true)
+    try {
+      const alteradas = empresasConfigInicio.filter(e => (configInicio[e.id] || '') !== (e.comissao_inicio || '').slice(0, 7))
+      for (const e of alteradas) {
+        const v = configInicio[e.id]
+        await apiService.updateEmpresaComissaoInicio(e.id, v ? v + '-01' : null)
+      }
+      const porId = new Map(alteradas.map(e => [e.id, configInicio[e.id] ? configInicio[e.id] + '-01' : null]))
+      setDados(d => ({ ...d, empresas: d.empresas.map(e => porId.has(e.id) ? { ...e, comissao_inicio: porId.get(e.id) } : e) }))
+      setConfigInicio(null)
+    } catch (err) {
+      alert('Erro ao salvar o início das comissões: ' + (err.message || err))
+    } finally {
+      setSalvandoInicio(false)
+    }
+  }
+
   const handleVisualizar = async () => {
     if (!mapas) return
     setBuscando(true)
     setErro(null)
     setJaBuscou(true)
+    setPeriodoBuscado(periodoInicio)
     try {
       const salvos = await apiService.getComissoesCalculadas(periodoInicio, periodoFim)
       const { funcionariosMap, empresasMap, cargosMap, departamentosMap, setoresMap, politicasMap } = mapas
@@ -561,7 +591,8 @@ export default function HistoricoComissoes() {
       })
       // Restrição de acesso do grupo (mesma regra de CalculoComissoes.jsx) — registros
       // salvos fora do escopo do usuário não aparecem no histórico.
-      setResultados(enriquecidos.filter(r => passaEscopoComissao(r, comissaoEscopoEfetivo)))
+      // Política "Somente cálculo": calculada e salva nas telas de Comissões, mas fora do Processamento (e do TXT).
+      setResultados(enriquecidos.filter(r => passaEscopoComissao(r, comissaoEscopoEfetivo) && !r.politica?.somente_calculo))
       setSelecionados(new Set())
       setLotesSelecionadosProcessamento(new Set())
       setLotesExpandidos(new Set())
@@ -693,7 +724,10 @@ export default function HistoricoComissoes() {
         const cargo = mapas.cargosMap[func.cargo_id]
         const areaNomes = [...new Set((func.departamento_ids || []).map(id => mapas.departamentosMap[id]?.area).filter(Boolean))]
         if (!passaEscopoComissao({ empresaId: func.empresa_id, areaNomes, departamentoIds: func.departamento_ids, setorIds: func.setor_ids, agrupamentoCargoId: cargo?.agrupamento_id }, comissaoEscopoEfetivo)) continue
-        if (!resolvePoliticas(func, dados.politicas, mapas.empresasMap).some(politicaConfigurada)) continue
+        if (!resolvePoliticas(func, dados.politicas, mapas.empresasMap).some(p => politicaConfigurada(p) && !p.somente_calculo)) continue
+        // Início das comissões no portal (engrenagem) é o ponto de partida: empresa sem data ou mês
+        // antes dela não mostra pendência.
+        if (!empresa.comissao_inicio || !periodoBuscado || periodoBuscado < empresa.comissao_inicio) continue
         const empresaNome = empresa.empresa_fantasia || empresa.nome_empresa
         if (filtroEmpresa && empresaNome !== filtroEmpresa) continue
         for (const setorId of func.setor_ids || []) {
@@ -727,7 +761,7 @@ export default function HistoricoComissoes() {
         && (!filtroResponsavel || g.responsavelNomes.includes(filtroResponsavel)))
       .sort((a, b) => (a.empresaNome + a.setorNome).localeCompare(b.empresaNome + b.setorNome, 'pt-BR'))
   }, [resultadosFiltrados, lotesMap, mapas, dados, enviosNf, jaBuscou, comissaoNivelSetorEfetivo, responsaveisPorSetor, comissaoEscopoEfetivo,
-    filtroEmpresa, filtroArea, filtroSetor, filtroResponsavel])
+    filtroEmpresa, filtroArea, filtroSetor, filtroResponsavel, periodoBuscado])
 
   const lotesVisiveis = useMemo(() => (
     filtroStatusLote ? lotesAgrupados.filter(l => statusDoChip(l) === filtroStatusLote) : lotesAgrupados
@@ -771,7 +805,7 @@ export default function HistoricoComissoes() {
   const podeVoltarProcessamento = podeProcessar && alvosVoltar.length > 0
   const handleVoltarProcessamento = async () => {
     const quantidade = alvosVoltar.reduce((soma, a) => soma + a.ids.length, 0)
-    if (!window.confirm(`Desfazer o pagamento processado de ${quantidade} funcionário(s)${alvosVoltar.length > 1 ? ` em ${alvosVoltar.length} lotes` : ''}? Eles voltam a Aguardando Processamento.`)) return
+    if (!await confirmar(`Desfazer o pagamento processado de ${quantidade} funcionário(s)${alvosVoltar.length > 1 ? ` em ${alvosVoltar.length} lotes` : ''}? Eles voltam a Aguardando Processamento.`)) return
     setProcessandoAcao('desprocessar')
     setErro(null)
     try {
@@ -798,7 +832,7 @@ export default function HistoricoComissoes() {
   const handleConfirmarRecebimentoNf = async (lista = alvosNfPj) => {
     const qtd = lista.reduce((soma, a) => soma + a.ids.length, 0)
     if (qtd === 0) return
-    if (!window.confirm(`Confirmar o recebimento da Nota Fiscal de ${qtd} prestador(es)? Eles ficam como Processado (para o PJ: Nota Fiscal Recebida).`)) return
+    if (!await confirmar(`Confirmar o recebimento da Nota Fiscal de ${qtd} prestador(es)? Eles ficam como Processado (para o PJ: Nota Fiscal Recebida).`)) return
     setProcessandoAcao('receber-nf')
     setErro(null)
     try {
@@ -915,7 +949,7 @@ export default function HistoricoComissoes() {
     const depois = pj
       ? 'Depois disso fica Aguardando Nota Fiscal: o prestador PJ vê a Nota Fiscal em Minha Nota Fiscal para emitir e baixar o PDF (não gera arquivo de pagamento).'
       : 'Depois disso ele fica liberado pro RH/Seletiva processar o pagamento.'
-    if (!window.confirm(`Confirmar a conferência do DP pro lote de ${lote.empresa_nome || 'este período'} — ${lote.setor_nome || ''}? ${depois}`)) return
+    if (!await confirmar(`Confirmar a conferência do DP pro lote de ${lote.empresa_nome || 'este período'} — ${lote.setor_nome || ''}? ${depois}`)) return
     setProcessandoAcao(`confirmar-${lote.id}`)
     setErro(null)
     try {
@@ -940,7 +974,7 @@ export default function HistoricoComissoes() {
     const partes = []
     if (lotesInteiros.length > 0) partes.push(`${lotesInteiros.length} lote(s) inteiro(s) voltam uma etapa (Processado → Aguardando Processamento → Aguardando DP → Aguardando Gerente)`)
     if (parciais.length > 0) partes.push(`${qtdParciais} funcionário(s) em ${parciais.length} lote(s) ficam liberados pra reprocessamento — o restante desses lotes continua como está`)
-    if (!window.confirm(`Autorizar reprocessamento?\n\n${partes.join('\n')}`)) return
+    if (!await confirmar(`Autorizar reprocessamento?\n\n${partes.join('\n')}`)) return
     setProcessandoAcao('reprocessar')
     setErro(null)
     try {
@@ -958,7 +992,7 @@ export default function HistoricoComissoes() {
     const lista = lotesParaExcluir
     if (lista.length === 0) return
     const nomes = lista.map(g => `• ${g.empresaNome} — ${g.setorNome}${g.lote?.funcionario_nome ? ` (${g.lote.funcionario_nome})` : ''}`).join('\n')
-    if (!window.confirm(`Excluir ${lista.length} lote(s) de ${mesLabel}/${ano}?\n\n${nomes}\n\nOs valores calculados serão apagados e o período volta a poder ser calculado do zero. Essa ação não pode ser desfeita.`)) return
+    if (!await confirmar(`Excluir ${lista.length} lote(s) de ${mesLabel}/${ano}?\n\n${nomes}\n\nOs valores calculados serão apagados e o período volta a poder ser calculado do zero. Essa ação não pode ser desfeita.`)) return
     setProcessandoAcao('excluir')
     setErro(null)
     try {
@@ -1093,7 +1127,7 @@ export default function HistoricoComissoes() {
       setErro('Selecione setores ou funcionários revisados e sem reprocessamento pendente.')
       return
     }
-    if (!window.confirm(`Processar ${totalFuncionarios} funcionário(s) em ${trabalhos.length} lote(s)? Lotes incompletos ficarão como Processamento Parcial.`)) return
+    if (!await confirmar(`Processar ${totalFuncionarios} funcionário(s) em ${trabalhos.length} lote(s)? Lotes incompletos ficarão como Processamento Parcial.`)) return
 
     setProcessandoAcao('processar-selecionados')
     setErro(null)
@@ -1376,6 +1410,18 @@ export default function HistoricoComissoes() {
               </button>
             </div>
           </div>
+          {podeConfigurarInicio && (
+            <button
+              type="button"
+              onClick={abrirConfigInicio}
+              disabled={!dados}
+              title="Configurações — início das comissões no portal por empresa"
+              aria-label="Configurações"
+              className="flex items-center justify-center p-2 rounded-md text-slate-600 border border-slate-200 bg-white hover:bg-slate-50 shadow-sm transition-colors disabled:opacity-50"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => window.open('/processamento-comissoes-manual', '_blank')}
@@ -1391,6 +1437,54 @@ export default function HistoricoComissoes() {
       {erro && (
         <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-red-700 text-xs leading-relaxed">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" /> {erro}
+        </div>
+      )}
+
+      {configInicio && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => !salvandoInicio && setConfigInicio(null)}>
+          <div className="bg-white rounded-lg border border-slate-200 w-full max-w-[560px] shadow-xl overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Settings className="h-4 w-4 text-blue-600" /> Início das Comissões no Portal
+              </h3>
+              <button onClick={() => setConfigInicio(null)} disabled={salvandoInicio} className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                Mês em que cada empresa passou a fazer as comissões pelo portal. Antes dele, o Processamento não mostra
+                setores pendentes (Aguardando Gerente sem cálculo) e a conferência de retroativos não volta para esses meses.
+                Empresa em branco não mostra pendências em nenhum mês.
+              </p>
+              <div className="rounded-md border border-slate-200 divide-y divide-slate-100 max-h-[55vh] overflow-y-auto">
+                {empresasConfigInicio.map(e => (
+                  <div key={e.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="text-xs text-slate-700">{e.empresa_fantasia || e.nome_empresa}</span>
+                    <div className="flex items-center gap-1">
+                      <input type="month" value={configInicio[e.id] || ''} disabled={salvandoInicio}
+                        onChange={ev => { const v = ev.target.value; setConfigInicio(c => ({ ...c, [e.id]: v })) }}
+                        className="text-xs p-1.5 border border-slate-200 rounded-md text-slate-700" />
+                      {configInicio[e.id] && (
+                        <button type="button" title="Limpar" disabled={salvandoInicio}
+                          onClick={() => setConfigInicio(c => ({ ...c, [e.id]: '' }))}
+                          className="p-1 text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {empresasConfigInicio.length === 0 && (
+                  <p className="px-3 py-3 text-[11px] text-slate-400">Nenhuma empresa que processa comissões no seu acesso.</p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-100 bg-slate-50">
+              <button type="button" onClick={() => setConfigInicio(null)} disabled={salvandoInicio}
+                className="px-4 py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold">Cancelar</button>
+              <button type="button" onClick={salvarConfigInicio} disabled={salvandoInicio}
+                className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5">
+                {salvandoInicio && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Salvar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

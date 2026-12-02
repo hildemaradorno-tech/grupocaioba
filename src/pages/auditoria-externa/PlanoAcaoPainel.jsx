@@ -11,6 +11,7 @@ import AchadoFormModal from './AchadoFormModal'
 import AchadoDetalheDrawer from './AchadoDetalheDrawer'
 import PlanoDetalheDrawer from './PlanoDetalheDrawer'
 import { STATUS_PLANO_MAP, Badge, fmtData, fmtMoeda, PercentualBar, compararPorCodigo, calcularPercentualAtingidoAchado, calcularPercentualPlano, statusAgregadoAchado, empresaNoEscopo, departamentoNoEscopo, nomeEmpresa } from './auditExtConstants'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const PROXIMO_STATUS = { pendente: 'em_andamento', em_andamento: 'concluido', concluido: 'validado_auditoria' }
 const ANTERIOR_STATUS = { em_andamento: 'pendente', concluido: 'em_andamento', validado_auditoria: 'concluido' }
@@ -295,7 +296,7 @@ export default function PlanoAcaoPainel() {
 
   const handleExcluir = async (plano) => {
     if (!canExcluirPlano) return
-    if (!window.confirm('Excluir esta ação do plano de ação?')) return
+    if (!await confirmar('Excluir esta ação do plano de ação?')) return
     try {
       await apiService.deleteAuditExtPlanoAcao(plano.id)
       await loadDados()

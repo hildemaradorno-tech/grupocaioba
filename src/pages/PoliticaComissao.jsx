@@ -96,6 +96,7 @@ const FORM_VAZIO = {
   comissao_todas_empresas: false,
   comissao_empresas_extras: [],
   conferir_retroativos_meses: 0,
+  somente_calculo: false,
   detalhar_por_empresa: false,
   vig_inicio: '',
   vig_fim: '',
@@ -362,6 +363,7 @@ export default function PoliticaComissao() {
         comissao_todas_empresas: primeiro.comissao_todas_empresas,
         comissao_empresas_extras: primeiro.comissao_empresas_extras || [],
         conferir_retroativos_meses: primeiro.conferir_retroativos_meses ?? 0,
+        somente_calculo: !!primeiro.somente_calculo,
         detalhar_por_empresa: primeiro.detalhar_por_empresa,
         vig_inicio: primeiro.vig_inicio,
         vig_fim: primeiro.vig_fim,
@@ -566,6 +568,7 @@ export default function PoliticaComissao() {
       comissao_todas_empresas: grupo.comissao_todas_empresas ?? false,
       comissao_empresas_extras: grupo.comissao_empresas_extras || [],
       conferir_retroativos_meses: grupo.conferir_retroativos_meses ?? 0,
+      somente_calculo: !!grupo.somente_calculo,
       detalhar_por_empresa: grupo.detalhar_por_empresa ?? false,
       vig_inicio: grupo.vig_inicio || '',
       vig_fim: grupo.vig_fim || '',
@@ -627,6 +630,7 @@ export default function PoliticaComissao() {
           comissao_todas_empresas: item.comissao_todas_empresas ?? false,
           comissao_empresas_extras: item.comissao_empresas_extras || [],
           conferir_retroativos_meses: item.conferir_retroativos_meses ?? 0,
+          somente_calculo: !!item.somente_calculo,
           detalhar_por_empresa: item.detalhar_por_empresa ?? false,
           vig_inicio: item.vig_inicio || null,
           vig_fim: item.vig_fim || null,
@@ -660,6 +664,7 @@ export default function PoliticaComissao() {
         comissao_empresas_extras: form.comissao_todas_empresas ? [] : (form.comissao_empresas_extras || []),
         // Conferência de retroativos só vale sem Regra por faixa (comissão proporcional à base).
         conferir_retroativos_meses: form.usa_faixa === 'SIM' ? 0 : Math.max(0, Math.min(12, parseInt(form.conferir_retroativos_meses, 10) || 0)),
+        somente_calculo: !!form.somente_calculo,
         // Usa Regra = SIM: o percentual vem das faixas da Regra (sobre o valor da Base), então
         // os campos fixos ficam nulos e a Regra escolhida é gravada.
         regra_comissao_id: form.usa_faixa === 'SIM' ? (form.regra_comissao_id || null) : null,
@@ -1251,6 +1256,20 @@ export default function PoliticaComissao() {
                   </p>
                 </div>
 
+                {/* Somente cálculo: calcula e salva, mas não vai para o Processamento de Comissões */}
+                <div className="flex flex-col gap-1">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={!!form.somente_calculo}
+                      onChange={e => setForm(prev => ({ ...prev, somente_calculo: e.target.checked }))}
+                      className="h-3.5 w-3.5 rounded border-slate-300" />
+                    Somente cálculo (não vai para o Processamento de Comissões)
+                  </label>
+                  <p className="text-[11px] text-slate-400">
+                    A comissão continua sendo calculada e salva nas telas de Comissões, mas não aparece no Processamento de Comissões
+                    (nem como pendência) e não entra no TXT de pagamento.
+                  </p>
+                </div>
+
                 {/* Conferir pagamentos retroativos (ex: títulos pagos com data de meses já processados) */}
                 {form.usa_faixa !== 'SIM' && (
                   <div className="flex flex-col gap-1">
@@ -1403,6 +1422,12 @@ export default function PoliticaComissao() {
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Soma Também</span>
                   <span className="text-xs font-semibold text-slate-800">{itemVisualizado.comissao_empresas_extras.map(id => { const e = empresas.find(x => x.id === id); return e ? (e.empresa_fantasia || e.nome_empresa) : '—' }).join(', ')}</span>
+                </div>
+              )}
+              {itemVisualizado.somente_calculo && (
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Processamento</span>
+                  <span className="text-xs font-semibold text-slate-800">Somente cálculo — não vai para o Processamento</span>
                 </div>
               )}
               {Number(itemVisualizado.conferir_retroativos_meses) > 0 && (

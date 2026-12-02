@@ -243,8 +243,11 @@ export default function ProjetosDashboard() {
   // TODOS mode   → sem restrição de depto, vê todos os projetos
   // INDIVIDUAL   → filtra pelo(s) departamento(s) configurados; botão "Ver Todos" remove esse filtro
   // null (sem grupo) → filtra por responsável (vê só seus projetos)
+  // DESABILITADO → não vê nenhum projeto
   // modoVerTodos ignora restrição de departamento e bloqueia edições
   const dadosGlobal = useMemo(() => {
+    // Departamentos de Projetos "Desabilitado" no usuário: não vê nenhum projeto (nem em "Ver Todos")
+    if (!isAdminEfetivo && projetosDeptoModoEfetivo === 'DESABILITADO') return []
     const hasDeptFilter = !modoVerTodos && departamentosPermitidosEfetivos?.size > 0
     let lista = aplicarFiltrosGlobais(dados, ctx, hasDeptFilter ? departamentosPermitidosEfetivos : null)
     // Aplica filtro por responsável só quando: não admin, não modoVerTodos, sem restrição de depto

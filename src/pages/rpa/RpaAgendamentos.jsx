@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
 import { apiService } from '../../services/api'
 import { ACOES_POR_PATH } from '../../config/acoesMenu'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const DIAS_SEMANA = [
   { n: 1, curto: 'Seg', label: 'Segunda-feira' },
@@ -803,7 +804,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
       if (procEditId) {
         const atual = processos.find(p => p.id === procEditId)
         if (atual && ehBrasilia(atual.tipo) !== ehBrasilia(novoProcessoTipoHeader) && rotinasDoProcesso(procEditId) > 0) {
-          const ok = window.confirm(
+          const ok = await confirmar(
             `Trocar o tipo de ${atual.tipo} para ${novoProcessoTipoHeader} muda o fuso dos horários já agendados ` +
             `(Power BI é em horário de Brasília; RPA e Fabric, em MS). Os horários gravados serão reinterpretados ` +
             `e deslocados em 1h na tela — revise-os depois. Deseja continuar?`

@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/api'
 import { listarDefinicoes, listarInstancias, iniciarInstancia, mapaTarefaAbertaPorInstancia, excluirInstancia } from '../../services/bpm/bpmService'
 import { parseNfeXml, lerArquivoComoTexto } from '../../services/bpm/nfeXmlParser'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const CHAVE_PROCESSO = 'cancelamento-devolucao-nfe'
 
@@ -130,7 +131,7 @@ export default function NfeCancelamentoDevolucao() {
   useEffect(() => { if (aba === 'acompanhamento') carregarSolicitacoes() }, [aba, carregarSolicitacoes])
 
   const excluirSolicitacao = async (s) => {
-    if (!window.confirm(`Excluir a solicitação da nota ${s.dados?.numero_nf || ''}? Isso apaga o histórico e não pode ser desfeito.`)) return
+    if (!await confirmar(`Excluir a solicitação da nota ${s.dados?.numero_nf || ''}? Isso apaga o histórico e não pode ser desfeito.`)) return
     try {
       await excluirInstancia(s.id)
       await carregarSolicitacoes()

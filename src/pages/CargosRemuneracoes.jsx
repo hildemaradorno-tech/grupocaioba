@@ -4,6 +4,7 @@ import { Briefcase, Plus, X, AlertTriangle, Loader2, Edit2, Trash2, FileDown, Ch
 import { useAuth } from '../context/AuthContext'
 import { apiService } from '../services/api'
 import { compararCodigoPolitica, faixasDaRegra } from '../utils/comissoesFormat'
+import { confirmar } from '../components/AvisoGlobal'
 
 const SEL = 'text-xs p-2 border border-slate-200 rounded-md bg-white font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 w-auto min-w-[180px]'
 const INP = 'w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
@@ -303,7 +304,7 @@ export default function CargosRemuneracoes() {
   }
 
   const handleExcluirGanho = async (g) => {
-    if (!window.confirm(`Excluir "${g.descricao}"? Essa ação não pode ser desfeita.`)) return
+    if (!await confirmar(`Excluir "${g.descricao}"? Essa ação não pode ser desfeita.`)) return
     try {
       await apiService.deleteCargoGanho(g.id)
       await loadData()

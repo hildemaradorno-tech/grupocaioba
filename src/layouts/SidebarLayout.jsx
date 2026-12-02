@@ -49,7 +49,9 @@ function getActiveSectionKey(pathname) {
   if (pathname === '/pecas/configuracao' || pathname === '/pecas-motos/configuracao') return '_config'
   // Gestor de Peças 2.0 fica dentro de Controle de Processos
   if (pathname.startsWith('/pecas')) return '_controle-processos'
-  if (pathname.startsWith('/governanca') || pathname.startsWith('/controladoria') || pathname.startsWith('/integracoes')) return '_config'
+  if (pathname.startsWith('/gestao')) return '_contabilidade' // Contabilidade › Gestão › Orçamentos (01/12/2026)
+  if (pathname.startsWith('/controladoria')) return '_contabilidade' // Estrutura Contábil (menu Contabilidade, 01/12/2026)
+  if (pathname.startsWith('/governanca') || pathname.startsWith('/integracoes')) return '_config'
   return null
 }
 
@@ -481,16 +483,7 @@ export default function SidebarLayout() {
               <>
                 <div className="mx-3 my-2 border-t border-blue-800/50" />
                 <FlyGroup label="Departamentos" />
-                {/* Controladoria abre na 1ª aba liberada (DRE / Plano de Contas / Centro de Resultado / Orçamento). */}
-                {canViewSection('_config.departamentos.controladoria') && (
-                  <FlyItem
-                    to={'/' + (['controladoria/dre', 'controladoria/plano-contas', 'controladoria/centro-resultado', 'controladoria/orcamento'].find(canView))}
-                    icon={Calculator}
-                    onClose={closeFlyout}
-                  >
-                    Controladoria
-                  </FlyItem>
-                )}
+                {/* Estrutura Contábil (ex-Controladoria) foi para o menu Contabilidade (01/12/2026). */}
                 {canView('pecas/configuracao') && <FlyItem to="/pecas/configuracao" icon={Truck} onClose={closeFlyout}>Peças Trucks — Classificação</FlyItem>}
                 {canView('pecas-motos/configuracao') && <FlyItem to="/pecas-motos/configuracao" icon={Bike} onClose={closeFlyout}>Peças Motos — Classificação</FlyItem>}
               </>
@@ -507,6 +500,34 @@ export default function SidebarLayout() {
                 <div className="mx-3 my-2 border-t border-blue-800/50" />
                 <FlyGroup label="Fontes de Dados" />
                 {canView('bi/medidas') && <FlyItem to="/bi/medidas" icon={Ruler} onClose={closeFlyout}>Medidas BI</FlyItem>}
+              </>
+            )}
+          </>
+        )
+
+      case '_contabilidade':
+        return (
+          <>
+            {canViewSection('_contabilidade.configuracoes') && (
+              <>
+                <FlyGroup label="Configurações" />
+                {/* Abre na 1ª aba liberada (DRE / Plano de Contas / Centro de Resultado). Aba Orçamento retirada em 01/12/2026. */}
+                {canViewSection('_contabilidade.configuracoes.plano-contas') && (
+                  <FlyItem
+                    to={'/' + (['controladoria/dre', 'controladoria/plano-contas', 'controladoria/de-para', 'controladoria/centro-resultado'].find(canView))}
+                    icon={ListChecks}
+                    onClose={closeFlyout}
+                  >
+                    Estrutura Contábil
+                  </FlyItem>
+                )}
+              </>
+            )}
+            {canViewSection('_contabilidade.gestao') && (
+              <>
+                <FlyGroup label="Gestão" />
+                {canView('gestao/orcamentos') && <FlyItem to="/gestao/orcamentos" icon={Wallet} onClose={closeFlyout}>Orçamentos</FlyItem>}
+                {canView('gestao/dre-gerencial') && <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE Gerencial</FlyItem>}
               </>
             )}
           </>
@@ -706,6 +727,14 @@ export default function SidebarLayout() {
               onClick={() => toggleSection('_config')}
             />
           )}
+          {canViewSection('_contabilidade') && (
+            <SidebarIconBtn
+              icon={Landmark}
+              label="Contabilidade"
+              isActive={currentSection === '_contabilidade' || activeSection === '_contabilidade'}
+              onClick={() => toggleSection('_contabilidade')}
+            />
+          )}
           {canViewSection('_comissoes-calculo') && (
             <SidebarIconBtn
               icon={Calculator}
@@ -786,6 +815,7 @@ export default function SidebarLayout() {
             <div className="h-16 flex items-center px-4 border-b border-blue-900 bg-blue-900/40 shrink-0">
               <span className="text-sm font-bold text-white truncate">
                 {activeSection === '_config' && 'Configurações'}
+                {activeSection === '_contabilidade' && 'Contabilidade'}
                 {activeSection === '_comissoes-calculo' && 'Comissões'}
                 {activeSection === '_cadastros' && 'Cadastro de Tabelas'}
                 {activeSection === '_comissoes' && 'Regras de Comissões'}

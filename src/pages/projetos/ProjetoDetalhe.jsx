@@ -12,6 +12,7 @@ import ManifestacoesTab from './ManifestacoesTab'
 import IniciarFaseModal from './IniciarFaseModal'
 
 import { renderNome } from './textoFormatado'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_MAP = {
   mapeado:      { label: 'Mapeado',      cor: 'bg-slate-100 text-slate-600' },
@@ -405,7 +406,7 @@ const abrirModalMover = async (tarefa) => {
 
   const excluirTarefasSelecionadas = async () => {
     if (tarefasSelecionadas.size === 0) return
-    if (!window.confirm(`Excluir ${tarefasSelecionadas.size} tarefa(s) selecionada(s)? Esta ação não pode ser desfeita.`)) return
+    if (!await confirmar(`Excluir ${tarefasSelecionadas.size} tarefa(s) selecionada(s)? Esta ação não pode ser desfeita.`)) return
     try {
       const ids = [...tarefasSelecionadas]
       const etapasDeletadas = tarefas
@@ -426,7 +427,7 @@ const abrirModalMover = async (tarefa) => {
 
   const resetarTarefasSelecionadas = async () => {
     if (tarefasSelecionadas.size === 0) return
-    if (!window.confirm(`Resetar ${tarefasSelecionadas.size} tarefa(s): status, datas, progresso e sistema serão limpos. Confirmar?`)) return
+    if (!await confirmar(`Resetar ${tarefasSelecionadas.size} tarefa(s): status, datas, progresso e sistema serão limpos. Confirmar?`)) return
     try {
       await Promise.all([...tarefasSelecionadas].map(id => apiService.updateTarefa(id, {
         status_kanban: 'mapeado',

@@ -244,12 +244,20 @@ export default function PermissoesMatriz() {
   // ancestrais sempre abertas. Ações aparecem direto quando o próprio menu foi escolhido; dentro de uma
   // seção escolhida, seguem o botão "Ações" do menu.
   const filtroAtivo = filtroPerms.length > 0
+  // Menu escolhido no filtro já abre com as ações à mostra (depois o botão "Ações" fecha/abre normalmente)
+  const filtroAnterior = useRef([])
+  useEffect(() => {
+    const novos = filtroPerms.filter(k => !filtroAnterior.current.includes(k) && ALL_MENU_KEYS_COM_ACOES.has(k))
+    filtroAnterior.current = filtroPerms
+    if (novos.length) setOpenAcoesMenu(s => new Set([...s, ...novos]))
+  }, [filtroPerms])
   const visibleRows = useMemo(() => {
     if (filtroAtivo) {
       const sel = new Set(filtroPerms)
       const escolhido = (r) => sel.has(r.key) || r.sectionAncestors.some(k => sel.has(k))
       const encontrados = ALL_ROWS.filter(r => {
-        if (r.type === 'action') return sel.has(r.menuKey) || (r.sectionAncestors.some(k => sel.has(k)) && openAcoesMenu.has(r.menuKey))
+        // Ações seguem sempre o botão "Ações" do menu (abre/fecha), também com filtro
+        if (r.type === 'action') return (sel.has(r.menuKey) || r.sectionAncestors.some(k => sel.has(k))) && openAcoesMenu.has(r.menuKey)
         return escolhido(r)
       })
       const chaves = new Set(encontrados.map(r => r.key))

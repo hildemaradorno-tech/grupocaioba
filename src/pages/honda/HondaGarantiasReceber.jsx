@@ -3,6 +3,7 @@ import { Bike, RefreshCw, AlertTriangle, ShieldCheck, Wrench, Building2, X, Info
 import HondaResumoGarantias from './HondaResumoGarantias'
 import { supabase, apiService } from '../../services/supabaseClient'
 import { useAuth } from '../../context/AuthContext'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // Permissões (Grupos de Acesso): a tela, cada aba (…/garantias|revisoes|seguradoras) e as ações em acoesMenu.js.
 const PERM_TELA = 'honda/contas-a-receber'
@@ -285,7 +286,7 @@ function ModalCadastroStatus({ statusLista, podeExcluir, onClose, onChanged, onE
                 <button
                   type="button"
                   title="Excluir status"
-                  onClick={() => { if (window.confirm(`Excluir o status "${s.nome}"? Os títulos que o usam ficarão sem status.`)) executar(() => apiService.excluirHondaStatus(s.id)) }}
+                  onClick={async () => { if (await confirmar(`Excluir o status "${s.nome}"? Os títulos que o usam ficarão sem status.`)) executar(() => apiService.excluirHondaStatus(s.id)) }}
                   className="text-slate-300 hover:text-red-600"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

@@ -10,7 +10,8 @@ import { agruparPorSegmento } from '../utils/segmentoMarca'
 import { LogoGrupo, LogoSegmento } from '../components/LogosMarca'
 import { avaliarMeses, mensagemMesesIncompletos, LinhaStatusMes, AlertaMesesIncompletos } from '../components/StatusMesesForm'
 import { EmpresaMultiFilter, empresaParam, filtrarPorEmpresas, empresaUnica, useEscopoEmpresasMetas, useFiltroEmpresaEfetivo } from '../components/EmpresaMultiFilter'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
+import { confirmar } from '../components/AvisoGlobal'
 
 const anoAtual = new Date().getFullYear()
 const ANOS = Array.from({ length: 7 }, (_, i) => anoAtual - 1 + i)
@@ -284,7 +285,7 @@ export default function MetasPecas({ empresaExterna = null, anoExterno = null, a
   const [modalAberto,       setModalAberto]       = useState(false)
   useEffect(() => { setTrocaColab(null) }, [modalAberto])
   // Recarrega o cadastro ao abrir o modal: quem foi ativado/cadastrado em Funcionários com esta tela já aberta aparece no seletor.
-  useEffect(() => { if (modalAberto) apiService.getFuncionarios().then(f => setFuncionarios(sortNome(f, 'nome_funcionario'))).catch(() => {}) }, [modalAberto])
+  useEffect(() => { if (modalAberto) apiCadastros.getFuncionarios().then(f => setFuncionarios(sortNome(f, 'nome_funcionario'))).catch(() => {}) }, [modalAberto])
   const [modoModal,         setModoModal]         = useState('incluir')
   const [modalExcluirAberto,setModalExcluirAberto]= useState(false)
   const [form,              setForm]              = useState(FORM_VAZIO)
@@ -307,12 +308,12 @@ export default function MetasPecas({ empresaExterna = null, anoExterno = null, a
   const loadLookups = async () => {
     try {
       const [emps, depts, sets, bxs, cargs, funcs] = await Promise.all([
-        apiService.getEmpresas(),
-        apiService.getDepartamentos(),
-        apiService.getSetores(),
-        apiService.getBox(),
-        apiService.getCargos(),
-        apiService.getFuncionarios(),
+        apiCadastros.getEmpresas(),
+        apiCadastros.getDepartamentos(),
+        apiCadastros.getSetores(),
+        apiCadastros.getBox(),
+        apiCadastros.getCargos(),
+        apiCadastros.getFuncionarios(),
       ])
       setEmpresas(sortNome(listarEmpresasPermitidas(emps), 'empresa_fantasia'))
       setDepartamentos(sortNome(depts, 'nome_departamento'))
@@ -331,7 +332,7 @@ export default function MetasPecas({ empresaExterna = null, anoExterno = null, a
     const empId = empresaUnica(filtroEmpresa)
     if (!empId) return
     const empNome = empresas.find(e => e.id === empId)?.empresa_fantasia || empresas.find(e => e.id === empId)?.nome_empresa || ''
-    if (!window.confirm(`Atualizar os Dias Úteis de todos os vendedores de ${empNome} em ${filtroAno} com os dados do Calendário?\n\nA Meta R$ não muda.`)) return
+    if (!await confirmar(`Atualizar os Dias Úteis de todos os vendedores de ${empNome} em ${filtroAno} com os dados do Calendário?\n\nA Meta R$ não muda.`)) return
     setAtualizandoDias(true)
     try {
       await apiService.atualizarDiasUteisPecas(empId, filtroAno)

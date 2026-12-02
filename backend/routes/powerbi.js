@@ -23,6 +23,7 @@ const VIEWS = {
   vw_ctb_centros_resultado_empresas: 'centro_empresa_id',
   vw_ctb_cr_visuais: 'cr_visual_id',
   vw_ctb_orcamento: 'orcamento_id',
+  vw_ctb_realizado: 'realizado_id',
   vw_ctb_plano_contas: 'conta_id',
   vw_ctb_dre_estrutura: 'linha_dre_id',
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { X, Eye, Pencil, Trash2, Plus, Loader2 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { BadgeAtivo, INPUT, LABEL, mensagemErro } from './ControladoriaNav'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // Cadastro dos CR Visuais (ctb_cr_visuais): nomenclatura dos centros de resultado usada em Orçamento
 // e nos dashboards. Cada Centro de Resultado escolhe o seu CR Visual no próprio formulário.
@@ -36,7 +37,7 @@ export default function CrVisuaisModal({ crVisuais, centros, onClose, onChanged 
 
   const excluir = async (v) => {
     const qtd = qtdCentros(v.id)
-    if (!window.confirm(`Excluir o Centro de Resultado (Visual) "${v.descricao}"?${qtd > 0 ? `\n\n${qtd} centro(s) de resultado ficarão sem Centro de Resultado (Visual).` : ''}`)) return
+    if (!await confirmar(`Excluir o Centro de Resultado (Visual) "${v.descricao}"?${qtd > 0 ? `\n\n${qtd} centro(s) de resultado ficarão sem Centro de Resultado (Visual).` : ''}`)) return
     try {
       await apiService.deleteCtbCrVisual(v.id)
       if (editingId === v.id) limpar()
@@ -54,7 +55,7 @@ export default function CrVisuaisModal({ crVisuais, centros, onClose, onChanged 
             <div className="p-2 bg-violet-100 rounded-lg"><Eye className="h-5 w-5 text-violet-600" /></div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Centro de Resultado (Visual)</h2>
-              <p className="text-[11px] text-slate-500">Nomenclaturas dos centros de resultado usadas em Orçamento e nos dashboards.</p>
+              <p className="text-[11px] text-slate-500">Nomenclaturas dos centros de resultado usadas nos dashboards.</p>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors"><X className="h-5 w-5" /></button>
@@ -68,7 +69,7 @@ export default function CrVisuaisModal({ crVisuais, centros, onClose, onChanged 
                 <input autoFocus value={form.codigo} onChange={e => setForm(f => ({ ...f, codigo: e.target.value.toUpperCase() }))} placeholder="Ex: 01" className={`${INPUT} font-mono`} />
               </div>
               <div className="flex flex-col gap-1.5 col-span-4">
-                <label className={LABEL}>{editingId ? 'Editar descrição no orçamento' : 'Nova descrição no orçamento'} *</label>
+                <label className={LABEL}>{editingId ? 'Editar descrição (PARA)' : 'Nova descrição (PARA)'} *</label>
                 <input value={form.descricao} onChange={e => setForm(f => ({ ...f, descricao: e.target.value.toUpperCase() }))} placeholder="Ex: PÓS-VENDA" className={INPUT} />
               </div>
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pb-2">
@@ -91,7 +92,7 @@ export default function CrVisuaisModal({ crVisuais, centros, onClose, onChanged 
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-400 text-[10px] font-bold uppercase tracking-wide">
                   <th className="p-2 w-20">Código</th>
-                  <th className="p-2">Descrição no Orçamento</th>
+                  <th className="p-2">Descrição (PARA)</th>
                   <th className="p-2 w-24 text-center">Centros</th>
                   <th className="p-2 w-20 text-center">Situação</th>
                   <th className="p-2 w-20 text-center">Ações</th>

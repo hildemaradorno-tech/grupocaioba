@@ -106,9 +106,11 @@ import GrupoAcessos from './pages/governanca/GrupoAcessos'
 import PerfisAcesso from './pages/governanca/PerfisAcesso'
 import Ecossistema from './pages/Ecossistema'
 import Dre from './pages/controladoria/Dre'
+import Orcamentos from './pages/gestao/Orcamentos'
+import DreGerencial from './pages/gestao/dre/DreGerencial'
 import PlanoContas from './pages/controladoria/PlanoContas'
 import CentroResultado from './pages/controladoria/CentroResultado'
-import Orcamento from './pages/controladoria/Orcamento'
+import DePara from './pages/controladoria/DePara'
 import ControladoriaPowerBi from './pages/integracoes/ControladoriaPowerBi'
 import Organograma from './pages/Organograma'
 import BiGarantiasDaf from './pages/bi/BiGarantiasDaf'
@@ -359,10 +361,12 @@ export default function App() {
           { path: '/governanca/grupo-acessos', element: <GrupoAcessos />, menuPath: 'governanca/grupo-acessos' },
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },
           { path: '/ecossistema', element: <Ecossistema />, menuPath: 'ecossistema' },
+          { path: '/gestao/orcamentos', element: <Orcamentos />, menuPath: 'gestao/orcamentos' },
+          { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: 'gestao/dre-gerencial' },
           { path: '/controladoria/dre', element: <Dre />, menuPath: 'controladoria/dre' },
           { path: '/controladoria/plano-contas', element: <PlanoContas />, menuPath: 'controladoria/plano-contas' },
+          { path: '/controladoria/de-para', element: <DePara />, menuPath: 'controladoria/de-para' },
           { path: '/controladoria/centro-resultado', element: <CentroResultado />, menuPath: 'controladoria/centro-resultado' },
-          { path: '/controladoria/orcamento', element: <Orcamento />, menuPath: 'controladoria/orcamento' },
           { path: '/integracoes/controladoria', element: <ControladoriaPowerBi />, menuPath: 'integracoes/controladoria' },
           { path: '/organograma', element: <Organograma />, menuPath: 'organograma' },
           { path: '/bi/auditoria-os-aberto', element: <BiAuditoriaOsAberto />, menuPath: ['auditoria-os-aberto/dashboard', '/auditoria-os-aberto'] },

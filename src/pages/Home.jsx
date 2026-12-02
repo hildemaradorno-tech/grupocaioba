@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   ClipboardCheck, AlertTriangle, ChevronRight, KeyRound,
   Settings, Target, ClipboardList, FolderKanban, Calculator, BookOpen,
-  Folder, FileText, X, PieChart, GraduationCap, ExternalLink, Wrench, ShieldCheck,
+  Folder, FileText, X, PieChart, GraduationCap, ExternalLink, Wrench, ShieldCheck, Landmark,
 } from 'lucide-react'
 import { apiService } from '../services/api'
 import { useAuth } from '../context/AuthContext'
@@ -14,6 +14,7 @@ const DIAS_LIMITE_SENHA = 30
 
 const GRUPO_ICONES = {
   '_config': Settings,
+  '_contabilidade': Landmark,
   '_comissoes-calculo': Calculator,
   '_metas': Target,
   '_controle-processos': ClipboardList,
@@ -31,6 +32,7 @@ const COR_PADRAO = {
 
 const GRUPO_CORES = {
   '_config':             { grad: 'from-blue-400 to-blue-600',       ring: 'border-blue-400 ring-blue-200',       accent: 'border-l-blue-400',    headerBg: 'bg-blue-50',    headerBorder: 'border-blue-100',    pill: 'bg-blue-100 text-blue-700',       chevron: 'text-blue-300' },
+  '_contabilidade':       { grad: 'from-sky-400 to-sky-600',        ring: 'border-sky-400 ring-sky-200',        accent: 'border-l-sky-400',     headerBg: 'bg-sky-50',     headerBorder: 'border-sky-100',     pill: 'bg-sky-100 text-sky-700',        chevron: 'text-sky-300' },
   '_comissoes-calculo':   { grad: 'from-emerald-400 to-emerald-600', ring: 'border-emerald-400 ring-emerald-200', accent: 'border-l-emerald-400', headerBg: 'bg-emerald-50', headerBorder: 'border-emerald-100', pill: 'bg-emerald-100 text-emerald-700', chevron: 'text-emerald-300' },
   '_metas':               { grad: 'from-amber-400 to-amber-600',    ring: 'border-amber-400 ring-amber-200',    accent: 'border-l-amber-400',   headerBg: 'bg-amber-50',   headerBorder: 'border-amber-100',   pill: 'bg-amber-100 text-amber-700',    chevron: 'text-amber-300' },
   '_controle-processos':  { grad: 'from-purple-400 to-purple-600',  ring: 'border-purple-400 ring-purple-200',  accent: 'border-l-purple-400',  headerBg: 'bg-purple-50',  headerBorder: 'border-purple-100',  pill: 'bg-purple-100 text-purple-700',  chevron: 'text-purple-300' },

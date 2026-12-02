@@ -7,6 +7,7 @@ import { useProjetosFiltros } from '../../context/ProjetosFiltrosContext'
 import { clearProjetosCache } from '../../services/projetosCache'
 import { projLookups as _lookups } from '../../services/projLookups'
 import TarefaFormModal from './TarefaFormModal'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_PROJ = {
   mapeado:      'Mapeado',
@@ -251,7 +252,7 @@ export default function ProjetoEditor() {
   }
 
   const handleDeleteTarefa = async (tarefaId) => {
-    if (!window.confirm('Excluir esta tarefa e suas deliberações?')) return
+    if (!await confirmar('Excluir esta tarefa e suas deliberações?')) return
     try {
       await apiService.deleteTarefa(tarefaId)
       setTarefas(prev => prev.filter(t => t.id !== tarefaId))
@@ -397,7 +398,7 @@ export default function ProjetoEditor() {
 
   const handleDeleteSelecionadas = async () => {
     if (!selectedTarefas.size) return
-    if (!window.confirm(`Excluir ${selectedTarefas.size} tarefa(s) selecionada(s) e suas deliberações?`)) return
+    if (!await confirmar(`Excluir ${selectedTarefas.size} tarefa(s) selecionada(s) e suas deliberações?`)) return
     try {
       await Promise.all([...selectedTarefas].map(id => apiService.deleteTarefa(id)))
       setTarefas(prev => prev.filter(t => !selectedTarefas.has(t.id)))
@@ -412,7 +413,7 @@ export default function ProjetoEditor() {
 
   const handleResetarSelecionadas = async () => {
     if (!selectedTarefas.size) return
-    if (!window.confirm(`Resetar ${selectedTarefas.size} tarefa(s): status, datas, progresso e sistema serão limpos. Confirmar?`)) return
+    if (!await confirmar(`Resetar ${selectedTarefas.size} tarefa(s): status, datas, progresso e sistema serão limpos. Confirmar?`)) return
     try {
       await Promise.all([...selectedTarefas].map(id => apiService.updateTarefa(id, {
         status_kanban: 'mapeado',

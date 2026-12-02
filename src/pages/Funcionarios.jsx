@@ -934,7 +934,14 @@ export default function Funcionarios() {
   }, [dados])
 
   const filtrarComExcecao = useMemo(() => (ignorar) => dadosParaListagem.filter(f =>
-    (ignorar === 'nome' || !colFiltros.nome || (f.nome_funcionario || '').toLowerCase().includes(colFiltros.nome.toLowerCase())) &&
+    // Busca única: nome do funcionário, código ou CNPJ da empresa (CNPJ com ou sem pontuação)
+    (ignorar === 'nome' || !colFiltros.nome || (() => {
+      const t = colFiltros.nome.toLowerCase().trim()
+      const dig = t.replace(/\D/g, '')
+      return (f.nome_funcionario || '').toLowerCase().includes(t)
+        || String(f.codigo_funcionario || '').toLowerCase().includes(t)
+        || (dig.length > 0 && String(getCnpj(f) || '').replace(/\D/g, '').includes(dig))
+    })()) &&
     (ignorar === 'empresa' || colFiltros.empresa.length === 0 || colFiltros.empresa.includes(f.empresa_nome)) &&
     (ignorar === 'cnpj' || cnpjFiltro.length === 0 || cnpjFiltro.includes(getCnpj(f))) &&
     (ignorar === 'codigo' || codigoFiltro.length === 0 || codigoFiltro.includes(f.codigo_funcionario || SEM_CODIGO)) &&
@@ -1103,6 +1110,55 @@ export default function Funcionarios() {
         </div>
       </div>
 
+      {/* FILTROS (fora da tabela) */}
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1 w-72">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Funcionário, código ou CNPJ</span>
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-300 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar por nome, código ou CNPJ..."
+                value={colFiltros.nome}
+                onChange={e => setCol('nome', e.target.value)}
+                className="w-full pl-6 pr-6 py-1.5 text-[11px] border border-slate-200 rounded bg-slate-50 focus:outline-none focus:border-blue-400 focus:bg-white"
+              />
+              {colFiltros.nome && (
+                <X className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 hover:text-red-600 cursor-pointer" onClick={() => setCol('nome', '')} />
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Empresa</span>
+            <FiltroMultiSelect placeholder="Todas" opcoes={empresasUnicas} selecionados={colFiltros.empresa} onChange={v => setCol('empresa', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Cargo</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={cargosUnicos} selecionados={colFiltros.cargo} onChange={v => setCol('cargo', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Departamento</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={departamentosUnicos} selecionados={departamentoFiltro} onChange={v => setCol('departamento', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Setor</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={setoresUnicos} selecionados={setorFiltro} onChange={v => setCol('setor', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-32">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Ativo</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={statusOpcoes} selecionados={colFiltros.ativo} onChange={v => setCol('ativo', v)} />
+          </div>
+          <button
+            onClick={() => setColFiltros({ nome: '', empresa: [], cnpj: [], codigo: [], cargo: [], departamento: [], setor: [], ativo: [] })}
+            disabled={!colFiltros.nome && colFiltros.empresa.length === 0 && cnpjFiltro.length === 0 && codigoFiltro.length === 0 && colFiltros.cargo.length === 0 && departamentoFiltro.length === 0 && setorFiltro.length === 0 && colFiltros.ativo.length === 0}
+            className="flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-slate-400 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-slate-400 transition-colors"
+            title="Limpar todos os filtros"
+          >
+            <X className="h-3 w-3" />
+            Limpar
+          </button>
+      </div>
+
       {/* TABELA */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[600px]">
@@ -1157,96 +1213,6 @@ export default function Funcionarios() {
                 </button>
               </th>
             </tr>
-            <tr className="bg-white border-b border-slate-100">
-              <th className="px-2 py-1.5 w-20 text-center">
-                <button
-                  onClick={() => setColFiltros({ nome: '', empresa: [], cnpj: [], codigo: [], cargo: [], departamento: [], setor: [], ativo: [] })}
-                  disabled={!colFiltros.nome && colFiltros.empresa.length === 0 && cnpjFiltro.length === 0 && codigoFiltro.length === 0 && colFiltros.cargo.length === 0 && departamentoFiltro.length === 0 && setorFiltro.length === 0 && colFiltros.ativo.length === 0}
-                  className="flex items-center gap-1 mx-auto text-[11px] font-semibold text-slate-400 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-slate-400 transition-colors"
-                  title="Limpar todos os filtros"
-                >
-                  <X className="h-3 w-3" />
-                  Limpar
-                </button>
-              </th>
-              <th className="px-2 py-1.5 w-20">
-                <FiltroMultiSelect
-                  placeholder="Todos"
-                  opcoes={codigoOpcoes}
-                  selecionados={codigoFiltro}
-                  onChange={v => setCol('codigo', v)}
-                />
-              </th>
-              <th className="px-2 py-1.5">
-                <div className="relative">
-                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-300 pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Filtrar nome..."
-                    value={colFiltros.nome}
-                    onChange={e => setCol('nome', e.target.value)}
-                    className="w-full pl-6 pr-6 py-1 text-[11px] border border-slate-200 rounded bg-slate-50 focus:outline-none focus:border-blue-400 focus:bg-white"
-                  />
-                  {colFiltros.nome && (
-                    <X
-                      className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 hover:text-red-600 cursor-pointer"
-                      onClick={() => setCol('nome', '')}
-                    />
-                  )}
-                </div>
-              </th>
-              <th className="px-2 py-1.5">
-                <FiltroMultiSelect
-                  placeholder="Todas"
-                  opcoes={empresasUnicas}
-                  selecionados={colFiltros.empresa}
-                  onChange={v => setCol('empresa', v)}
-                />
-              </th>
-              <th className="px-2 py-1.5 w-36">
-                <FiltroMultiSelect
-                  placeholder="Todos"
-                  opcoes={cnpjsUnicos}
-                  selecionados={cnpjFiltro}
-                  onChange={v => setCol('cnpj', v)}
-                />
-              </th>
-              <th className="px-2 py-1.5 w-20" />
-              <th className="px-2 py-1.5">
-                <FiltroMultiSelect
-                  placeholder="Todos"
-                  opcoes={cargosUnicos}
-                  selecionados={colFiltros.cargo}
-                  onChange={v => setCol('cargo', v)}
-                />
-              </th>
-              <th className="px-2 py-1.5">
-                <FiltroMultiSelect
-                  placeholder="Todos"
-                  opcoes={departamentosUnicos}
-                  selecionados={departamentoFiltro}
-                  onChange={v => setCol('departamento', v)}
-                />
-              </th>
-              <th className="px-2 py-1.5">
-                <FiltroMultiSelect
-                  placeholder="Todos"
-                  opcoes={setoresUnicos}
-                  selecionados={setorFiltro}
-                  onChange={v => setCol('setor', v)}
-                />
-              </th>
-              <th className="px-2 py-1.5" />
-              <th className="px-2 py-1.5" />
-              <th className="px-2 py-1.5 w-20">
-                <FiltroMultiSelect
-                  placeholder="Todos"
-                  opcoes={statusOpcoes}
-                  selecionados={colFiltros.ativo}
-                  onChange={v => setCol('ativo', v)}
-                />
-              </th>
-            </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
             {dadosFiltrados.length === 0 ? (
@@ -1294,10 +1260,13 @@ export default function Funcionarios() {
                   </td>
                   <td className="p-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">{fmtDate(item.data_admissao) || '-'}</td>
                   <td className="p-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">{fmtDate(item.data_demissao) || '-'}</td>
-                  <td className="p-3 text-center whitespace-nowrap">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${st.cls}`}>
-                      {st.label}
-                    </span>
+                  <td className="p-3 text-center whitespace-nowrap" title={st.detalhe}>
+                    {/* Ativo como flag: marcado = não demitido; afastado mostra o motivo ao lado */}
+                    <input type="checkbox" checked={st.label !== 'Não'} readOnly tabIndex={-1}
+                      className="w-4 h-4 rounded accent-emerald-600 pointer-events-none align-middle" />
+                    {st.label !== 'Sim' && st.label !== 'Não' && (
+                      <span className="ml-1.5 text-[10px] font-semibold text-amber-700 align-middle">{st.label}</span>
+                    )}
                   </td>
                 </tr>
               )

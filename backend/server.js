@@ -36,13 +36,16 @@ import supabaseMonitorRoutes from './routes/supabaseMonitor.js'
 import sharepointMonitorRoutes from './routes/sharepointMonitor.js'
 import cloudflareMonitorRoutes from './routes/cloudflareMonitor.js'
 import saudeSistemaRoutes from './routes/saudeSistema.js'
+import ctbPlanoContasRoutes from './routes/ctbPlanoContas.js'
+import ctbRealizadoRoutes from './routes/ctbRealizado.js'
+import { iniciarSchedulerRazao } from './services/livroRazao.js'
 import { iniciarSchedulerManifestacao } from './services/manifestacaoScheduler.js'
 import { iniciarSchedulerAuditoria } from './services/auditoriaAgendamento.js'
 import { iniciarSchedulerProjetosTarefas } from './services/projetosTaskScheduler.js'
 import { iniciarSchedulerHondaContasReceber } from './services/hondaContasReceber.js'
 
 const app = express()
-app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization'] }))
+app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Visualizar-Como'] }))
 app.options('*', cors())
 // Limite padrão do express.json() é 100kb — pouco pra "Calcular Comissões" em lote (um item por
 // política×funcionário, cada um já carregando as Regras de Cálculo da Base) quando o
@@ -102,6 +105,12 @@ app.use('/api/projetos', authMiddleware, requireMenuLike('projetos', 'bi/projeto
 
 // ── Rotas Gestão de Projetos — Auditoria Externa (Copiloto de IA) ───────────
 app.use('/api/audit-ai', authMiddleware, requireMenuLike('auditoria-externa'), auditAiRoutes)
+
+// ── Cadastro do Plano de Contas › Atualizar do SharePoint (Banco de Dados - Contabilidade/1 - Plano de Contas) ─
+app.use('/api/ctb-plano-contas', authMiddleware, requireMenu('controladoria/plano-contas'), ctbPlanoContasRoutes)
+
+// ── Gestão › DRE Gerencial: realizado do Livro Razão (SharePoint, só leitura) ─
+app.use('/api/ctb-realizado', authMiddleware, requireMenuLike('gestao/'), ctbRealizadoRoutes)
 
 // ── Leitura das views da Controladoria para o Power BI (token fixo POWERBI_TOKEN) ───
 app.use('/api/powerbi', powerbiRoutes)
@@ -535,6 +544,7 @@ async function start() {
   iniciarSchedulerAuditoria()
   iniciarSchedulerProjetosTarefas()
   iniciarSchedulerHondaContasReceber()
+  iniciarSchedulerRazao()
 }
 
 start().catch(console.error)

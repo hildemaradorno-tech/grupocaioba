@@ -11,7 +11,7 @@ import { valoresMetaMecanico, resolverPosicaoMecanico } from '../utils/metasMeca
 import { agruparPorSegmento } from '../utils/segmentoMarca'
 import { LogoGrupo, LogoSegmento } from '../components/LogosMarca'
 import { avaliarMeses, mensagemMesesIncompletos, LinhaStatusMes, AlertaMesesIncompletos } from '../components/StatusMesesForm'
-import { apiService } from '../services/api'
+import { apiService, apiCadastros } from '../services/api'
 
 const anoAtual = new Date().getFullYear()
 const ANOS = Array.from({ length: 7 }, (_, i) => anoAtual - 1 + i)
@@ -154,7 +154,7 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
   const [modalAberto,        setModalAberto]        = useState(false)
   useEffect(() => { setTrocaColab(null) }, [modalAberto])
   // Recarrega o cadastro ao abrir o modal: quem foi ativado/cadastrado em Funcionários com esta tela já aberta aparece no seletor.
-  useEffect(() => { if (modalAberto) apiService.getFuncionarios().then(f => setFuncionarios(sortNome(f, 'nome_funcionario'))).catch(() => {}) }, [modalAberto])
+  useEffect(() => { if (modalAberto) apiCadastros.getFuncionarios().then(f => setFuncionarios(sortNome(f, 'nome_funcionario'))).catch(() => {}) }, [modalAberto])
   const [modoModal,          setModoModal]          = useState('incluir') // 'incluir' | 'editar'
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false)
   const [form,               setForm]               = useState(FORM_VAZIO)
@@ -241,8 +241,8 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
   const loadLookups = async () => {
     try {
       const [emps, depts, sets, bxs, cargs, funcs] = await Promise.all([
-        apiService.getEmpresas(), apiService.getDepartamentos(), apiService.getSetores(),
-        apiService.getBox(), apiService.getCargos(), apiService.getFuncionarios(),
+        apiCadastros.getEmpresas(), apiCadastros.getDepartamentos(), apiCadastros.getSetores(),
+        apiCadastros.getBox(), apiCadastros.getCargos(), apiCadastros.getFuncionarios(),
       ])
       setEmpresas(sortNome(listarEmpresasPermitidas(emps), 'empresa_fantasia'))
       setDepartamentos(sortNome(depts, 'nome_departamento'))

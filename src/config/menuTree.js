@@ -111,17 +111,7 @@ export const MENU_TREE = [
         key: '_config.departamentos',
         label: 'Departamentos',
         children: [
-          {
-            key: '_config.departamentos.controladoria',
-            label: 'Controladoria',
-            navTo: 'controladoria/dre',
-            children: [
-              { key: 'controladoria/dre', label: 'DRE' },
-              { key: 'controladoria/plano-contas', label: 'Plano de Contas' },
-              { key: 'controladoria/centro-resultado', label: 'Centro de Resultado' },
-              { key: 'controladoria/orcamento', label: 'Orçamento' },
-            ],
-          },
+          // Estrutura Contábil (ex-Controladoria) foi para o menu Contabilidade → Configurações (01/12/2026).
           {
             // Regra única de classificação do Gestor de Peças 2.0 (Trucks/Dealer.net e Motos/MicroWork).
             // Key começa com 'pecas/' para valer a mesma liberação do backend e das policies pec_*.
@@ -149,6 +139,42 @@ export const MENU_TREE = [
         label: 'Fontes de Dados',
         children: [
           { key: 'bi/medidas', label: 'Medidas BI' },
+        ],
+      },
+    ],
+  },
+  {
+    // Menu Contabilidade (01/12/2026). Configurações → Estrutura Contábil (ex-Controladoria):
+    // o item navega direto pra página única com abas (ControladoriaNav); cada aba é uma permissão própria.
+    // As keys das abas (controladoria/...) não mudaram, então as permissões já concedidas continuam valendo.
+    key: '_contabilidade',
+    label: 'Contabilidade',
+    children: [
+      {
+        key: '_contabilidade.configuracoes',
+        label: 'Configurações',
+        children: [
+          {
+            key: '_contabilidade.configuracoes.plano-contas',
+            label: 'Estrutura Contábil',
+            navTo: 'controladoria/dre',
+            children: [
+              { key: 'controladoria/dre', label: 'DRE' },
+              { key: 'controladoria/plano-contas', label: 'Plano de Contas' },
+              { key: 'controladoria/de-para', label: 'De Para' },
+              { key: 'controladoria/centro-resultado', label: 'Centro de Resultado' },
+            ],
+          },
+        ],
+      },
+      {
+        // Agrupamento Gestão (01/12/2026): Orçamentos por empresa × conta × Centro de Resultado (PARA) — ctb_orcamento_linhas/_valores.
+        key: '_contabilidade.gestao',
+        label: 'Gestão',
+        children: [
+          { key: 'gestao/orcamentos', label: 'Orçamentos' },
+          // DRE Gerencial (01/12/2026): recriação do Power BI da DRE — abas Resumo, DRE, DRE por Centro, Orçado, Orçado por Centro.
+          { key: 'gestao/dre-gerencial', label: 'DRE Gerencial' },
         ],
       },
     ],

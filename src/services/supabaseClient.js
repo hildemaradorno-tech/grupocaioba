@@ -4,21 +4,32 @@ import { resolverPosicaoMecanico } from '../utils/metasMecanico'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+// Um cliente só por página: quando o Vite recarrega este arquivo (HMR, no localhost) um segundo
+// createClient disputava a trava da sessão com o primeiro e as consultas ficavam presas em
+// "Carregando..." até dar F5.
+export const supabase = (typeof window !== 'undefined' && window.__supabaseCliente)
+  || createClient(supabaseUrl, supabaseAnonKey)
+if (typeof window !== 'undefined') window.__supabaseCliente = supabase
 
 // Cabeçalho de autenticação pras rotas do backend que exigem sessão (validada no servidor com o
 // mesmo access_token do Supabase Auth).
 // getSession devolve a sessão guardada no navegador — com a aba parada (computador suspenso, aba
 // em segundo plano) o access_token pode já ter vencido sem a renovação automática ter rodado, e o
 // backend respondia "Token inválido ou expirado". Vencendo em menos de 1 min (ou forçado), renova.
+let renovacaoEmAndamento = null
 const tokenAtual = async (forcarRenovacao = false) => {
   const { data } = await supabase.auth.getSession()
   const sessao = data.session
   if (!sessao) return null
   const venceEm = (sessao.expires_at || 0) * 1000 - Date.now()
   if (forcarRenovacao || venceEm < 60_000) {
-    const { data: novo } = await supabase.auth.refreshSession()
-    return novo.session?.access_token || null
+    // Várias chamadas ao backend ao mesmo tempo dividem UMA renovação (renovar em paralelo
+    // gastava o mesmo refresh token mais de uma vez).
+    if (!renovacaoEmAndamento) {
+      renovacaoEmAndamento = supabase.auth.refreshSession().finally(() => { renovacaoEmAndamento = null })
+    }
+    const { data: novo } = await renovacaoEmAndamento
+    return novo?.session?.access_token || null
   }
   return sessao.access_token
 }
@@ -46,6 +57,8 @@ if (typeof window !== 'undefined' && !window.__backendFetchPatched) {
     const token = await tokenAtual()
     // Sempre o token renovado (o Authorization vindo da chamada pode ter sido montado com um vencido).
     if (token) headers.set('Authorization', `Bearer ${token}`)
+    // "Visualizar como": o backend responde como o usuário visualizado (só vale se o login real for administrador)
+    if (window.__visualizarComoEmail) headers.set('X-Visualizar-Como', window.__visualizarComoEmail)
     const resposta = await fetchOriginal(input, { ...init, headers })
     // Recusado por token vencido: renova a sessão e tenta mais uma vez.
     if (resposta.status === 401 && typeof input === 'string') {
@@ -1034,6 +1047,15 @@ export const apiService = {
     return data?.[0]
   },
 
+  // Mês em que a empresa passou a fazer as comissões pelo portal (yyyy-mm-01) — antes dele o
+  // Processamento de Comissões não mostra pendência e a conferência de retroativos não volta.
+  updateEmpresaComissaoInicio: async (id, inicio) => {
+    const { data, error } = await supabase.from('dim_empresas')
+      .update({ comissao_inicio: inicio || null }).eq('id', id).select()
+    if (error) throw error
+    return data?.[0]
+  },
+
   updateEmpresa: async (id, { agrupamento_empresa_id, agrupamento_nome, segmento_id, segmento_nome, codigo_empresa, codigo_empresa_dominio, sigla_empresa, nome_empresa, empresa_fantasia, marca, cnpj, codigo_concessionaria, nome_empresa_sistema, sistema_dms, numero_filial, inscricao_estadual, endereco, numero, bairro, cep, cidade, uf, telefone, banco, agencia, conta, empresa_visual, processa_comissoes, ativo }) => {
     const { data, error } = await supabase
       .from('dim_empresas')
@@ -1209,11 +1231,6 @@ export const apiService = {
     if (error) throw error
   },
 
-  salvarNomeCompletoUsuario: async (email, nomeCompleto) => {
-    const { error } = await supabase.from('usuarios')
-      .update({ nome_completo: (nomeCompleto || '').trim() || null }).eq('email', email)
-    if (error) throw error
-  },
 
   deleteUsuario: async (id) => {
     return apiService.deleteUsuarioAuth(id)
@@ -4707,70 +4724,31 @@ export const apiService = {
     }
   },
 
-  // ── Acesso por Setor (regra geral; grupos_acesso.setor_modo + permissoes_setor_grupo) ──
-  getPermissoesSetorPorGrupo: async (grupoId) => {
-    const [{ data, error }, { data: g, error: e2 }] = await Promise.all([
-      supabase.from('permissoes_setor_grupo').select('setor_id').eq('grupo_id', grupoId),
-      supabase.from('grupos_acesso').select('setor_modo').eq('id', grupoId).maybeSingle(),
-    ])
-    if (error) throw error
-    if (e2) throw e2
-    return { modo: g?.setor_modo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS', valores: (data || []).map(r => r.setor_id) }
-  },
-  setPermissoesSetorPorGrupo: async (grupoId, modo, setorIds) => {
-    const modoFinal = modo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS'
-    const [{ error: delErr }, { error: errModo }] = await Promise.all([
-      supabase.from('permissoes_setor_grupo').delete().eq('grupo_id', grupoId),
-      supabase.from('grupos_acesso').update({ setor_modo: modoFinal }).eq('id', grupoId),
-    ])
-    if (delErr) throw delErr
-    if (errModo) throw errModo
-    if (modoFinal === 'INDIVIDUAL' && setorIds.length > 0) {
-      const { error } = await supabase.from('permissoes_setor_grupo').insert(setorIds.map(setor_id => ({ grupo_id: grupoId, setor_id })))
-      if (error) throw error
-    }
-  },
-  // Escopo de setor do usuário (pelo e-mail — vale para "Visualizar como"): modo, ids e nomes dos setores liberados.
-  // Fica no cadastro do Usuário (desde 28/11/2026).
-  getEscopoSetorDoUsuario: async (email) => {
-    const { data: u, error } = await supabase.from('usuarios').select('id, setor_modo').eq('email', email).maybeSingle()
-    if (error) throw error
-    if (!u || u.setor_modo !== 'INDIVIDUAL') return { modo: 'TODOS', setorIds: new Set(), nomes: new Set() }
-    const { data: perms } = await supabase.from('permissoes_setor_usuario').select('setor_id, setor:dim_setores(nome_setor)').eq('usuario_id', u.id)
-    return { modo: 'INDIVIDUAL', setorIds: new Set((perms || []).map(p => p.setor_id)), nomes: new Set((perms || []).map(p => p.setor?.nome_setor).filter(Boolean)) }
-  },
-
-  // ── Liberar Acessos do usuário (Empresas, Departamentos e Setores) ──
+  // ── Liberar Acessos do usuário (Empresas e Departamentos) ──
   getAcessosUsuario: async (usuarioId) => {
-    const [{ data: u, error: e0 }, { data: emps, error: e1 }, { data: deps, error: e2 }, { data: sets, error: e3 }] = await Promise.all([
-      supabase.from('usuarios').select('depto_modo, setor_modo').eq('id', usuarioId).maybeSingle(),
+    const [{ data: u, error: e0 }, { data: emps, error: e1 }, { data: deps, error: e2 }] = await Promise.all([
+      supabase.from('usuarios').select('depto_modo').eq('id', usuarioId).maybeSingle(),
       supabase.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', usuarioId),
       supabase.from('permissoes_depto_usuario').select('departamento_nome').eq('usuario_id', usuarioId),
-      supabase.from('permissoes_setor_usuario').select('setor_id').eq('usuario_id', usuarioId),
     ])
-    for (const e of [e0, e1, e2, e3]) if (e) throw e
+    for (const e of [e0, e1, e2]) if (e) throw e
     return {
       empresas: (emps || []).map(r => r.empresa_id),
       deptoModo: u?.depto_modo || '',
       deptos: (deps || []).map(r => r.departamento_nome),
-      setorModo: u?.setor_modo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS',
-      setores: (sets || []).map(r => r.setor_id),
     }
   },
-  salvarAcessosUsuario: async (usuarioId, { empresas, deptoModo, deptos, setorModo, setores }) => {
-    const dm = deptoModo === 'INDIVIDUAL' || deptoModo === 'TODOS' ? deptoModo : null
-    const sm = setorModo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS'
+  salvarAcessosUsuario: async (usuarioId, { empresas, deptoModo, deptos }) => {
+    const dm = ['INDIVIDUAL', 'TODOS', 'DESABILITADO'].includes(deptoModo) ? deptoModo : 'TODOS'
     const resultados = await Promise.all([
-      supabase.from('usuarios').update({ depto_modo: dm, setor_modo: sm }).eq('id', usuarioId),
+      supabase.from('usuarios').update({ depto_modo: dm }).eq('id', usuarioId),
       supabase.from('permissoes_empresa_usuario').delete().eq('usuario_id', usuarioId),
       supabase.from('permissoes_depto_usuario').delete().eq('usuario_id', usuarioId),
-      supabase.from('permissoes_setor_usuario').delete().eq('usuario_id', usuarioId),
     ])
     for (const r of resultados) if (r.error) throw r.error
     const inserts = []
     if (empresas.length) inserts.push(supabase.from('permissoes_empresa_usuario').insert(empresas.map(empresa_id => ({ usuario_id: usuarioId, empresa_id }))))
     if (dm === 'INDIVIDUAL' && deptos.length) inserts.push(supabase.from('permissoes_depto_usuario').insert(deptos.map(departamento_nome => ({ usuario_id: usuarioId, departamento_nome }))))
-    if (sm === 'INDIVIDUAL' && setores.length) inserts.push(supabase.from('permissoes_setor_usuario').insert(setores.map(setor_id => ({ usuario_id: usuarioId, setor_id }))))
     for (const r of await Promise.all(inserts)) if (r.error) throw r.error
   },
   getIdUsuarioPorEmail: async (email) => {
@@ -4918,20 +4896,22 @@ export const apiService = {
     const [{ data: modos, error: e1 }, { data: valores, error: e2 }, { data: u, error: e3 }, { data: nivel, error: e4 }] = await Promise.all([
       supabase.from('permissoes_comissao_usuario_modo').select('dimensao, modo').eq('usuario_id', usuarioId),
       supabase.from('permissoes_comissao_usuario_valor').select('dimensao, valor').eq('usuario_id', usuarioId),
-      supabase.from('usuarios').select('comissao_escopo_habilitado').eq('id', usuarioId).maybeSingle(),
+      supabase.from('usuarios').select('comissao_escopo_habilitado, comissao_responsavel_empresas').eq('id', usuarioId).maybeSingle(),
       supabase.from('permissoes_comissao_usuario_setor_nivel').select('setor_id, nivel_acesso, responsavel').eq('usuario_id', usuarioId),
     ])
     for (const e of [e1, e2, e3, e4]) if (e) throw e
     const modoSetor = (modos || []).find(m => m.dimensao === 'setor')?.modo
     return {
       habilitado: !!u?.comissao_escopo_habilitado,
+      // null = responsável em todas as empresas liberadas; lista = só nessas
+      responsavelEmpresas: Array.isArray(u?.comissao_responsavel_empresas) ? u.comissao_responsavel_empresas : null,
       setor: { modo: modoSetor === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS', valores: (valores || []).filter(v => v.dimensao === 'setor').map(v => v.valor) },
       setorNivel: Object.fromEntries((nivel || []).map(r => [r.setor_id, { nivel_acesso: r.nivel_acesso, responsavel: !!r.responsavel }])),
     }
   },
-  setPermissoesComissaoUsuario: async (usuarioId, { habilitado, setor, setorNivel }) => {
+  setPermissoesComissaoUsuario: async (usuarioId, { habilitado, setor, setorNivel, responsavelEmpresas }) => {
     const resultados = await Promise.all([
-      supabase.from('usuarios').update({ comissao_escopo_habilitado: !!habilitado }).eq('id', usuarioId),
+      supabase.from('usuarios').update({ comissao_escopo_habilitado: !!habilitado, comissao_responsavel_empresas: Array.isArray(responsavelEmpresas) ? responsavelEmpresas : null }).eq('id', usuarioId),
       supabase.from('permissoes_comissao_usuario_modo').delete().eq('usuario_id', usuarioId),
       supabase.from('permissoes_comissao_usuario_valor').delete().eq('usuario_id', usuarioId),
       supabase.from('permissoes_comissao_usuario_setor_nivel').delete().eq('usuario_id', usuarioId),
@@ -4973,12 +4953,14 @@ export const apiService = {
     if (!linhas || linhas.length === 0) return {}
     const ids = [...new Set(linhas.map(l => l.usuario_id))]
     const [{ data: usuarios, error: e2 }, { data: empresasUsuario, error: e3 }] = await Promise.all([
-      supabase.from('usuarios').select('id, nome, email').in('id', ids).eq('ativo', true),
+      supabase.from('usuarios').select('id, nome, email, comissao_responsavel_empresas').in('id', ids).eq('ativo', true),
       supabase.from('permissoes_empresa_usuario').select('usuario_id, empresa_id').in('usuario_id', ids),
     ])
     if (e2) throw e2
     if (e3) throw e3
     const nomePorId = new Map((usuarios || []).map(u => [u.id, u.nome || u.email]))
+    // Empresas em que cada um é responsável: a lista definida no usuário (dentro das liberadas) ou todas as liberadas
+    const respEmpresas = new Map((usuarios || []).map(u => [u.id, Array.isArray(u.comissao_responsavel_empresas) ? new Set(u.comissao_responsavel_empresas) : null]))
     const empresasPorUsuario = new Map()
     for (const e of empresasUsuario || []) {
       if (!empresasPorUsuario.has(e.usuario_id)) empresasPorUsuario.set(e.usuario_id, [])
@@ -4987,7 +4969,8 @@ export const apiService = {
     const mapa = {}
     for (const l of linhas) {
       const nome = nomePorId.get(l.usuario_id)
-      const empresaIds = empresasPorUsuario.get(l.usuario_id) || []
+      const restringe = respEmpresas.get(l.usuario_id)
+      const empresaIds = (empresasPorUsuario.get(l.usuario_id) || []).filter(id => !restringe || restringe.has(id))
       if (!nome || empresaIds.length === 0) continue
       if (!mapa[l.setor_id]) mapa[l.setor_id] = {}
       for (const empresaId of empresaIds) {
@@ -6765,12 +6748,18 @@ export const apiService = {
   // CONTROLADORIA — DRE (linhas), Plano de Contas e Centros de Resultado (tabelas ctb_*; o
   // Power BI lê pelas views vw_ctb_*, ver supabase/migrations/controladoria.sql).
   getCtbDreLinhas: async () => {
-    const { data, error } = await supabase.from('ctb_dre_linhas').select('*').order('ordem').order('descricao')
+    const { data, error } = await supabase.from('ctb_dre_linhas').select('*').order('ordem').order('codigo_grupo')
     if (error) throw error
     return data || []
   },
-  salvarCtbDreLinha: async (id, { ordem, descricao, tipo, sinal, destaque, ativo }) => {
-    const payload = { ordem: Number(ordem) || 0, descricao: descricao.trim(), tipo, sinal: Number(sinal) === -1 ? -1 : 1, destaque: !!destaque, ativo: ativo ?? true }
+  // Linha da DRE: CodGrupoDRE (codigo_grupo), Conta Gerencial (descricao), Tipo A/ST/PCT/NA, Descrição, Fórmula.
+  salvarCtbDreLinha: async (id, { codigo_grupo, ordem, descricao, tipo, sinal, destaque, ativo, descricao_detalhe, formula }) => {
+    const payload = {
+      codigo_grupo: codigo_grupo === '' || codigo_grupo == null ? null : Number(codigo_grupo),
+      ordem: Number(ordem) || 0, descricao: descricao.trim(), tipo, sinal: Number(sinal) === -1 ? -1 : 1,
+      destaque: !!destaque, ativo: ativo ?? true,
+      descricao_detalhe: (descricao_detalhe || '').trim() || null, formula: (formula || '').trim() || null,
+    }
     const query = id
       ? supabase.from('ctb_dre_linhas').update(payload).eq('id', id)
       : supabase.from('ctb_dre_linhas').insert([payload])
@@ -6798,6 +6787,28 @@ export const apiService = {
     }
     return todas
   },
+  // Plano de Contas › Atualizar do SharePoint: qual arquivo da pasta atende quais empresas + última atualização.
+  getCtbPlanoContasArquivos: async () => {
+    const { data, error } = await supabase.from('ctb_plano_contas_arquivos').select('*').order('arquivo')
+    if (error) throw error
+    return data || []
+  },
+  // Cria ou altera o vínculo de um arquivo (pelo nome) — campos: empresa_ids, ultima_atualizacao, arquivo_modificado_em, atualizado_por.
+  salvarCtbPlanoContasArquivo: async (arquivo, campos) => {
+    const { data, error } = await supabase.from('ctb_plano_contas_arquivos')
+      .upsert({ arquivo, ...campos }, { onConflict: 'arquivo' }).select().single()
+    if (error) throw error
+    return data
+  },
+  // Arquivos "…planoconta…" da pasta Banco de Dados - Contabilidade/1 - Plano de Contas (via backend).
+  // conteudo=true traz também o arquivo em base64; sem ele, só nome e data (leve, para o aviso de atualização).
+  getArquivosPlanoContasSharePoint: async (conteudo = false) => {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
+    const res = await fetch(`${backendUrl}/api/ctb-plano-contas/arquivos${conteudo ? '?conteudo=1' : ''}`)
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || `Erro ao ler a pasta do Plano de Contas no SharePoint (HTTP ${res.status})`)
+    return body
+  },
   // Importação: insere em lote e devolve as linhas criadas (com id), pra resolver a conta pai do nível seguinte.
   inserirCtbPlanoContasLote: async (linhas) => {
     const criadas = []
@@ -6813,6 +6824,38 @@ export const apiService = {
     const { error } = await supabase.from('ctb_plano_contas').update(campos).eq('id', id)
     if (error) throw error
   },
+  // De Para: contas ANALÍTICAS com Cód. Grupo DRE próprio (exceção à regra "vínculo na conta antes da analítica").
+  getCtbDeParaContas: async () => {
+    const { data, error } = await supabase.from('ctb_plano_contas')
+      .select('id, empresa_id, codigo, descricao, conta_pai_id, linha_dre_id')
+      .eq('tipo', 'ANALITICA').not('linha_dre_id', 'is', null).order('codigo')
+    if (error) throw error
+    return data || []
+  },
+  // Cód. Grupo DRE efetivo (próprio ou herdado) de várias contas — usado para mostrar o grupo da conta de cima.
+  getCtbGrupoEfetivoContas: async (ids) => {
+    const out = []
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data, error } = await supabase.from('vw_ctb_plano_contas')
+        .select('conta_id, codigo, descricao, codigo_grupo_dre, linha_dre_efetiva').in('conta_id', ids.slice(i, i + 150))
+      if (error) throw error
+      out.push(...(data || []))
+    }
+    return out
+  },
+  // Contas analíticas com o mesmo código em outras empresas (De Para vale pelo código, como no Power BI).
+  getCtbContasMesmoCodigo: async (codigo) => {
+    const { data, error } = await supabase.from('ctb_plano_contas').select('id, empresa_id, codigo, descricao').eq('tipo', 'ANALITICA').eq('codigo', codigo)
+    if (error) throw error
+    return data || []
+  },
+  // Cód. Grupo DRE (linha_dre_id) em várias contas de uma vez — seleção em lote no Plano de Contas. null = tira o vínculo.
+  definirCtbLinhaDreContas: async (ids, linhaDreId) => {
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase.from('ctb_plano_contas').update({ linha_dre_id: linhaDreId || null }).in('id', ids.slice(i, i + 200))
+      if (error) throw error
+    }
+  },
   // Tipo de Conta (DRE / BALANCO) em várias contas de uma vez — usado pra descer o valor de uma sintética às filhas.
   definirCtbDemonstrativo: async (ids, demonstrativo) => {
     for (let i = 0; i < ids.length; i += 200) {
@@ -6820,7 +6863,7 @@ export const apiService = {
       if (error) throw error
     }
   },
-  salvarCtbPlanoConta: async (id, { empresa_id, codigo, descricao, tipo, natureza, conta_pai_id, linha_dre_id, conta_reduzida, conta_referencial, demonstrativo, ativo }) => {
+  salvarCtbPlanoConta: async (id, { empresa_id, codigo, descricao, tipo, natureza, conta_pai_id, linha_dre_id, conta_reduzida, conta_referencial, demonstrativo, ativo, cr_visual_id }) => {
     const payload = {
       codigo: codigo.trim(), descricao: descricao.trim(), tipo, natureza,
       conta_pai_id: conta_pai_id || null, linha_dre_id: linha_dre_id || null, ativo: ativo ?? true,
@@ -6828,6 +6871,7 @@ export const apiService = {
       demonstrativo: demonstrativo || null,
     }
     if (empresa_id !== undefined) payload.empresa_id = empresa_id || null
+    if (cr_visual_id !== undefined) payload.cr_visual_id = cr_visual_id || null // Centro de Resultado (PARA) padrão da conta (orçamento)
     const query = id
       ? supabase.from('ctb_plano_contas').update(payload).eq('id', id)
       : supabase.from('ctb_plano_contas').insert([payload])
@@ -6942,29 +6986,184 @@ export const apiService = {
     return { success: true }
   },
 
-  // Orçamento de um ano + centro de resultado (null = Geral) — [{ conta_id, mes, valor }].
-  getCtbOrcamento: async (ano, centroResultadoId) => {
-    let q = supabase.from('ctb_orcamento').select('conta_id, mes, valor, atualizado_por, atualizado_em').eq('ano', ano)
-    q = centroResultadoId ? q.eq('centro_resultado_id', centroResultadoId) : q.is('centro_resultado_id', null)
-    const { data, error } = await q
-    if (error) throw error
-    return data || []
-  },
-  // Regrava o orçamento inteiro do ano+centro: apaga o que existia e insere os valores ≠ 0
-  // (célula vazia/zero não vira linha, mantendo a view do Power BI enxuta).
-  salvarCtbOrcamento: async (ano, centroResultadoId, itens, usuario) => {
-    let del = supabase.from('ctb_orcamento').delete().eq('ano', ano)
-    del = centroResultadoId ? del.eq('centro_resultado_id', centroResultadoId) : del.is('centro_resultado_id', null)
-    const { error: errDel } = await del
-    if (errDel) throw errDel
-    const agora = new Date().toISOString()
-    const linhas = itens
-      .filter(i => Number(i.valor) !== 0 && Number.isFinite(Number(i.valor)))
-      .map(i => ({ ano, mes: i.mes, conta_id: i.conta_id, centro_resultado_id: centroResultadoId || null, valor: Number(i.valor), atualizado_por: usuario, atualizado_em: agora }))
-    for (let i = 0; i < linhas.length; i += 500) {
-      const { error } = await supabase.from('ctb_orcamento').insert(linhas.slice(i, i + 500))
+  // ==================== GESTÃO › ORÇAMENTOS ====================
+  // Linhas do orçamento de uma empresa (empresa × conta × centro), com os valores do ano. Paginado.
+  getCtbOrcamentoLinhas: async (empresaId, ano) => {
+    const PAGE = 1000
+    const todas = []
+    for (let de = 0; ; de += PAGE) {
+      const { data, error } = await supabase.from('ctb_orcamento_linhas')
+        .select('id, empresa_id, conta_id, conta_codigo, conta_descricao, cr_visual_id, centro_texto, grupo_arquivo, ordem, ctb_orcamento_valores(id, competencia, valor, atualizado_por, atualizado_em)')
+        .eq('empresa_id', empresaId)
+        .gte('ctb_orcamento_valores.competencia', `${ano}-01-01`)
+        .lte('ctb_orcamento_valores.competencia', `${ano}-12-31`)
+        .order('ordem').order('id')
+        .range(de, de + PAGE - 1)
       if (error) throw error
+      todas.push(...(data || []))
+      if (!data || data.length < PAGE) break
     }
-    return { success: true, qtd: linhas.length }
+    return todas
+  },
+  // Anos que têm valor de orçamento (para o seletor de ano).
+  getCtbOrcamentoAnos: async () => {
+    const anos = new Set()
+    for (const lado of ['asc', 'desc']) {
+      const { data, error } = await supabase.from('ctb_orcamento_valores').select('competencia').order('competencia', { ascending: lado === 'asc' }).limit(1)
+      if (error) throw error
+      if (data?.[0]) anos.add(Number(data[0].competencia.slice(0, 4)))
+    }
+    const [min, max] = [Math.min(...anos), Math.max(...anos)]
+    return anos.size ? Array.from({ length: max - min + 1 }, (_, i) => min + i) : []
+  },
+  // Valor de um mês: grava (upsert) ou, vazio/zero, apaga.
+  salvarCtbOrcamentoValor: async (linhaId, competencia, valor, usuario) => {
+    const n = Number(valor)
+    if (!Number.isFinite(n) || n === 0) {
+      const { error } = await supabase.from('ctb_orcamento_valores').delete().eq('linha_id', linhaId).eq('competencia', competencia)
+      if (error) throw error
+      return null
+    }
+    const { data, error } = await supabase.from('ctb_orcamento_valores')
+      .upsert({ linha_id: linhaId, competencia, valor: n, atualizado_por: usuario || null, atualizado_em: new Date().toISOString() }, { onConflict: 'linha_id,competencia' })
+      .select().single()
+    if (error) throw error
+    return data
+  },
+  // Centro de Resultado (PARA) só desta linha do orçamento.
+  // ==================== GESTÃO › DRE GERENCIAL ====================
+  // Realizado (Livro Razão, somado por empresa × mês × conta × centro) do período. Paginado.
+  getCtbRealizado: async (empresaIds, de, ate) => {
+    const PAGE = 1000
+    const todas = []
+    for (let i = 0; ; i += PAGE) {
+      let q = supabase.from('ctb_realizado').select('empresa_id, competencia, conta_codigo, conta_digitos, centro_texto, valor')
+        .gte('competencia', de).lte('competencia', ate).order('id').range(i, i + PAGE - 1)
+      if (empresaIds?.length) q = q.in('empresa_id', empresaIds)
+      const { data, error } = await q
+      if (error) throw error
+      todas.push(...(data || []))
+      if (!data || data.length < PAGE) break
+    }
+    return todas
+  },
+  // Orçado do período (valores mensais com a linha: empresa, conta, centro). Paginado.
+  getCtbOrcamentoPeriodo: async (empresaIds, de, ate) => {
+    const PAGE = 1000
+    const todas = []
+    for (let i = 0; ; i += PAGE) {
+      let q = supabase.from('ctb_orcamento_valores')
+        .select('competencia, valor, ctb_orcamento_linhas!inner(empresa_id, conta_id, conta_codigo, cr_visual_id)')
+        .gte('competencia', de).lte('competencia', ate).order('id').range(i, i + PAGE - 1)
+      if (empresaIds?.length) q = q.in('ctb_orcamento_linhas.empresa_id', empresaIds)
+      const { data, error } = await q
+      if (error) throw error
+      todas.push(...(data || []))
+      if (!data || data.length < PAGE) break
+    }
+    return todas
+  },
+  // DRE Gerencial: realizado + orçado + plano de contas do período numa chamada só (função ctb_dre_dados, listas compactas).
+  getCtbDreDados: async (empresaIds, de, ate) => {
+    const { data, error } = await supabase.rpc('ctb_dre_dados', { p_empresas: empresaIds, p_de: de, p_ate: ate })
+    if (error) throw error
+    return {
+      realizado: (data?.realizado || []).map(([empresa_id, competencia, conta_digitos, centro_texto, valor]) => ({ empresa_id, competencia, conta_digitos, centro_texto, valor })),
+      orcado: (data?.orcado || []).map(([empresa_id, competencia, conta_id, cr_visual_id, valor]) => ({ competencia, valor, ctb_orcamento_linhas: { empresa_id, conta_id, cr_visual_id } })),
+      contas: (data?.contas || []).map(([id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id]) => ({ id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id })),
+    }
+  },
+  // Data da última leitura do Livro Razão ("Data da Atualização").
+  getCtbRealizadoUltimaLeitura: async () => {
+    const { data, error } = await supabase.from('ctb_realizado_arquivos').select('processado_em').neq('caminho', '__trava_leitura__').order('processado_em', { ascending: false, nullsFirst: false }).limit(1)
+    if (error) throw error
+    return data?.[0]?.processado_em || null
+  },
+  // Leitura do Livro Razão no SharePoint (backend; só lê os arquivos).
+  sincronizarCtbRealizado: async (forcar = false) => {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
+    const res = await fetch(`${backendUrl}/api/ctb-realizado/sincronizar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ forcar }) })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || `Erro ao iniciar a leitura do Livro Razão (HTTP ${res.status})`)
+    return body
+  },
+  statusCtbRealizado: async () => {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
+    const res = await fetch(`${backendUrl}/api/ctb-realizado/status`)
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || `Erro ao consultar a leitura do Livro Razão (HTTP ${res.status})`)
+    return body
+  },
+  // Lançamentos de uma conta no período (Detalhe da conta) — lidos na hora dos arquivos do Razão.
+  getCtbLancamentosConta: async ({ empresaIds, de, ate, conta }) => {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
+    const qs = new URLSearchParams({ empresas: empresaIds.join(','), de, ate, conta })
+    const res = await fetch(`${backendUrl}/api/ctb-realizado/lancamentos?${qs}`)
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || `Erro ao ler os lançamentos (HTTP ${res.status})`)
+    return body.lancamentos || []
+  },
+
+  // Incluir conta no orçamento pela tela: cria a linha (empresa × conta × centro) e grava os meses com valor.
+  // valores = { 'AAAA-MM-01': número }. Sem nenhum valor não grava (linha vazia não fica no banco).
+  incluirCtbOrcamentoLinha: async ({ empresaId, conta, crVisual, valores }, usuario) => {
+    const meses = Object.entries(valores || {}).filter(([, v]) => Number.isFinite(Number(v)) && Number(v) !== 0)
+    if (!meses.length) throw new Error('Informe o valor de pelo menos um mês.')
+    const centroTexto = crVisual?.descricao || ''
+    const { data: existe, error: e1 } = await supabase.from('ctb_orcamento_linhas').select('id')
+      .eq('empresa_id', empresaId).eq('conta_codigo', conta.codigo).eq('centro_texto', centroTexto).maybeSingle()
+    if (e1) throw e1
+    let linhaId = existe?.id
+    if (!linhaId) {
+      const { data, error } = await supabase.from('ctb_orcamento_linhas').insert({
+        empresa_id: empresaId, conta_id: conta.id, conta_codigo: conta.codigo, conta_descricao: conta.descricao,
+        cr_visual_id: crVisual?.id || null, centro_texto: centroTexto, arquivo: 'Incluída no portal',
+      }).select('id').single()
+      if (error) throw error
+      linhaId = data.id
+    }
+    const agora = new Date().toISOString()
+    const { error } = await supabase.from('ctb_orcamento_valores').upsert(
+      meses.map(([competencia, v]) => ({ linha_id: linhaId, competencia, valor: Number(v), atualizado_por: usuario || null, atualizado_em: agora })),
+      { onConflict: 'linha_id,competencia' })
+    if (error) throw error
+    return { linhaId, jaExistia: !!existe }
+  },
+  definirCrVisualLinhaOrcamento: async (linhaId, crVisualId) => {
+    const { error } = await supabase.from('ctb_orcamento_linhas').update({ cr_visual_id: crVisualId || null, atualizado_em: new Date().toISOString() }).eq('id', linhaId)
+    if (error) throw error
+  },
+  // Centro de Resultado (PARA) padrão da conta no Plano de Contas — toda linha de orçamento da conta sem centro assume.
+  definirCrVisualConta: async (contaId, crVisualId) => {
+    const { error } = await supabase.from('ctb_plano_contas').update({ cr_visual_id: crVisualId || null }).eq('id', contaId)
+    if (error) throw error
   },
 }
+
+// ── Cache dos cadastros (01/12/2026) ────────────────────────────────────────
+// As telas de Metas liam empresas, departamentos, setores, box, cargos e funcionários do Supabase a CADA carga
+// (trocar filtro, aprovar, salvar...). Esses cadastros quase não mudam, e cada leitura conta no egress do plano.
+// apiCadastros guarda o resultado por 5 minutos (e junta pedidos simultâneos num só). O cache é limpo na hora
+// sempre que o portal cria/altera/exclui qualquer um desses cadastros (ou agrupamentos), então quem edita
+// vê a mudança na mesma hora; mudanças feitas por outra pessoa aparecem em até 5 minutos.
+const CADASTROS_TTL_MS = 5 * 60 * 1000
+const CADASTROS_GETTERS = ['getEmpresas', 'getDepartamentos', 'getSetores', 'getBox', 'getCargos', 'getFuncionarios']
+const cacheCadastros = new Map() // nome -> { em, promessa }
+export const limparCacheCadastros = () => cacheCadastros.clear()
+export const apiCadastros = Object.fromEntries(CADASTROS_GETTERS.map(nome => [nome, async () => {
+  const atual = cacheCadastros.get(nome)
+  if (atual && Date.now() - atual.em < CADASTROS_TTL_MS) return (await atual.promessa).slice()
+  const promessa = apiService[nome]()
+  cacheCadastros.set(nome, { em: Date.now(), promessa })
+  try { return (await promessa).slice() }
+  catch (e) { cacheCadastros.delete(nome); throw e } // erro não fica guardado
+}]))
+// Qualquer gravação nesses cadastros limpa o cache
+const ALTERA_CADASTRO = /^(create|update|delete|upsert|salvar|importar|import|sincronizar|sync|inativar|ativar)\w*(Empresa|Departamento|Setor|Box|Cargo|Funcionario)/
+Object.keys(apiService).forEach(nome => {
+  if (!ALTERA_CADASTRO.test(nome) || typeof apiService[nome] !== 'function') return
+  const original = apiService[nome]
+  apiService[nome] = async (...args) => {
+    try { return await original(...args) } finally { limparCacheCadastros() }
+  }
+})

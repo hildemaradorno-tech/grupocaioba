@@ -6,6 +6,7 @@ import AcoesDropdown from '../components/AcoesDropdown'
 import FiltroMultiSelect from '../components/FiltroMultiSelect'
 import { compararCodigoPolitica } from '../utils/comissoesFormat'
 import { empresaSelecionavel } from '../utils/comissoesElegibilidade'
+import { confirmar } from '../components/AvisoGlobal'
 
 // Regras PJ: valor fixo mensal da prestação de serviços de cada cargo PJ. Gravada em
 // fato_politica_comissao com prestacao_pj = true (comissao_valor = valor fixo, sem Fonte/Base) —
@@ -433,7 +434,7 @@ export default function RegrasPJ({ descontos = false }) {
   }
 
   const handleExcluir = async (r) => {
-    if (!window.confirm(`Excluir ${descontos ? 'o desconto PJ' : 'a regra PJ'} ${r.codigo_politica || ''} — ${r.descricao_comissao || ''}?`)) return
+    if (!await confirmar(`Excluir ${descontos ? 'o desconto PJ' : 'a regra PJ'} ${r.codigo_politica || ''} — ${r.descricao_comissao || ''}?`)) return
     try {
       await apiService.deletePoliticaComissao(r.id)
       await loadData()

@@ -10,18 +10,22 @@ const acaoConfiguravel = (menuPath, acao) =>
   (ACOES_POR_PATH[menuPath.replace(/^\//, '')] || []).some(a => a.value === acao)
 
 // engrenagem: em vez de um botão por ação, mostra uma engrenagem com as ações dentro de um menu.
-export default function PermissionActionButtons({ menuPath, onView, onEdit, onDelete, engrenagem = false, className = '' }) {
+// extras (só com engrenagem): itens a mais no topo do menu, no formato do MenuEngrenagem
+// ({ icon, cor, titulo, descricao, onClick }) — ex.: "Inserir linha abaixo". A tela decide a permissão deles.
+export default function PermissionActionButtons({ menuPath, onView, onEdit, onDelete, engrenagem = false, extras = [], className = '' }) {
   const { hasActionOrDefault } = useAuth()
   const permite = (acao) => !menuPath || !acaoConfiguravel(menuPath, acao) || hasActionOrDefault(menuPath, acao)
   const editar = permite('editar') ? onEdit : null
   const excluir = permite('excluir') ? onDelete : null
+  const outros = engrenagem ? (extras || []).filter(Boolean) : []
 
-  if (!onView && !editar && !excluir) return null
+  if (!onView && !editar && !excluir && outros.length === 0) return null
 
   if (engrenagem) {
     return (
       <div className={`flex items-center justify-center ${className}`}>
         <MenuEngrenagem compacto itens={[
+          ...outros,
           onView && { icon: Eye, cor: 'text-slate-500', titulo: 'Visualizar', descricao: 'Abre os dados em modo leitura', onClick: onView },
           editar && { icon: Edit2, cor: 'text-blue-600', titulo: 'Editar', descricao: 'Altera os dados deste registro', onClick: editar },
           excluir && { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir', descricao: 'Remove este registro', onClick: excluir },

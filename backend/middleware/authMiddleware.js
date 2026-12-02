@@ -22,6 +22,14 @@ export async function authMiddleware(req, res, next) {
   }
 
   req.user = { id: data.user.id, email: data.user.email }
+
+  // "Visualizar como" (tela Usuários): o administrador vê exatamente o que o usuário vê — permissões,
+  // ações e filtros de empresa passam a ser os do usuário visualizado. Só vale se o login real for admin.
+  const visualizarComo = String(req.headers['x-visualizar-como'] || '').trim().toLowerCase()
+  if (visualizarComo && visualizarComo !== (data.user.email || '').toLowerCase()) {
+    const real = await getPerfilUsuario(data.user.email)
+    if (real?.is_admin) req.user = { id: data.user.id, email: visualizarComo, emailReal: data.user.email, visualizandoComo: true }
+  }
   next()
 }
 

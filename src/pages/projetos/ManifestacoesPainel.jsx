@@ -4,6 +4,7 @@ import { Loader2, Clock, Send, Eye, ChevronDown, ChevronUp, Plus, X, Trash2 } fr
 import { apiService } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import ProjetosNav from './ProjetosNav'
+import { confirmar } from '../../components/AvisoGlobal'
 
 const fmtData = (d) => {
   if (!d) return '—'
@@ -165,7 +166,7 @@ export default function ManifestacoesPainel() {
   }
 
   const excluirPeriodo = async (p) => {
-    if (!window.confirm(`Excluir o Período de Manifestação de "${p.nome}"?\nEsta ação remove o período mas não afeta o projeto.`)) return
+    if (!await confirmar(`Excluir o Período de Manifestação de "${p.nome}"?\nEsta ação remove o período mas não afeta o projeto.`)) return
     try {
       await apiService.updateProjeto(p.id, {
         manifestacao_status: 'nao_iniciado',

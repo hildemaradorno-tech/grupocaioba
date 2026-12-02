@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import {
-  getBanco, getProjetoApi, getRequisicoes, getLogs, calcularControles, planoEfetivo, tokenConfigurado, projetoRef, LIMITES,
+  getBanco, getProjetoApi, getRequisicoes, getPicos, getLogs, calcularControles, planoEfetivo, tokenConfigurado, projetoRef, LIMITES,
 } from '../services/supabaseMonitor.js'
 
 // Governança › Monitor Supabase (19/11/2026) — montado em /api/supabase-monitor com requireMenu('governanca/monitor-supabase')
@@ -36,6 +36,11 @@ router.get('/controles', wrap(async (req, res) => {
 // GET /api/supabase-monitor/requisicoes?intervalo=1hr|3hr|1day|3day|7day  (precisa de token)
 router.get('/requisicoes', exigeToken, wrap(async (req, res) => {
   res.json({ pontos: await getRequisicoes(String(req.query.intervalo || '7day')) })
+}))
+
+// GET /api/supabase-monitor/picos — pedidos por hora (24 h) e tabelas mais chamadas no pior horário
+router.get('/picos', exigeToken, wrap(async (req, res) => {
+  res.json(await getPicos({ refresh: req.query.refresh === '1' }))
 }))
 
 // GET /api/supabase-monitor/logs?tipo=banco|api&horas=1..24  (precisa de token)

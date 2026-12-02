@@ -8,6 +8,7 @@ import AnexoPjSlot from '../components/AnexoPjSlot'
 import { montarNotaFiscalPj, montarHtmlNotaFiscal, montarPaginasCalculoPj, chaveNotaFiscal, anexosDaNota, fmtCnpj, etapaNfPj, STATUS_NF_PRESTADOR } from '../utils/notaFiscalPj'
 import { fmtBRL } from '../utils/comissoesFormat'
 import { gerarPdfComissoes, paraNomeArquivo } from '../utils/comissoesPdf'
+import { confirmar } from '../components/AvisoGlobal'
 
 // Minha Nota Fiscal: o prestador PJ (usuário ligado a um funcionário em Usuários) vê a Nota Fiscal
 // dos meses já conferidos pelo DP ("Aguardando Nota Fiscal") e baixa o PDF — resumo por empresa/CNPJ
@@ -20,7 +21,8 @@ import { gerarPdfComissoes, paraNomeArquivo } from '../utils/comissoesPdf'
 const STATUS_LIBERADOS = ['CONFERIDO_DP', 'PROCESSAMENTO_PARCIAL', 'PROCESSADO']
 const fmtData = (v) => (v ? String(v).split('-').reverse().join('/') : '')
 
-export default function MinhaNotaFiscal({ modoGestao = false }) {
+// podeAnexar: no modoGestao vem da ação "Aba Nota Fiscal — Anexar Notas e Confirmar Envio"; o próprio PJ sempre pode.
+export default function MinhaNotaFiscal({ modoGestao = false, podeAnexar = true }) {
   const { userFuncionarioId: meuFuncionarioId } = useAuth()
   // Prestadores PJ com cálculo salvo (Regra PJ) — só no modoGestao.
   const [prestadores, setPrestadores] = useState([])
@@ -158,7 +160,7 @@ export default function MinhaNotaFiscal({ modoGestao = false }) {
       setErro(`Anexe a Nota Fiscal de: ${faltando.map(n => n.nome).join(', ')}.`)
       return
     }
-    if (!window.confirm('Confirmar o envio das Notas Fiscais? Depois disso os anexos ficam travados até o recebimento.')) return
+    if (!await confirmar('Confirmar o envio das Notas Fiscais? Depois disso os anexos ficam travados até o recebimento.')) return
     setEnviando(true)
     setErro(null)
     try {
@@ -238,10 +240,10 @@ export default function MinhaNotaFiscal({ modoGestao = false }) {
                 <AnexoPjSlot key={chaveNotaFiscal(n)} rotulo={n.nome} detalhe={`${n.cnpj ? `CNPJ ${fmtCnpj(n.cnpj)} · ` : ''}${fmtBRL(n.valor)}`}
                   anexos={anexosDaNota(anexos, n, userFuncionarioId, periodo)}
                   dados={{ funcionarioId: userFuncionarioId, periodo, tipo: 'NF', cnpj: chaveNotaFiscal(n), empresaNome: n.nome }}
-                  podeEditar={!travado}
+                  podeEditar={!travado && podeAnexar}
                   onAlterado={carregarAnexos} />
               ))}
-              {!travado && (
+              {!travado && podeAnexar && (
                 <div className="flex justify-end pt-1">
                   <button type="button" onClick={confirmarEnvio} disabled={enviando}
                     className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold px-4 py-2 rounded-md">

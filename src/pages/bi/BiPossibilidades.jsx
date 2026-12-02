@@ -10,8 +10,6 @@ import { Bar, BarChart, CartesianGrid, ComposedChart, LabelList, Line, Responsiv
 import logoCaioba from '../../assets/logo-grupo.png'
 import { resolverPorDepartamento, resolverPorFuncionario, normalizaBusca, criarResolvedorTipoOs } from '../../utils/biDimensoes'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
-import { useDepartamentosPermitidos } from '../../hooks/useDepartamentosPermitidos'
-import { useSetoresPermitidos } from '../../hooks/useSetoresPermitidos'
 import { useAuth } from '../../context/AuthContext'
 import TempoNaOficina from '../garantias-daf/TempoNaOficina'
 import TempoOficinaRegrasModal from '../garantias-daf/TempoOficinaRegrasModal'
@@ -797,19 +795,10 @@ export default function BiPossibilidades() {
 
   const departamentoPorId = useMemo(() => new Map(departamentos.map(d => [d.id, d.nome_departamento])), [departamentos])
 
-  // Acesso por Departamento e Acesso por Setor do grupo (Grupos de Acessos, 27/11/2026): o usuário só vê os
-  // valores e as metas dos departamentos/setores liberados — vale para todas as abas, inclusive o Total.
-  // Com as duas regras, a linha precisa passar nas duas. Administrador ou "Todos" = sem restrição.
-  const { restrito: deptoRestrito, permiteDepartamento } = useDepartamentosPermitidos()
-  const { carregado: escopoSetorCarregado, restrito: setorRestrito, permiteSetorId } = useSetoresPermitidos()
-  const permiteDeptoSetor = useCallback((deptId, setorId) => {
-    if (deptoRestrito && (!deptId || deptId === '__sem_departamento__' || !permiteDepartamento(departamentoPorId.get(deptId)))) return false
-    if (setorRestrito && (!setorId || !permiteSetorId(setorId))) return false
-    return true
-  }, [deptoRestrito, setorRestrito, permiteDepartamento, permiteSetorId, departamentoPorId])
-  const filtroAcesso = deptoRestrito || setorRestrito ? permiteDeptoSetor : null
-  // Espera o escopo de setor e, com restrição de departamento, o cadastro de departamentos (nome ↔ id).
-  const acessoPronto = escopoSetorCarregado && (!deptoRestrito || departamentos.length > 0)
+  // Sem restrição por departamento ou setor: quem tem a tela vê todos (01/12/2026 — o Acesso por
+  // Departamento do usuário vale só para Gestão de Projetos).
+  const filtroAcesso = null
+  const acessoPronto = true
   const permiteTipoOs = useMemo(() => {
     if (!filtroAcesso) return null
     const resolver = criarResolvedorTipoOs({ tiposOS, setores })
@@ -989,7 +978,7 @@ export default function BiPossibilidades() {
   // qualquer outro departamento que tenha valor no período.
   const evoDeptosOpcoes = [...new Set([DEPTO_BALCAO_PECAS, DEPTO_OFICINA, ...evoMeses.deptos])]
     .map(id => ({ id, nome: departamentos.find(d => d.id === id)?.nome_departamento || (id === DEPTO_BALCAO_PECAS ? 'BALCÃO PEÇAS' : id === DEPTO_OFICINA ? 'OFICINA' : '') }))
-    .filter(d => d.nome && (!filtroAcesso || !deptoRestrito || permiteDepartamento(d.nome)))
+    .filter(d => d.nome)
 
   const valorSlot = (chave) => valoresSlot.get(chave) || 0
   // Aba Oficina › Total › Produtivo: departamento/setor pelo cadastro do funcionário, não pelo Tipo de OS.

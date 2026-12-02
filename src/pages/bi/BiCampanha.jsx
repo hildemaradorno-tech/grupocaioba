@@ -10,6 +10,7 @@ import {
   CAMPANHA, REGRAS_PADRAO, faixasDe, trimestreDoMes, atingimentoBlocoMatriz, montarSemanas, pesoSemana, pesoTotal, pctTxt,
   mesclarRegras, metasAprovadasDaUnidade, semanasMatrizDoMes, contribSemanaMatriz, somarQuadrosMatriz,
 } from '../../utils/campanhaPosVenda'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // BI da Campanha de Bônus do Pós-Venda.
 //   Regras   = em reconstrução (vazia). As regras vigentes continuam vindo de REGRAS_PADRAO e de
@@ -540,7 +541,7 @@ export default function BiCampanha() {
   useEffect(() => { setMsgFech(null) }, [ano, mes, unidade])
   const nomeEmpresaTela = unidade === 'TRUCKS' ? 'CAIOBÁ TRUCKS' : (nomeEmpresa[u.empresaId] || u.nome)
   const fecharMes = async () => {
-    if (!window.confirm(`Fechar ${nomeMes}/${ano} de ${nomeEmpresaTela}?\n\nOs valores da Apuração, do Resultado e do Pagamento deste mês ficam congelados como estão agora, e as Regras do mês ficam travadas. Só quem tem permissão pode reabrir.`)) return
+    if (!await confirmar(`Fechar ${nomeMes}/${ano} de ${nomeEmpresaTela}?\n\nOs valores da Apuração, do Resultado e do Pagamento deste mês ficam congelados como estão agora, e as Regras do mês ficam travadas. Só quem tem permissão pode reabrir.`)) return
     setFechando(true)
     setMsgFech(null)
     try {
@@ -577,7 +578,7 @@ export default function BiCampanha() {
     if (fecharPendente && !faltamFech.length) { setFecharPendente(false); fecharMes() }
   }, [fecharPendente, faltamFech.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const reabrirMes = async () => {
-    if (!window.confirm(`Reabrir ${nomeMes}/${ano} de ${nomeEmpresaTela}?\n\nOs valores voltam a ser calculados com os dados atuais (podem mudar) e as Regras do mês voltam a ser editáveis.`)) return
+    if (!await confirmar(`Reabrir ${nomeMes}/${ano} de ${nomeEmpresaTela}?\n\nOs valores voltam a ser calculados com os dados atuais (podem mudar) e as Regras do mês voltam a ser editáveis.`)) return
     setFechando(true)
     setMsgFech(null)
     try {
@@ -2629,8 +2630,8 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
 
   // Excluir uma linha do Bônus-alvo: grupo criado é apagado; função fixa é marcada como removida
   // (some da tabela e da Apuração/Resultado/Pagamento desta empresa e mês). Vale depois de Salvar.
-  const excluirLinha = (l) => {
-    if (!window.confirm(`Excluir a função "${l.nome}" e as metas dela do Bônus-alvo?\n\nEla deixa de aparecer na Apuração, no Resultado e no Pagamento desta empresa (${nomeMes}/${ano}). Feche o cadeado do quadro para gravar.`)) return
+  const excluirLinha = async (l) => {
+    if (!await confirmar(`Excluir a função "${l.nome}" e as metas dela do Bônus-alvo?\n\nEla deixa de aparecer na Apuração, no Resultado e no Pagamento desta empresa (${nomeMes}/${ano}). Feche o cadeado do quadro para gravar.`)) return
     if (l.grupo) { removerGrupo(l.k); return }
     alterar(['linhasRemovidas', unidade, l.k], true)
   }
@@ -2712,7 +2713,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   const [zerandoTodas, setZerandoTodas] = useState(false)
   const zerarTodas = async () => {
     const empresas = [...campanha.unidades.map((x) => ({ id: x.id, nome: x.nome })), { id: 'TRUCKS', nome: 'CAIOBÁ TRUCKS' }]
-    if (!window.confirm(`Zerar Regras-chave, Bônus-alvo e Faixas de TODAS as empresas (${empresas.map((x) => x.nome).join(', ')}) em ${nomeMes}/${ano}?\n\nOs valores são apagados e gravados na hora. Outros meses não são afetados.`)) return
+    if (!await confirmar(`Zerar Regras-chave, Bônus-alvo e Faixas de TODAS as empresas (${empresas.map((x) => x.nome).join(', ')}) em ${nomeMes}/${ano}?\n\nOs valores são apagados e gravados na hora. Outros meses não são afetados.`)) return
     setZerandoTodas(true)
     setMsg(null)
     try {
@@ -2764,7 +2765,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   const outrasEmpresas = campanha.unidades.filter((x) => x.id !== unidade)
   const copiarParaTodas = async () => {
     const nomes = outrasEmpresas.map((x) => x.nome).join(', ')
-    if (!window.confirm(`Copiar Regras-chave, Bônus-alvo e Faixas desta tela para ${nomes} em ${nomeMes}/${ano}?\n\nIsso substitui esses valores já salvos nessas empresas.`)) return
+    if (!await confirmar(`Copiar Regras-chave, Bônus-alvo e Faixas desta tela para ${nomes} em ${nomeMes}/${ano}?\n\nIsso substitui esses valores já salvos nessas empresas.`)) return
     setCopiandoTodas(true)
     setMsg(null)
     try {
@@ -2833,22 +2834,22 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   // Dados da empresa de origem do Bônus-alvo (para saber se uma função existe lá).
   const origemBonusDados = segueBonus ? (vinculos.linhasMes || []).find((x) => x.unidade === vinculos.segue.bonus)?.dados : null
   // Função criada só nesta loja: some daqui (grupo e marca de valor próprio).
-  const excluirFuncaoDaLoja = (l) => {
-    if (!window.confirm(`Excluir a função "${l.nome}" de ${nomeEmpresa}?`)) return
+  const excluirFuncaoDaLoja = async (l) => {
+    if (!await confirmar(`Excluir a função "${l.nome}" de ${nomeEmpresa}?`)) return
     removerGrupo(l.k)
     alterar(['linhasProprias'], [...linhasProprias].filter((k) => k !== l.k))
     setSecaoAberta('bonus')
     setMsg({ erro: false, txt: `"${l.nome}" excluída — feche o cadeado do Bônus-alvo para gravar.` })
   }
-  const voltarASeguirLinha = (l) => {
-    if (!window.confirm(`"${l.nome}" volta a usar os valores de ${nomeUn(vinculos.segue.bonus)} nesta empresa?`)) return
+  const voltarASeguirLinha = async (l) => {
+    if (!await confirmar(`"${l.nome}" volta a usar os valores de ${nomeUn(vinculos.segue.bonus)} nesta empresa?`)) return
     alterar(['linhasProprias'], [...linhasProprias].filter((k) => k !== l.k))
     setSecaoAberta('bonus')
     setMsg({ erro: false, txt: `"${l.nome}" volta a seguir ${nomeUn(vinculos.segue.bonus)} — feche o cadeado do Bônus-alvo para gravar.` })
   }
   const [desvinculando, setDesvinculando] = useState(null)
   const usarRegraPropria = async (q) => {
-    if (!window.confirm(`Cadastro independente em ${QUADROS_VINCULO[q]} de ${nomeEmpresa} (${nomeMes}/${ano})?\n\nA empresa deixa de seguir ${nomeUn(vinculos.segue[q])}: os valores de hoje ficam gravados nela e passam a ser editados aqui.`)) return
+    if (!await confirmar(`Cadastro independente em ${QUADROS_VINCULO[q]} de ${nomeEmpresa} (${nomeMes}/${ano})?\n\nA empresa deixa de seguir ${nomeUn(vinculos.segue[q])}: os valores de hoje ficam gravados nela e passam a ser editados aqui.`)) return
     setDesvinculando(q)
     setMsg(null)
     try {

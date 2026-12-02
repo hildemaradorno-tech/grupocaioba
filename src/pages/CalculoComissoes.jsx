@@ -20,6 +20,7 @@ import TabelaNotaFiscal from '../components/TabelaNotaFiscal'
 import { ResumoRetroativos, temConferencia } from '../components/RetroativosComissao'
 import AnexoPjSlot from '../components/AnexoPjSlot'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
+import { confirmar } from '../components/AvisoGlobal'
 
 // Sentinela pra funcionário sem setor algum (setor_ids vazio) — sem isso não tem como
 // selecionar essa "aba" na tela pra conferir/excluir o histórico desse grupo.
@@ -245,6 +246,11 @@ const ultimoDiaMes = (ym) => {
   return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
 }
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100
+// Em qual tela o funcionário é calculado: Prestadores de Serviços ("Outras Caiobá") para cargo PJ
+// ou empresa do agrupamento Outras Caiobá; senão a tela do agrupamento da empresa (DAF / HONDA).
+const TELA_PRESTADORES = 'Outras Caiobá'
+const telaComissaoDe = (empresa, cargo) => (cargo?.tipo_contratacao === 'PJ' ? TELA_PRESTADORES : empresa?.agrupamento_nome)
+
 const confereRetroativos = (c) => (Number(c?.politica?.conferir_retroativos_meses) || 0) > 0
   && c.politica.usa_faixa !== 'SIM' && !c.politica.prestacao_pj && !!c.fonte && !c.fonte._microwork
 // Colunas guardadas de cada título: identificador da Fonte (ex: LANCAMENTO) + colunas de detalhe.
@@ -274,6 +280,11 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   const podeConferir = hasAction(permissao, 'conferir')
   const podeSalvarPDF = hasAction(permissao, 'salvar_pdf')
   const podeExcluir = hasAction(permissao, 'excluir')
+  // Ações só de Prestadores de Serviços (Grupo de Acessos › calculo-comissoes-grupo).
+  const podeBoleto = hasAction(permissao, 'boleto')
+  const podeDocumentos = hasAction(permissao, 'documentos')
+  const podeAbaNotaFiscal = hasAction(permissao, 'aba_nota_fiscal')
+  const podeAnexarNotaFiscal = hasAction(permissao, 'anexar_nota_fiscal')
   // Quem fez a ação (calculou/conferiu/processou/importou): nome do usuário; e-mail só se não tiver nome.
   const usuarioLabel = userNomeCompleto || userNome || user?.email || 'desconhecido'
 
@@ -644,7 +655,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   const handleExcluirHistorico = async () => {
     if (!filtroEmpresa || !setorUnicoSelecionado) return
     if (lote ? lote.status !== 'RASCUNHO' : !salvo) return
-    if (!window.confirm(`Excluir o histórico salvo de ${filtroEmpresa} / ${setorUnicoSelecionado} neste período? Os valores calculados e o rascunho serão apagados — essa ação não pode ser desfeita.`)) return
+    if (!await confirmar(`Excluir o histórico salvo de ${filtroEmpresa} / ${setorUnicoSelecionado} neste período? Os valores calculados e o rascunho serão apagados — essa ação não pode ser desfeita.`)) return
     setProcessandoAcao('excluir')
     setErro(null)
     try {
@@ -813,8 +824,10 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         // Cada aba (Trucks/Motos) só enxerga funcionários de empresas do próprio agrupamento —
         // sem isso, a contagem de "Calcular Comissões (N)" e tudo mais ficava misturando os dois
         // grupos sempre que nenhuma Empresa estivesse selecionada ainda.
-        if (empresa?.agrupamento_nome !== agrupamentoNome || !empresaProcessaComissao(empresa)) return []
         const cargo = cargosMap[func.cargo_id] || null
+        // Cargo PJ (Tipo de Contratação no cadastro do Cargo), de qualquer empresa, fica em
+        // Prestadores de Serviços (01/12/2026) — o cálculo continua sobre a empresa dele.
+        if (telaComissaoDe(empresa, cargo) !== agrupamentoNome || !empresaProcessaComissao(empresa)) return []
         const departamentoNomes = nomesDepartamentos(func.departamento_ids)
         const setorNomes = nomesSetores(func.setor_ids)
         const areaNomes = nomesAreas(func.departamento_ids)
@@ -925,12 +938,37 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   // não de candidatos — uma empresa sem nenhum funcionário com política configurada ainda (ex:
   // agrupamento recém-começando, como Motos) precisa aparecer no seletor do mesmo jeito, pra dar
   // pra escolher a empresa e ver a pendência, em vez de sumir da lista.
-  const empresasUnicas = useMemo(() => juntaUnicos(
-    (dados?.empresas || []).filter(e => e.agrupamento_nome === agrupamentoNome && empresaProcessaComissao(e) && empresaNoEscopoComissao(e.id, comissaoEscopoEfetivo)).map(e => e.empresa_fantasia || e.nome_empresa)
-  ), [dados, agrupamentoNome, comissaoEscopoEfetivo])
+  // Prestadores também lista a empresa (ex: uma Trucks) de quem tem cargo PJ.
+  const empresasUnicas = useMemo(() => juntaUnicos([
+    ...(dados?.empresas || []).filter(e => e.agrupamento_nome === agrupamentoNome && empresaProcessaComissao(e) && empresaNoEscopoComissao(e.id, comissaoEscopoEfetivo)).map(e => e.empresa_fantasia || e.nome_empresa),
+    ...(agrupamentoNome === TELA_PRESTADORES ? candidatos.map(c => c.empresa?.empresa_fantasia || c.empresa?.nome_empresa).filter(Boolean) : []),
+  ]), [dados, agrupamentoNome, comissaoEscopoEfetivo, candidatos])
   // Setores "órfãos": já têm lote salvo pra empresa+período, mas nenhum funcionário elegível
   // neles HOJE (ex: o cargo foi remanejado pra outro setor depois do cálculo). Sem isso, o lote
   // fica preso — nunca vira aba selecionável, então nunca dá pra excluir.
+  // PJ x CLT na mesma empresa: cada setor pertence à tela dos funcionários dele (cargo PJ →
+  // Prestadores; CLT → DAF/HONDA). Setor sem ninguém hoje fica na tela do agrupamento da empresa.
+  const setorDestaTela = useMemo(() => {
+    if (!dados || !empresaSelecionadaId) return () => true
+    const empresa = dados.empresas.find(e => e.id === empresaSelecionadaId)
+    const cargosPorId = new Map(dados.cargos.map(c => [c.id, c]))
+    const telasPorSetor = new Map()
+    for (const f of dados.funcionarios || []) {
+      if (f.empresa_id !== empresaSelecionadaId || !funcionarioAtivoComissao(f)) continue
+      const tela = telaComissaoDe(empresa, cargosPorId.get(f.cargo_id))
+      for (const id of f.setor_ids || []) {
+        const nome = dados.setores.find(x => x.id === id)?.nome_setor
+        if (!nome) continue
+        if (!telasPorSetor.has(nome)) telasPorSetor.set(nome, new Set())
+        telasPorSetor.get(nome).add(tela)
+      }
+    }
+    return (nome) => {
+      const telas = telasPorSetor.get(nome)
+      return telas?.size ? telas.has(agrupamentoNome) : empresa?.agrupamento_nome === agrupamentoNome
+    }
+  }, [dados, empresaSelecionadaId, agrupamentoNome])
+
   const [setoresComLote, setSetoresComLote] = useState([])
   useEffect(() => {
     if (!periodoValido || !filtroEmpresa || !empresaSelecionadaId) { setSetoresComLote([]); return }
@@ -941,7 +979,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         // Nome salvo no lote é um retrato do momento em que foi criado — se o setor foi
         // renomeado depois, resolve pelo id (cadastro atual) primeiro, senão duplica aba com o
         // nome antigo ao lado do nome novo pro mesmo setor.
-        if (!cancelado) setSetoresComLote(lotes.map(l => {
+        // Lote INDIVIDUAL (rescisão / cálculo de um funcionário só) não cria aba de setor — fica no
+        // Processamento de Comissões; senão o setor aparecia sem ninguém (ex: funcionário que saiu).
+        if (!cancelado) setSetoresComLote(lotes.filter(l => !l.funcionario_id).map(l => {
           const nomeAtual = l.setor_id ? dados?.setores.find(s => s.id === l.setor_id)?.nome_setor : null
           return nomeAtual || l.setor_nome || SEM_SETOR
         }))
@@ -958,17 +998,22 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   // exigir política/elegibilidade viva), pra sempre existir uma aba pra selecionar e excluir.
   const setoresComValorSalvo = useMemo(() => {
     if (!filtroEmpresa || !empresaSelecionadaId || !dados) return []
-    const funcionarioIdsComValor = new Set(Object.keys(valoresPorFuncionario).map(chave => chave.split('::')[0]))
+    // Valor salvo de lote individual (rescisão) também não cria aba de setor.
+    const comLoteIndividual = new Set(lotesIndividuais.map(l => l.funcionario_id))
+    const funcionarioIdsComValor = new Set(Object.keys(valoresPorFuncionario).map(chave => chave.split('::')[0]).filter(id => !comLoteIndividual.has(id)))
     if (funcionarioIdsComValor.size === 0) return []
     const nomes = new Set()
+    const empresa = dados.empresas.find(e => e.id === empresaSelecionadaId)
     for (const f of dados.funcionarios || []) {
       if (f.empresa_id !== empresaSelecionadaId || !funcionarioIdsComValor.has(f.id)) continue
+      // Valor salvo de quem é da outra tela (PJ em DAF/HONDA, CLT em Prestadores) não cria aba aqui.
+      if (telaComissaoDe(empresa, dados.cargos.find(c => c.id === f.cargo_id)) !== agrupamentoNome) continue
       const setNomes = (f.setor_ids || []).map(id => dados.setores.find(s => s.id === id)?.nome_setor).filter(Boolean)
       if (setNomes.length === 0) nomes.add(SEM_SETOR)
       else setNomes.forEach(n => nomes.add(n))
     }
     return [...nomes]
-  }, [filtroEmpresa, empresaSelecionadaId, dados, valoresPorFuncionario])
+  }, [filtroEmpresa, empresaSelecionadaId, dados, valoresPorFuncionario, lotesIndividuais, agrupamentoNome])
 
   // Abas de Setor respeitam o escopo de Setor do grupo (Grupos de Acesso) — sem isso, setores com
   // lote/valor salvo no período (ou o 2º setor de um funcionário liberado) viravam aba mesmo fora
@@ -983,9 +1028,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
 
   const setoresUnicos = useMemo(() => juntaUnicos([
     ...filtrarCandidatos('setor').flatMap(c => c.setorNomes.length > 0 ? c.setorNomes : [SEM_SETOR]),
-    ...setoresComLote,
+    ...setoresComLote.filter(setorDestaTela),
     ...setoresComValorSalvo,
-  ]).filter(setorNomePermitido), [filtrarCandidatos, setoresComLote, setoresComValorSalvo, setorNomePermitido])
+  ]).filter(setorNomePermitido), [filtrarCandidatos, setoresComLote, setoresComValorSalvo, setorNomePermitido, setorDestaTela])
 
 
   // Lote de CADA setor da empresa selecionada, no período atual — busca todos de uma vez (não só
@@ -1452,8 +1497,12 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
             || ((!r.politica_id || !grupoDe.has(r.politica_id)) && !!c.base?.id && r.base_calculo_id === c.base.id)
           ))
           const colsDet = colunasDetalheDe(c.fonte)
+          // Início das comissões no portal (engrenagem em Processamento de Comissões, por empresa):
+          // não confere meses de antes dele.
+          const inicioEmpresa = (c.empresa?.comissao_inicio || '').slice(0, 7)
           for (let k = 1; k <= (Number(c.politica.conferir_retroativos_meses) || 0); k++) {
             const ym = mesAntes(periodoInicio, k)
+            if (inicioEmpresa && ym < inicioEmpresa) break
             const rowsMes = doFunc.filter(r => (r.periodo_inicio || '').slice(0, 7) === ym)
             if (rowsMes.length === 0) continue // mês não pago pra ele (não estava na empresa, etc.)
             // Já pago = base do mês + diferenças pagas/descontadas depois (complementos anteriores).
@@ -2339,7 +2388,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       {/* Prestadores de Serviços: aba Cálculo (esta tela) e aba Nota Fiscal (a mesma tela de Minha
           Nota Fiscal, escolhendo o prestador). A aba Cálculo fica só escondida, pra não perder o que já
           foi calculado ao trocar de aba. */}
-      {ehTelaGrupo && (
+      {ehTelaGrupo && podeAbaNotaFiscal && (
         <div className="flex items-center gap-1 border-b border-slate-200">
           {[['calculo', 'Cálculo'], ['nf', 'Nota Fiscal']].map(([v, rot]) => (
             <button key={v} type="button" onClick={() => setAbaTela(v)}
@@ -2349,9 +2398,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
           ))}
         </div>
       )}
-      {ehTelaGrupo && abaTela === 'nf' && <MinhaNotaFiscal modoGestao />}
+      {ehTelaGrupo && podeAbaNotaFiscal && abaTela === 'nf' && <MinhaNotaFiscal modoGestao podeAnexar={podeAnexarNotaFiscal} />}
 
-      <div className={abaTela === 'nf' ? 'hidden' : 'space-y-4'}>
+      <div className={ehTelaGrupo && podeAbaNotaFiscal && abaTela === 'nf' ? 'hidden' : 'space-y-4'}>
       {erro && (
         <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-red-700 text-xs leading-relaxed">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" /> {erro}
@@ -2502,14 +2551,6 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                 )}
               </div>
             )}
-            {loteBloqueado && (
-              <p className="flex items-center gap-1.5 text-[11px] text-amber-600 mt-2">
-                <Lock className="h-3 w-3" />
-                {elegiveisFiltrados.length > 0
-                  ? `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — só ${elegiveisFiltrados.length} funcionário(s) liberado(s) pra reprocessamento em Processamento de Comissões ficam recalculáveis agora.`
-                  : `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — peça ao RH/DP pra liberar o reprocessamento antes de recalcular.`}
-              </p>
-            )}
           </div>
 
           {/* APROVAÇÃO — Gerente confere, RH processa p/ pagamento e autoriza reprocessamento */}
@@ -2563,6 +2604,16 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                           <span>Processado por <strong className="text-slate-700">{lote.processado_por}</strong> em {new Date(lote.processado_em).toLocaleString('pt-BR')}</span>
                         )}
                       </div>
+                    )}
+                    {/* Lote já conferido (ou além): aviso logo abaixo de "Conferido por ..." (saiu da
+                        área dos filtros). Com funcionários liberados, diz quantos ficam recalculáveis. */}
+                    {loteBloqueado && (
+                      <p className="flex items-center gap-1.5 text-[11px] text-amber-600">
+                        <Lock className="h-3 w-3 shrink-0" />
+                        {elegiveisFiltrados.length > 0
+                          ? `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — só ${elegiveisFiltrados.length} funcionário(s) liberado(s) pra reprocessamento em Processamento de Comissões ficam recalculáveis agora.`
+                          : `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — peça ao RH/DP pra liberar o reprocessamento antes de recalcular.`}
+                      </p>
                     )}
 
                     {/* Sequência: Calcular Comissões -> Salvar Comissões -> Comissões Conferidas ->
@@ -3002,11 +3053,6 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                                     </>
                                   )}
                                   <td className={`px-3 py-1.5 text-right font-mono font-semibold ${res?.valorComissao < 0 ? 'text-rose-600' : 'text-slate-800'}`}>{res ? (res.semMeta ? <span className="font-sans font-semibold text-amber-600 text-[11px]" title="Sem meta cadastrada em Planejamento de Metas pra este funcionário/mês">Sem meta</span> : fmtBRL(res.valorComissao)) : '—'}
-                                    {res?.retroTotal != null && Math.abs(res.retroTotal) >= 0.01 && (
-                                      <div className={`text-[9px] font-sans font-semibold ${res.retroTotal < 0 ? 'text-rose-500' : 'text-violet-600'}`} title="Diferença de meses anteriores (pagamentos retroativos) — detalhe na calculadora">
-                                        {res.retroTotal < 0 ? 'desconto' : 'retroativo'} {fmtBRL(res.retroTotal)}
-                                      </div>
-                                    )}
                                   </td>
                                 </tr>
                                 )}
@@ -3091,7 +3137,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
               {docsModal.itens.map(it => (
                 <AnexoPjSlot key={it.doc.id} rotulo={it.doc.nome} detalhe={origemDocumentoPj(it)} opcional={!it.doc.obrigatorio}
                   anexos={anexosDoItem(docsModal.func.id, it)}
-                  podeEditar={!loteBloqueado && !setorSomenteVisualizacao}
+                  podeEditar={podeDocumentos && !loteBloqueado && !setorSomenteVisualizacao}
                   dados={dadosAnexoDocumento(it, docsModal.func.id, periodoMes)}
                   onAlterado={carregarAnexosPj} />
               ))}
@@ -3335,7 +3381,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                 const boleto = boletosCop[chaveBoleto(c)] ?? null
                 const ehDesconto = !!c.politica.pj_desconto
                 const cop = boleto && !ehDesconto ? dividirCoparticipacao(c.politica, boleto) : null
-                const bloqueado = !podeCalcular || loteBloqueado || !periodoValido
+                const bloqueado = !podeBoleto || loteBloqueado || !periodoValido
                 return (
                   <div className="space-y-3">
                     <div className="flex items-end gap-2">
@@ -3355,7 +3401,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                       </button>
                     </div>
                     {bloqueado && (
-                      <p className="text-[11px] text-amber-600">{!periodoValido ? 'Informe o período (um mês) primeiro.' : loteBloqueado ? 'Lote já conferido — libere o reprocessamento para alterar o boleto.' : 'Sem permissão para calcular.'}</p>
+                      <p className="text-[11px] text-amber-600">{!periodoValido ? 'Informe o período (um mês) primeiro.' : loteBloqueado ? 'Lote já conferido — libere o reprocessamento para alterar o boleto.' : 'Sem permissão para lançar o boleto (Grupo de Acessos).'}</p>
                     )}
                     {ehDesconto && boleto ? (
                       <div className="flex items-center justify-between px-3 py-2 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold">
@@ -3449,6 +3495,12 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                   </div>
                 </>
               )}
+            </div>
+            <div className="flex justify-end px-5 py-3 border-t border-slate-100 bg-slate-50">
+              <button type="button" onClick={() => setColunaModal(null)}
+                className="px-4 py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold">
+                Fechar
+              </button>
             </div>
           </div>
         </div>

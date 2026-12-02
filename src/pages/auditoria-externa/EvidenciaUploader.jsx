@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ImagePlus, X, Loader2 } from 'lucide-react'
 import { apiService } from '../../services/api'
+import { confirmar } from '../../components/AvisoGlobal'
 
 // Anexo de evidências (imagens) — de uma Divergência ou de um Achado — aceita
 // colar direto (Ctrl+V, ex: print da ferramenta de recorte) ou escolher
@@ -52,7 +53,7 @@ export default function EvidenciaUploader({ pastaId, urls = [], onChange, readOn
   }
 
   const handleRemover = async (url) => {
-    if (!window.confirm('Remover esta imagem?')) return
+    if (!await confirmar('Remover esta imagem?')) return
     onChange(urls.filter(u => u !== url))
     try { await apiService.removeAuditExtEvidencia(url) } catch {}
   }
