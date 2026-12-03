@@ -3,8 +3,35 @@ import { X, Save, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Check } fr
 import { apiService } from '../../services/api'
 import CalendarioPicker from './CalendarioPicker'
 import EditorTextoRico, { textoPlano } from './textoFormatado'
+import { MultiSearchCombobox } from '../../components/SearchCombobox'
+import { confirmar } from '../../components/AvisoGlobal'
+import { useAuth } from '../../context/AuthContext'
 
 const hoje = new Date().toISOString().slice(0, 10)
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
+
+// Acompanhantes (03/12/2026): campos comparados antes × depois para o e-mail "Tarefa atualizada"
+const fmtDataBr = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '')
+const CAMPOS_ALTERACAO = [
+  { k: 'nome',             rotulo: 'Nome',        fmt: v => textoPlano(v || '') },
+  { k: 'responsavel_nome', rotulo: 'Responsável' },
+  { k: 'status_kanban',    rotulo: 'Status',      fmt: v => ({ mapeado: 'Mapeado', programado: 'Programado', em_andamento: 'Em Andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }[v] || v || '') },
+  { k: 'progresso_pct',    rotulo: 'Progresso',   fmt: v => (v === '' || v == null ? '' : `${Number(v)}%`) },
+  { k: 'data_inicio',      rotulo: 'Início',      fmt: fmtDataBr },
+  { k: 'data_fim',         rotulo: 'Fim',         fmt: fmtDataBr },
+  { k: 'etapa',            rotulo: 'Etapa',       fmt: v => (v == null || v === '' ? '' : `${v}ª Etapa`) },
+  { k: 'fase_nome',        rotulo: 'Fase' },
+  { k: 'sistema_nome',     rotulo: 'Sistema' },
+  { k: 'empresa_nome',     rotulo: 'Empresa' },
+  { k: 'descricao',        rotulo: 'Descrição',   fmt: v => { const t = textoPlano(v || ''); return t.length > 200 ? t.slice(0, 200) + '…' : t } },
+]
+function listarAlteracoes(antes, depois) {
+  return CAMPOS_ALTERACAO.map(({ k, rotulo, fmt }) => {
+    const f = fmt || (v => (v == null ? '' : String(v)))
+    const de = f(antes?.[k]), para = f(depois?.[k])
+    return de === para ? null : { campo: rotulo, de, para }
+  }).filter(Boolean)
+}
 
 const FORM_VAZIO = {
   nome: '', descricao: '',
@@ -16,6 +43,7 @@ const FORM_VAZIO = {
   data_inicio: '', data_fim: '', progresso_pct: 0,
   status_kanban: 'mapeado', cor: '#2563eb',
   etapa: null,
+  acompanhantes_ids: [],
 }
 
 const ordinal = (n) => `${n}ª Etapa`
@@ -76,11 +104,24 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
     if (!base.area_id && base.area_nome)
       { const a = findByNome(as, base.area_nome); if (a) base.area_id = a.id }
     if (base.status_kanban === 'concluido') base.progresso_pct = 100
+    if (!Array.isArray(base.acompanhantes_ids)) base.acompanhantes_ids = []
     return base
   }
 
+  // Estado da tarefa como foi aberta (para listar o que mudou no e-mail aos acompanhantes)
+  const origRef = useRef(null)
+  const { user } = useAuth()
+  const [opcoesAcomp, setOpcoesAcomp] = useState({ usuarios: [], responsaveis_projeto_ids: [] })
+  useEffect(() => {
+    fetch(`${BACKEND_URL}/api/projetos/acompanhar/opcoes?projeto_id=${encodeURIComponent(projetoId || '')}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setOpcoesAcomp(d) })
+      .catch(() => {})
+  }, [projetoId])
+
   const [form, setForm] = useState(() => {
     const base = normalizarBase(tarefa || (initialValues || {}), { responsaveis, sistemas, fases, empresas, areas })
+    origRef.current = modoEdicao ? base : null
     if (!modoEdicao && base.etapa == null) {
       const tomadas = new Set(tarefas.filter(t => t.etapa != null).map(t => t.etapa))
       let prox = 1
@@ -141,7 +182,9 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
     apiService.getTarefaById(tarefa.id).then(fresh => {
       if (!fresh) return
       // optsRef.current sempre tem os arrays mais atuais, independente do timing do fetch
-      setForm(normalizarBase(fresh, optsRef.current))
+      const base = normalizarBase(fresh, optsRef.current)
+      origRef.current = base
+      setForm(base)
     }).catch(() => {})
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tarefa?.id])
@@ -305,7 +348,48 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
       ...paraAdicionar.map(id => apiService.createDependencia(tarefaId, id)),
     ])
 
+    // Depois de salvo: pergunta se envia o e-mail da atualização a quem acompanha a tarefa
+    await perguntarAvisoAcompanhantes(tarefaId, !modoEdicao, payload)
+    origRef.current = { ...form }
     return true
+  }
+
+  // Quem recebe: acompanhantes marcados, menos os responsáveis do projeto e quem está salvando.
+  const acompanhantesElegiveis = () => {
+    const excl = new Set(opcoesAcomp.responsaveis_projeto_ids || [])
+    const meuEmail = (user?.email || '').toLowerCase()
+    return (form.acompanhantes_ids || [])
+      .map(id => (opcoesAcomp.usuarios || []).find(u => u.id === id))
+      .filter(u => u && !excl.has(u.id) && (u.email || '').toLowerCase() !== meuEmail)
+  }
+
+  const perguntarAvisoAcompanhantes = async (tarefaId, nova, depois) => {
+    const marcados = acompanhantesElegiveis()
+    const destinatarios = marcados.filter(u => u.email)
+    const semEmail = marcados.filter(u => !u.email)
+    if (!destinatarios.length) return
+    const alteracoes = nova ? [] : listarAlteracoes(origRef.current, depois)
+    if (!nova && alteracoes.length === 0) return // nada mudou nos campos da tarefa
+    const ok = await confirmar(
+      `Enviar e-mail ${nova ? 'da nova tarefa' : 'com a atualização desta tarefa'} para quem acompanha?\n\n` +
+      destinatarios.map(u => `• ${u.nome}`).join('\n') +
+      (semEmail.length ? `\n\nNão recebem (sem e-mail no cadastro de Responsáveis): ${semEmail.map(u => u.nome).join(', ')}` : '') +
+      (alteracoes.length ? `\n\nAlterações: ${alteracoes.map(a => a.campo).join(', ')}` : '')
+    )
+    if (!ok) return
+    try {
+      const r = await fetch(`${BACKEND_URL}/api/projetos/tarefas/${tarefaId}/avisar-acompanhantes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alteracoes, nova }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || `Erro ${r.status}`)
+      if (j.erros?.length) alert(`E-mail enviado a ${j.enviados} pessoa(s); não foi possível enviar para: ${j.erros.map(e => e.email).join(', ')}`)
+      else alert(`E-mail enviado a ${j.enviados} pessoa(s) que acompanham a tarefa.`)
+    } catch (err) {
+      alert('A tarefa foi salva, mas não foi possível enviar o e-mail aos acompanhantes: ' + (err.message || String(err)))
+    }
   }
 
   const handleSalvar = async () => {
@@ -397,6 +481,23 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
               <option value="">Selecione</option>
               {responsaveis?.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
             </select>
+          </div>
+
+          {/* Acompanhantes: recebem e-mail das atualizações (com confirmação ao salvar). Responsáveis do projeto não entram. */}
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] font-bold text-slate-500 uppercase">Acompanhar (recebe e-mail das atualizações)</label>
+            <MultiSearchCombobox
+              compacto
+              value={form.acompanhantes_ids || []}
+              onChange={ids => setForm(prev => ({ ...prev, acompanhantes_ids: ids }))}
+              opcoes={(opcoesAcomp.usuarios || []).filter(u => !(opcoesAcomp.responsaveis_projeto_ids || []).includes(u.id) || (form.acompanhantes_ids || []).includes(u.id))}
+              placeholder="Ninguém (opcional)"
+              searchPlaceholder="Buscar usuário..."
+              notFoundLabel="Nenhum usuário encontrado"
+              getLabel={u => (u.email ? u.nome : `${u.nome} (sem e-mail)`)}
+              getSearchText={u => `${u.nome} ${u.email || ''}`}
+              resumo={sel => sel.map(u => u.nome).join(', ')}
+            />
           </div>
 
           {/* Linha 1: Etapa | Início | Fim */}

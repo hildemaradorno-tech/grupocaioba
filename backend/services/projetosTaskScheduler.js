@@ -113,11 +113,14 @@ export async function verificarTarefas(config, hoje) {
     if (config.tarefa_atraso_ativo && dias === -Number(config.tarefa_atraso_dias)) aviso = descreverAviso('apos', -dias, t)
     if (!aviso) continue
 
-    // Dedup: tenta inserir — se conflitar (UNIQUE), já foi enviado
-    const { error: dedupError } = await supabase
+    // Dedup: grava só se ainda não existe (ON CONFLICT DO NOTHING). Nenhuma linha devolvida = já enviado.
+    // 03/12/2026: antes era um INSERT que dava erro de chave duplicada — funcionava, mas cada aviso já enviado
+    // virava "erro do portal" nos logs do Supabase (Monitor Supabase / Saúde do Sistema).
+    const { data: novo, error: dedupError } = await supabase
       .from('proj_tarefa_notificacoes')
-      .insert([{ tarefa_id: t.id, tipo: aviso.chave, data_ref: t.data_fim }])
-    if (dedupError) continue // conflito = já enviado; outro erro = pula silenciosamente
+      .upsert([{ tarefa_id: t.id, tipo: aviso.chave, data_ref: t.data_fim }], { onConflict: 'tarefa_id,tipo,data_ref', ignoreDuplicates: true })
+      .select('tarefa_id')
+    if (dedupError || !novo?.length) continue // já enviado; outro erro = pula silenciosamente
 
     const projeto = t.proj_projetos
     const emailResp = await emailPorNome(supabase, t.responsavel_nome, cacheEmails)

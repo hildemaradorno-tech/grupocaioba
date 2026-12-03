@@ -8,7 +8,7 @@ import { clearProjLookups } from '../../../services/projLookups'
 
 const _cache = { dados: null }
 
-const FORM_INICIAL = { nome: '', ativo: true, usuario_id: '' }
+const FORM_INICIAL = { nome: '', ativo: true, usuario_id: '', email: '' }
 
 export default function ProjResponsaveis() {
   const [dados, setDados] = useState(() => _cache.dados ?? [])
@@ -56,7 +56,7 @@ export default function ProjResponsaveis() {
   const abrirEditar = (item) => {
     setEditingId(item.id)
     setNomeOriginal(item.nome)
-    setForm({ nome: item.nome, ativo: item.ativo, usuario_id: item.usuario_id || '' })
+    setForm({ nome: item.nome, ativo: item.ativo, usuario_id: item.usuario_id || '', email: item.email || '' })
     setModalAberto(true)
   }
 
@@ -68,6 +68,8 @@ export default function ProjResponsaveis() {
 
   const handleSalvar = async (e) => {
     e.preventDefault()
+    const em = (form.email || '').trim()
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { alert('E-mail inválido. Confira o endereço (ex.: nome@empresa.com.br).'); return }
     // Se estiver editando e o nome mudou, exige confirmação com SQL
     if (editingId && form.nome.trim() !== nomeOriginal) {
       setModalAlertaNome({ nomeAntigo: nomeOriginal, nomeNovo: form.nome.trim() })
@@ -102,6 +104,8 @@ export default function ProjResponsaveis() {
   }
 
   const nomeUsuario = (uid) => usuarios.find(u => u.id === uid)?.nome || null
+  // e-mail usado nos avisos: o do usuário vinculado; sem vínculo, o do próprio cadastro
+  const emailDoResponsavel = (item) => (item.usuario_id && usuarios.find(u => u.id === item.usuario_id)?.email) || item.email || null
 
   const copiarSQL = (sql) => {
     navigator.clipboard.writeText(sql).then(() => {
@@ -155,6 +159,12 @@ export default function ProjResponsaveis() {
                 <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                   <td className="p-3 text-slate-900 font-bold">
                     <span className="flex items-center gap-2"><UserCheck className="h-3.5 w-3.5 text-blue-500" /> {item.nome}</span>
+                    {(() => {
+                      const em = emailDoResponsavel(item)
+                      return em
+                        ? <span className="block pl-5 text-[11px] font-normal text-slate-500">{em}</span>
+                        : <span className="block pl-5 text-[11px] font-normal italic text-amber-600">sem e-mail</span>
+                    })()}
                   </td>
                   <td className="p-3">
                     {vinculado
@@ -203,6 +213,20 @@ export default function ProjResponsaveis() {
                     ))}
                   </select>
                 </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">E-mail</label>
+                  {form.usuario_id ? (
+                    <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5">
+                      Usa o e-mail do usuário vinculado: <strong>{usuarios.find(u => u.id === form.usuario_id)?.email || '—'}</strong>
+                    </p>
+                  ) : (
+                    <>
+                      <input type="email" value={form.email || ''} onChange={(e) => setForm(prev => ({ ...prev, email: e.target.value }))}
+                        placeholder="nome@empresa.com.br" className="w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" />
+                      <p className="text-[10px] text-slate-400">Para quem não tem login no portal: recebe os e-mails das tarefas que acompanha.</p>
+                    </>
+                  )}
+                </div>
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                   <input type="checkbox" checked={form.ativo} onChange={(e) => setForm(prev => ({ ...prev, ativo: e.target.checked }))} className="w-4 h-4" />
                   Ativo
@@ -234,6 +258,10 @@ export default function ProjResponsaveis() {
                 <span className="text-xs font-semibold text-slate-800">
                   {nomeUsuario(itemVisualizado.usuario_id) || <span className="text-slate-300 italic font-normal">Não vinculado</span>}
                 </span>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">E-mail</span>
+                <span className="text-xs font-semibold text-slate-800">{emailDoResponsavel(itemVisualizado) || <span className="text-amber-600 italic font-normal">sem e-mail</span>}</span>
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Situação</span>

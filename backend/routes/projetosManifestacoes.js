@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { authMiddleware, requireMenu } from '../middleware/authMiddleware.js'
 import { enviarAvisosAgora } from '../services/projetosTaskScheduler.js'
+import { opcoesAcompanhar, avisarAcompanhantes } from '../services/projetosAcompanhantes.js'
 import { encerrarPeriodoManifestacao } from '../services/manifestacaoService.js'
 import { enviarEmail } from '../services/emailService.js'
 
@@ -14,6 +15,21 @@ const wrap = fn => (req, res, next) => fn(req, res, next).catch(next)
 router.post('/avisos-agora', requireMenu('projetos/enviar-avisos'), wrap(async (req, res) => {
   const r = await enviarAvisosAgora({ simular: !!req.body?.simular, usuarioEmail: req.user?.email })
   res.json(r)
+}))
+
+// GET /api/projetos/acompanhar/opcoes?projeto_id= — usuários que podem acompanhar uma tarefa
+// (seletor "Acompanhar" do formulário) + ids dos responsáveis do projeto (não recebem o e-mail).
+router.get('/acompanhar/opcoes', wrap(async (req, res) => {
+  res.json(await opcoesAcompanhar(req.query.projeto_id || null))
+}))
+
+// POST /api/projetos/tarefas/:id/avisar-acompanhantes  body: { alteracoes: [{campo,de,para}], nova }
+// Disparado pela tela depois de salvar a tarefa, quando o usuário confirma o envio na janela.
+router.post('/tarefas/:id/avisar-acompanhantes', wrap(async (req, res) => {
+  const { alteracoes, nova } = req.body || {}
+  res.json(await avisarAcompanhantes({
+    tarefaId: req.params.id, alteracoes: Array.isArray(alteracoes) ? alteracoes : [], nova: !!nova, usuarioEmail: req.user?.email,
+  }))
 }))
 
 // POST /api/projetos/:id/encerrar-manifestacao — encerramento manual do Período

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
-import { ArrowLeft, Edit2, Plus, Trash2, ShieldAlert, ArrowRight, Copy, MessageSquare, CheckCircle2, FolderInput, PlayCircle, Loader2, PartyPopper, RotateCcw, Eye, Filter, Activity, CheckCircle, AlertTriangle, Layers, X, Flag, ClipboardList, ChevronRight, Settings, ListOrdered } from 'lucide-react'
+import { ArrowLeft, Edit2, Plus, Trash2, ShieldAlert, ArrowRight, Copy, MessageSquare, CheckCircle2, FolderInput, PlayCircle, Loader2, PartyPopper, RotateCcw, Eye, Filter, Activity, CheckCircle, AlertTriangle, Layers, X, Flag, ClipboardList, ChevronRight, Settings, ListOrdered, Search } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useProjetosFiltros } from '../../context/ProjetosFiltrosContext'
 import { apiService } from '../../services/api'
@@ -11,7 +11,7 @@ import DeliberacoesModal from './DeliberacoesModal'
 import ManifestacoesTab from './ManifestacoesTab'
 import IniciarFaseModal from './IniciarFaseModal'
 
-import { renderNome } from './textoFormatado'
+import { renderNome, textoPlano } from './textoFormatado'
 import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_MAP = {
@@ -96,6 +96,7 @@ export default function ProjetoDetalhe() {
   const [filtroUnidade, setFiltroUnidade] = useState('')
   const [filtroDataTermIni, setFiltroDataTermIni] = useState('')
   const [filtroDataTermFim, setFiltroDataTermFim] = useState('')
+  const [filtroBusca, setFiltroBusca] = useState('') // busca de tarefa (nome, descrição, responsável)
   const [modalConcluir, setModalConcluir] = useState(null) // { tarefa, dataFim }
   const [modalConcluirProjeto, setModalConcluirProjeto] = useState(false)
   const [modalNovoProjeto, setModalNovoProjeto] = useState(null) // { nomeProjeto, salvando }
@@ -357,6 +358,12 @@ const abrirModalMover = async (tarefa) => {
     if (filtroUnidade)     base = base.filter(t => t.empresa_nome === filtroUnidade)
     if (filtroDataTermIni) base = base.filter(t => t.data_fim && t.data_fim >= filtroDataTermIni)
     if (filtroDataTermFim) base = base.filter(t => t.data_fim && t.data_fim <= filtroDataTermFim)
+    if (filtroBusca.trim()) {
+      // sem acento e sem maiúsculas: "integracao" acha "Integração"
+      const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      const q = sem(filtroBusca.trim())
+      base = base.filter(t => sem(`${textoPlano(t.nome || '')} ${textoPlano(t.descricao || '')} ${t.responsavel_nome || ''}`).includes(q))
+    }
     return base
   })()
 
@@ -700,7 +707,7 @@ const abrirModalMover = async (tarefa) => {
       {/* BARRA FILTROS + NOVA TAREFA */}
       {(() => {
         const filterCount = [filtroResponsavel, filtroArea, filtroSistema, filtroFase, filtroUnidade].filter(Boolean).length
-          + ((filtroDataTermIni || filtroDataTermFim) ? 1 : 0)
+          + ((filtroDataTermIni || filtroDataTermFim) ? 1 : 0) + (filtroBusca.trim() ? 1 : 0)
         return (
           <div className="flex items-start justify-end gap-2">
             <div className="flex flex-col items-end gap-1.5">
@@ -717,6 +724,7 @@ const abrirModalMover = async (tarefa) => {
                       text: `Térm.: ${filtroDataTermIni ? new Date(filtroDataTermIni + 'T12:00:00').toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit', year:'2-digit' }) : '—'} → ${filtroDataTermFim ? new Date(filtroDataTermFim + 'T12:00:00').toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit', year:'2-digit' }) : '—'}`,
                       clear: () => { setFiltroDataTermIni(''); setFiltroDataTermFim('') },
                     },
+                    filtroBusca.trim() && { key: 'busca', text: `Busca: ${filtroBusca.trim()}`, clear: () => setFiltroBusca('') },
                   ].filter(Boolean).map(chip => (
                     <span key={chip.key} className="flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-[10px] bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold">
                       <span className="truncate max-w-[160px]">{chip.text}</span>
@@ -724,7 +732,7 @@ const abrirModalMover = async (tarefa) => {
                     </span>
                   ))}
                   <button
-                    onClick={() => { setFiltroResponsavel(''); setFiltroArea(''); setFiltroSistema(''); setFiltroFase(''); setFiltroUnidade(''); setFiltroDataTermIni(''); setFiltroDataTermFim('') }}
+                    onClick={() => { setFiltroResponsavel(''); setFiltroArea(''); setFiltroSistema(''); setFiltroFase(''); setFiltroUnidade(''); setFiltroDataTermIni(''); setFiltroDataTermFim(''); setFiltroBusca('') }}
                     className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-red-500 hover:bg-red-50 border border-red-200 transition-colors shrink-0"
                   >
                     <RotateCcw className="h-3 w-3" /> Limpar tudo
@@ -784,6 +792,19 @@ const abrirModalMover = async (tarefa) => {
               <span className="text-xs text-slate-400">até</span>
               <input type="date" value={filtroDataTermFim} onChange={e => setFiltroDataTermFim(e.target.value)} min={filtroDataTermIni || undefined}
                 className="text-xs px-2 py-1.5 border border-slate-200 rounded-md bg-white focus:ring-2 focus:ring-blue-400/30" />
+              {/* Busca de tarefa: nome, descrição ou responsável */}
+              <div className="relative flex-1 min-w-[220px] ml-2">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                <input type="text" value={filtroBusca} onChange={e => setFiltroBusca(e.target.value)}
+                  placeholder="Buscar tarefa (nome, descrição ou responsável)"
+                  className="w-full text-xs pl-7 pr-7 py-1.5 border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-400/30" />
+                {filtroBusca && (
+                  <button onClick={() => setFiltroBusca('')} title="Limpar busca"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )

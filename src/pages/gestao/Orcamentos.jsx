@@ -175,7 +175,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     const m = new Map()
     for (const r of realizadoAnt) {
       const conta = contaPorDig.get(r.empresa_id + '|' + r.conta_digitos)
-      if (!conta) continue
+      if (!conta || conta.demonstrativo === 'BALANCO') continue // conta de Balanço não entra no Planejamento
       const centroId = (r.centro_texto && centroPorSigla.get(r.empresa_id + '|' + r.centro_texto)) || conta.cr_visual_id || null
       const k = r.empresa_id + '|' + conta.id + '|' + (centroId || '')
       if (!m.has(k)) m.set(k, { conta, centroId, empresa_id: r.empresa_id, real: zeros() })

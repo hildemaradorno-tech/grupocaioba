@@ -40,10 +40,12 @@ async function enviarLembretes(supabaseAdmin, projeto, diasAntes) {
     const usuario = c.usuarios
     if (!usuario?.email || emailsQueJaManifestaram.has(usuario.email)) continue
 
-    const { error: dedupError } = await supabaseAdmin
+    // Grava só se ainda não existe (sem gerar erro de chave duplicada nos logs do Supabase — 03/12/2026)
+    const { data: novo, error: dedupError } = await supabaseAdmin
       .from('proj_manifestacao_lembretes')
-      .insert([{ projeto_id: projeto.id, usuario_id: usuario.id, dias_antes: diasAntes }])
-    if (dedupError) continue // já foi enviado hoje (conflito de UNIQUE) ou outro erro — não tenta de novo
+      .upsert([{ projeto_id: projeto.id, usuario_id: usuario.id, dias_antes: diasAntes }], { onConflict: 'projeto_id,usuario_id,dias_antes', ignoreDuplicates: true })
+      .select('projeto_id')
+    if (dedupError || !novo?.length) continue // já foi enviado (ou outro erro) — não tenta de novo
 
     await enviarEmail({
       to: usuario.email,

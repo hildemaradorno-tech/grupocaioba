@@ -80,12 +80,29 @@ export function lerArquivoRazao(nome, buffer) {
     return out
   }
   const texto = new TextDecoder('windows-1252').decode(buffer)
+  const linhasTxt = texto.split(/\r?\n/)
+  // Arquivos de 2025 trazem o código reduzido (6 dígitos) e a descrição grudados no último nível:
+  // 3.1.1.01.001000301RECEITA → 3.1.1.01.001. Se a descrição começa com número ("13 SALARIO"), os dígitos dela também
+  // grudam (5.1.1.1.0600011613SALARIO). Por isso o tamanho do último nível vem do próprio arquivo: é o mais comum
+  // entre as contas (todas as contas de uma empresa têm o último nível do mesmo tamanho).
+  const ultimoNivel = (cod) => cod.match(/\.(\d+)$/)?.[1] || ''
+  const contagem = {}
+  for (const bruta of linhasTxt) {
+    const m = (bruta.split(';')[3] || '').trim().match(/^Conta\s+([\d.]+)/i)
+    const u = m ? ultimoNivel(m[1]) : ''
+    if (u.length >= 7) contagem[u.length - 6] = (contagem[u.length - 6] || 0) + 1
+  }
+  const tamNivel = Number(Object.entries(contagem).sort((a, b) => b[1] - a[1])[0]?.[0]) || 0
+  const limparConta = (cod) => {
+    const u = ultimoNivel(cod)
+    if (u.length < 7 || !tamNivel || u.length < tamNivel + 6) return cod
+    return cod.slice(0, cod.length - u.length) + u.slice(0, tamNivel)
+  }
   let conta = null
-  for (const bruta of texto.split(/\r?\n/)) {
+  for (const bruta of linhasTxt) {
     const c = bruta.split(';')
     const m = (c[3] || '').trim().match(/^Conta\s+([\d.]+)/i)
-    // Arquivos de 2025 trazem o código reduzido (6 dígitos) grudado no último nível: 3.1.1.01.001000301 → 3.1.1.01.001
-    if (m) { conta = m[1].replace(/\.(\d+)(\d{6})$/, (t, a, b) => (a.length + b.length >= 7 ? '.' + a : t)); continue }
+    if (m) { conta = limparConta(m[1]); continue }
     const data = dataBR(c[0])
     if (!data || !conta || !ehResultado(conta)) continue
     const debito = numBR(c[6]), credito = Math.abs(numBR(c[7]))
@@ -161,6 +178,10 @@ export async function sincronizarRazao({ forcar = false } = {}) {
         return forcar || !g || g.erro || new Date(g.modificado_em).getTime() !== new Date(a.modificadoEm).getTime()
       })
       estado.total = fila.length
+      // Meses que têm arquivo próprio (empresa|AAAA-MM-01). Há arquivos que trazem vários meses (ex.: 05.2026 das
+      // Trucks com maio, junho e julho, além dos arquivos de 06 e 07): cada lançamento vai para o mês da SUA data e,
+      // se esse mês tem arquivo próprio, vale só o arquivo próprio (a parte repetida é ignorada — sem contar em dobro).
+      const mesesProprios = new Set(arquivos.map(a => semAcento(a.empresa) + '|' + a.competencia))
       let linhasGravadas = 0
       for (const a of fila) {
         estado.atual = a.caminho
@@ -169,21 +190,35 @@ export async function sincronizarRazao({ forcar = false } = {}) {
           if (!empresaId) throw new Error(`Empresa "${a.empresa}" não encontrada no cadastro.`)
           const lancs = lerArquivoRazao(a.nome, await baixar(a.url))
           const soma = new Map()
+          let dataMin = null, dataMax = null
+          const outros = new Map() // mês diferente do nome do arquivo → ignorado? (tem arquivo próprio)
           for (const l of lancs) {
-            const k = l.conta + '|' + l.centro
-            const s = soma.get(k) || { conta: l.conta, centro: l.centro, valor: 0, n: 0 }
+            const mes = l.data ? l.data.slice(0, 7) + '-01' : a.competencia
+            if (l.data) { if (!dataMin || l.data < dataMin) dataMin = l.data; if (!dataMax || l.data > dataMax) dataMax = l.data }
+            if (mes !== a.competencia) {
+              const ignorado = mesesProprios.has(semAcento(a.empresa) + '|' + mes)
+              outros.set(mes, ignorado)
+              if (ignorado) continue
+            }
+            const k = mes + '|' + l.conta + '|' + l.centro
+            const s = soma.get(k) || { mes, conta: l.conta, centro: l.centro, valor: 0, n: 0 }
             s.valor += l.saldo; s.n++
             soma.set(k, s)
           }
           const { data: arq, error: e1 } = await sb.from('ctb_realizado_arquivos').upsert({
             caminho: a.caminho, nome: a.nome, empresa_id: empresaId, competencia: a.competencia,
             modificado_em: a.modificadoEm, processado_em: new Date().toISOString(), lancamentos: lancs.length, erro: null,
+            data_min: dataMin, data_max: dataMax,
+            meses_outros: outros.size ? [...outros].sort().map(([mes, ignorado]) => ({ mes, ignorado })) : null,
           }, { onConflict: 'caminho' }).select('id').single()
           if (e1) throw e1
           const { error: e2 } = await sb.from('ctb_realizado').delete().eq('arquivo_id', arq.id)
           if (e2) throw e2
+          // O mês do arquivo é dele: tira o que outro arquivo (de vários meses) tenha deixado nesse mês.
+          const { error: e3 } = await sb.from('ctb_realizado').delete().eq('empresa_id', empresaId).eq('competencia', a.competencia).neq('arquivo_id', arq.id)
+          if (e3) throw e3
           const linhas = [...soma.values()].filter(s => Math.round(s.valor * 100) !== 0).map(s => ({
-            arquivo_id: arq.id, empresa_id: empresaId, competencia: a.competencia,
+            arquivo_id: arq.id, empresa_id: empresaId, competencia: s.mes,
             conta_codigo: s.conta, conta_digitos: s.conta.replace(/\D/g, ''), centro_texto: s.centro,
             valor: Math.round(s.valor * 100) / 100, lancamentos: s.n,
           }))
@@ -199,6 +234,8 @@ export async function sincronizarRazao({ forcar = false } = {}) {
         estado.feitos++
       }
       estado.resumo = { arquivos: arquivos.length, lidos: fila.length, linhas: linhasGravadas, erros: estado.erros.length }
+      // "Atualizado em" = última verificação, mesmo quando nenhum arquivo mudou (linha de controle, sem empresa).
+      await sb.from('ctb_realizado_arquivos').upsert({ caminho: '__ultima_verificacao__', nome: '__ultima_verificacao__', processado_em: new Date().toISOString() }, { onConflict: 'caminho' })
     } catch (err) {
       estado.erros.push(err.message || String(err))
     } finally {
@@ -217,10 +254,18 @@ let listaCache = null // { em, itens } — listagem das pastas do Razão
 export async function lancamentosDaConta({ empresaIds, de, ate, contaDigitos, centro }) {
   const sb = getSupabaseAdmin()
   if (!sb) throw new Error('SUPABASE_SERVICE_KEY não configurada no backend.')
-  const { data: arqs, error } = await sb.from('ctb_realizado_arquivos')
-    .select('caminho, nome, empresa_id, competencia, modificado_em')
-    .in('empresa_id', empresaIds).gte('competencia', de).lte('competencia', ate).is('erro', null)
+  const { data: todosArqs, error } = await sb.from('ctb_realizado_arquivos')
+    .select('caminho, nome, empresa_id, competencia, modificado_em, data_min, data_max')
+    .in('empresa_id', empresaIds).is('erro', null)
   if (error) throw error
+  // Lançamentos vão para o mês da data; o mês com arquivo próprio só vale do arquivo próprio (mesma regra da leitura).
+  const mesDe = (d) => String(d).slice(0, 7)
+  const deMes = mesDe(de), ateMes = mesDe(ate)
+  const proprios = new Set(todosArqs.map(a => a.empresa_id + '|' + mesDe(a.competencia)))
+  const arqs = todosArqs.filter(a => {
+    const ini = mesDe(a.data_min || a.competencia), fim = mesDe(a.data_max || a.competencia)
+    return ini <= ateMes && fim >= deMes
+  })
   if (!arqs.length) return []
   // links de download atuais — a listagem das pastas fica guardada 5 min (listar todas as pastas é o mais lento)
   if (!listaCache || Date.now() - listaCache.em > 5 * 60 * 1000) listaCache = { em: Date.now(), itens: await listarArquivosRazao() }
@@ -237,10 +282,14 @@ export async function lancamentosDaConta({ empresaIds, de, ate, contaDigitos, ce
       cache.set(k, lancs)
       if (cache.size > 30) cache.delete(cache.keys().next().value)
     }
+    const mesArq = mesDe(a.competencia)
     for (const l of lancs) {
       if (l.conta.replace(/\D/g, '') !== contaDigitos) continue
       if (centro !== undefined && centro !== null && l.centro !== centro) continue
-      saida.push({ ...l, empresa_id: a.empresa_id, competencia: a.competencia })
+      const mes = l.data ? mesDe(l.data) : mesArq
+      if (mes < deMes || mes > ateMes) continue
+      if (mes !== mesArq && proprios.has(a.empresa_id + '|' + mes)) continue
+      saida.push({ ...l, empresa_id: a.empresa_id, competencia: mes + '-01' })
     }
   }
   return saida.sort((x, y) => String(x.data).localeCompare(String(y.data)))

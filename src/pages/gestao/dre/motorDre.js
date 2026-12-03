@@ -49,10 +49,20 @@ const mesDe = (competencia) => String(competencia).slice(0, 7) // AAAA-MM
 export function montarFatos({ realizado, orcado, cad }) {
   const fatos = []
   let semVinculo = 0
+  const semVinculoPor = new Map() // empresa|conta → { empresa_id, conta (código do Razão), noPlano, valor, somas }
   for (const r of realizado) {
     const conta = cad.porEmpresaDigitos.get(r.empresa_id + '|' + r.conta_digitos)
+    // Conta de Balanço (ex.: transitórias/apuração das Trucks) não entra na DRE nem no alerta.
+    if (conta && conta.demonstrativo === 'BALANCO') continue
     const v = cad.vinculo(conta)
-    if (!v) { semVinculo++; continue }
+    if (!v) {
+      semVinculo++
+      const k = r.empresa_id + '|' + r.conta_digitos
+      const it = semVinculoPor.get(k) || { empresa_id: r.empresa_id, digitos: r.conta_digitos, conta: conta?.codigo || r.conta_codigo || r.conta_digitos, noPlano: !!conta, valor: 0, somas: 0, meses: new Set() }
+      it.valor += Number(r.valor) || 0; it.somas++; it.meses.add(mesDe(r.competencia))
+      semVinculoPor.set(k, it)
+      continue
+    }
     fatos.push({
       t: 'R', mes: mesDe(r.competencia), dre: v.dre, vinc: v.vinc, conta, empresa_id: r.empresa_id,
       centro: r.centro_texto ? (cad.centroPorSigla.get(r.empresa_id + '|' + r.centro_texto) || null) : null,
@@ -69,7 +79,7 @@ export function montarFatos({ realizado, orcado, cad }) {
       centro: l.cr_visual_id || conta.cr_visual_id || null, valor: Number(o.valor) || 0,
     })
   }
-  return { fatos, semVinculo }
+  return { fatos, semVinculo, semVinculoLista: [...semVinculoPor.values()] }
 }
 
 // Lista de meses AAAA-MM entre de e até (inclusive).

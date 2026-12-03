@@ -4585,13 +4585,13 @@ export const apiService = {
     if (error) throw error
     return data || []
   },
-  createProjResponsavel: async ({ nome, ativo, usuario_id }) => {
-    const { data, error } = await supabase.from('proj_responsaveis').insert([{ nome, ativo: ativo ?? true, usuario_id: usuario_id || null }]).select()
+  createProjResponsavel: async ({ nome, ativo, usuario_id, email }) => {
+    const { data, error } = await supabase.from('proj_responsaveis').insert([{ nome, ativo: ativo ?? true, usuario_id: usuario_id || null, email: (email || '').trim() || null }]).select()
     if (error) throw error
     return data?.[0]
   },
-  updateProjResponsavel: async (id, { nome, ativo, usuario_id }) => {
-    const { data, error } = await supabase.from('proj_responsaveis').update({ nome, ativo: ativo ?? true, usuario_id: usuario_id || null }).eq('id', id).select()
+  updateProjResponsavel: async (id, { nome, ativo, usuario_id, email }) => {
+    const { data, error } = await supabase.from('proj_responsaveis').update({ nome, ativo: ativo ?? true, usuario_id: usuario_id || null, email: (email || '').trim() || null }).eq('id', id).select()
     if (error) throw error
     return data?.[0]
   },
@@ -7027,8 +7027,30 @@ export const apiService = {
     return {
       realizado: (data?.realizado || []).map(([empresa_id, competencia, conta_digitos, centro_texto, valor]) => ({ empresa_id, competencia, conta_digitos, centro_texto, valor })),
       orcado: (data?.orcado || []).map(([empresa_id, competencia, conta_id, cr_visual_id, valor]) => ({ competencia, valor, ctb_orcamento_linhas: { empresa_id, conta_id, cr_visual_id } })),
-      contas: (data?.contas || []).map(([id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id]) => ({ id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id })),
+      contas: (data?.contas || []).map(([id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id, demonstrativo]) => ({ id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id, demonstrativo })),
     }
+  },
+  // Código da conta como veio no Razão (com pontos), para o aviso de contas fora do Plano de Contas na DRE.
+  // pares = [{ empresa_id, digitos }] → Map 'empresa|digitos' → código
+  getCtbRazaoCodigos: async (pares) => {
+    const out = new Map()
+    const porEmpresa = new Map()
+    for (const p of pares) porEmpresa.set(p.empresa_id, [...(porEmpresa.get(p.empresa_id) || []), p.digitos])
+    for (const [empresaId, digitos] of porEmpresa) {
+      const { data, error } = await supabase.from('ctb_realizado').select('conta_digitos, conta_codigo')
+        .eq('empresa_id', empresaId).in('conta_digitos', [...new Set(digitos)]).limit(500)
+      if (error) throw error
+      for (const r of data || []) out.set(empresaId + '|' + r.conta_digitos, r.conta_codigo)
+    }
+    return out
+  },
+  // Arquivos do Razão das empresas (para o alerta de meses repetidos / arquivos duplicados na DRE Gerencial).
+  getCtbRazaoArquivos: async (empresaIds) => {
+    const { data, error } = await supabase.from('ctb_realizado_arquivos')
+      .select('caminho, nome, empresa_id, competencia, meses_outros')
+      .in('empresa_id', empresaIds).neq('caminho', '__trava_leitura__')
+    if (error) throw error
+    return data || []
   },
   // Data da última leitura do Livro Razão ("Data da Atualização").
   getCtbRealizadoUltimaLeitura: async () => {

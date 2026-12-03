@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle } from 'lucide-react'
 import logoCaioba from '../../../assets/logo-grupo.png'
+import { Link } from 'react-router-dom'
 import { apiService } from '../../../services/api'
 import { useAuth } from '../../../context/AuthContext'
 import SeletorEmpresasCascata from '../SeletorEmpresasCascata'
@@ -91,10 +92,59 @@ export default function DreGerencial() {
   }
   useEffect(() => { carregar() }, [base, idsEfetivos.join(','), de, ate]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Arquivos do Razão das empresas: base do alerta de meses repetidos / arquivos duplicados (relido junto com os dados).
+  const [arquivosRazao, setArquivosRazao] = useState([])
+  const [verArquivos, setVerArquivos] = useState(true)
+  useEffect(() => {
+    if (!idsEfetivos.length) return
+    let vivo = true
+    apiService.getCtbRazaoArquivos(idsEfetivos).then(a => { if (vivo) setArquivosRazao(a) }).catch(() => {})
+    return () => { vivo = false }
+  }, [idsEfetivos.join(','), dados]) // eslint-disable-line react-hooks/exhaustive-deps
+  const alertasArquivos = useMemo(() => {
+    const mes = (d) => String(d || '').slice(0, 7)
+    const txt = (m) => m.slice(5, 7) + '/' + m.slice(0, 4)
+    const noPeriodo = (m) => m >= de && m <= ate
+    const out = []
+    // 1) arquivo que traz outros meses
+    for (const a of arquivosRazao) {
+      const outros = (a.meses_outros || []).map(o => ({ m: mes(o.mes), ignorado: o.ignorado }))
+      if (!outros.length || !(noPeriodo(mes(a.competencia)) || outros.some(o => noPeriodo(o.m)))) continue
+      const ign = outros.filter(o => o.ignorado).map(o => txt(o.m))
+      const usados = outros.filter(o => !o.ignorado).map(o => txt(o.m))
+      out.push({ empresa_id: a.empresa_id, arquivo: a.nome, tipo: ign.length ? 'repetido' : 'varios',
+        texto: (ign.length ? `Também traz ${ign.join(', ')}, que já ${ign.length > 1 ? 'têm' : 'tem'} arquivo próprio.` : '')
+          + (usados.length ? `${ign.length ? ' ' : ''}Traz ${usados.join(', ')} sem arquivo próprio.` : ''),
+        acao: `Salvar o arquivo só com ${txt(mes(a.competencia))}${usados.length ? ' e um arquivo para cada um dos outros meses' : ''}.` })
+    }
+    // 2) dois arquivos ou mais da mesma empresa para o mesmo mês
+    const porMes = new Map()
+    for (const a of arquivosRazao) { const k = a.empresa_id + '|' + mes(a.competencia); porMes.set(k, [...(porMes.get(k) || []), a]) }
+    for (const lista of porMes.values()) {
+      if (lista.length < 2 || !noPeriodo(mes(lista[0].competencia))) continue
+      out.push({ empresa_id: lista[0].empresa_id, arquivo: lista.map(a => a.nome).join(' | '), tipo: 'duplicado',
+        texto: `${lista.length} arquivos para ${txt(mes(lista[0].competencia))} — só o último lido é considerado.`,
+        acao: 'Deixar só um arquivo para o mês (apagar ou mover os outros para uma pasta que comece com "_").' })
+    }
+    return out.map(x => ({ ...x, empresa: nomeEmpresa(empresas.find(e => e.id === x.empresa_id)) }))
+      .sort((a, b) => a.empresa.localeCompare(b.empresa) || a.arquivo.localeCompare(b.arquivo))
+  }, [arquivosRazao, de, ate, empresas])
+
   const visualPorId = useMemo(() => Object.fromEntries((base?.crVisuais || []).map(v => [v.id, v])), [base])
   const rotuloCentro = (id) => visualPorId[id]?.descricao || '(Sem centro de resultado)'
   const cad = useMemo(() => dados && base ? prepararCadastros({ contas: dados.contas, centros: base.centros, linhasDre: base.linhasDre }) : null, [dados, base])
-  const { fatos, semVinculo } = useMemo(() => cad ? montarFatos({ realizado: dados.realizado, orcado: dados.orcado, cad }) : { fatos: [], semVinculo: 0 }, [cad, dados])
+  const { fatos, semVinculoLista } = useMemo(() => cad ? montarFatos({ realizado: dados.realizado, orcado: dados.orcado, cad }) : { fatos: [], semVinculoLista: [] }, [cad, dados])
+  const [verSemVinculo, setVerSemVinculo] = useState(true)
+  // Código com pontos (como veio no Razão) das contas que não existem no Plano de Contas da empresa.
+  const [codigosRazao, setCodigosRazao] = useState(() => new Map())
+  const foraPlanoChave = (semVinculoLista || []).filter(it => !it.noPlano).map(it => it.empresa_id + '|' + it.digitos).join(',')
+  useEffect(() => {
+    const pares = (semVinculoLista || []).filter(it => !it.noPlano).map(it => ({ empresa_id: it.empresa_id, digitos: it.digitos }))
+    if (!pares.length) return
+    let vivo = true
+    apiService.getCtbRazaoCodigos(pares).then(m => { if (vivo) setCodigosRazao(m) }).catch(() => {})
+    return () => { vivo = false }
+  }, [foraPlanoChave]) // eslint-disable-line react-hooks/exhaustive-deps
   const meses = useMemo(() => listarMeses(de, ate), [de, ate])
 
   // Filtros de centro e de conta analítica aplicados aos fatos.
@@ -159,6 +209,13 @@ export default function DreGerencial() {
     return a
   })()
   const empresaPorId = useMemo(() => Object.fromEntries(empresas.map(e => [e.id, e])), [empresas])
+  // Aviso: somas do Razão que não entram na DRE (conta fora do Plano de Contas ou sem Cód. Grupo DRE).
+  const avisoContas = useMemo(() => (semVinculoLista || []).map(it => ({
+    ...it, codigo: it.noPlano ? it.conta : (codigosRazao.get(it.empresa_id + '|' + it.digitos) || it.conta),
+    empresa: nomeEmpresa(empresaPorId[it.empresa_id]),
+    mesesTxt: [...it.meses].sort().map(m => m.slice(5) + '/' + m.slice(0, 4)).join(', '),
+  })).sort((a, b) => (a.noPlano - b.noPlano) || a.empresa.localeCompare(b.empresa) || a.codigo.localeCompare(b.codigo)), [semVinculoLista, codigosRazao, empresaPorId])
+  const qtdForaPlano = avisoContas.filter(it => !it.noPlano).length
   const centroDoLancamento = (l) => l.centro ? (cad?.centroPorSigla.get(l.empresa_id + '|' + l.centro) || null) : null
 
   return (
@@ -286,6 +343,70 @@ export default function DreGerencial() {
       {erro && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-700">{erro}</div>}
       {de > ate && <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">A data inicial está depois da final.</div>}
 
+      {!carregando && alertasArquivos.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-[11px] text-red-800">
+          <div className="flex items-center gap-2 flex-wrap">
+            <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+            <span className="font-semibold">Arquivos do Razão a corrigir no SharePoint ({alertasArquivos.length}): meses repetidos ou arquivos duplicados.</span>
+            <button type="button" onClick={() => setVerArquivos(v => !v)} className="underline font-semibold hover:text-red-900">
+              {verArquivos ? 'Ocultar' : 'Ver arquivos'}
+            </button>
+          </div>
+          {verArquivos && (
+            <table className="mt-2 w-full text-[11px] text-slate-700">
+              <thead><tr className="text-red-800 text-left border-b border-red-200">
+                <th className="px-2 py-1 font-semibold">Empresa</th><th className="px-2 py-1 font-semibold">Arquivo</th>
+                <th className="px-2 py-1 font-semibold">Problema</th><th className="px-2 py-1 font-semibold">Como corrigir</th>
+              </tr></thead>
+              <tbody>{alertasArquivos.map((x, i) => (
+                <tr key={i} className="border-t border-red-100 align-top">
+                  <td className="px-2 py-1 whitespace-nowrap">{x.empresa}</td>
+                  <td className="px-2 py-1">{x.arquivo}</td>
+                  <td className="px-2 py-1">{x.texto}</td>
+                  <td className="px-2 py-1">{x.acao}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {!carregando && avisoContas.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-[11px] text-amber-800">
+          <div className="flex items-center gap-2 flex-wrap">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span className="font-semibold">
+              {qtdForaPlano > 0 && `${qtdForaPlano} conta(s) do Razão não existem no Plano de Contas`}
+              {qtdForaPlano > 0 && qtdForaPlano < avisoContas.length && ' e '}
+              {avisoContas.length - qtdForaPlano > 0 && `${avisoContas.length - qtdForaPlano} conta(s) estão sem Cód. Grupo DRE`}
+              {' '}— os valores delas não entram na DRE.
+            </span>
+            <button type="button" onClick={() => setVerSemVinculo(v => !v)} className="underline font-semibold hover:text-amber-900">
+              {verSemVinculo ? 'Ocultar' : 'Ver contas'}
+            </button>
+            <Link to="/controladoria/plano-contas" className="ml-auto px-2 py-1 rounded-md bg-amber-600 text-white font-semibold hover:bg-amber-700">Abrir Plano de Contas</Link>
+          </div>
+          {verSemVinculo && (
+            <table className="mt-2 w-full text-[11px] text-slate-700">
+              <thead><tr className="text-amber-800 text-left border-b border-amber-200">
+                <th className="px-2 py-1 font-semibold">Empresa</th><th className="px-2 py-1 font-semibold">Conta</th>
+                <th className="px-2 py-1 font-semibold">Situação</th><th className="px-2 py-1 font-semibold">Meses</th>
+                <th className="px-2 py-1 font-semibold text-right">Valor no período</th>
+              </tr></thead>
+              <tbody>{avisoContas.map(it => (
+                <tr key={it.empresa_id + '|' + it.digitos} className="border-t border-amber-100">
+                  <td className="px-2 py-1">{it.empresa}</td>
+                  <td className="px-2 py-1 font-mono">{it.codigo}</td>
+                  <td className="px-2 py-1">{it.noPlano ? 'Sem Cód. Grupo DRE' : 'Cadastrar no Plano de Contas'}</td>
+                  <td className="px-2 py-1">{it.mesesTxt}</td>
+                  <td className="px-2 py-1 text-right tabular-nums">{it.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </div>
+      )}
+
       {carregando || !cad ? (
         <div className="flex items-center gap-2 text-sm text-slate-500 p-6"><Loader2 className="h-4 w-4 animate-spin" /> Carregando DRE...</div>
       ) : aba === 'resumo' ? (
@@ -293,10 +414,6 @@ export default function DreGerencial() {
       ) : (
         <MatrizDre key={aba + modoDre} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} analise={aba === 'orcado' ? 'AV' : analise}
           onDetalhe={(no) => setDetalhe({ conta: no.contaRef, centro: no.centroRef && no.centroRef !== '__sem' ? no.centroRef : (no.centroRef === '__sem' ? '__sem' : (centro || null)) })} />
-      )}
-      {!carregando && semVinculo > 0 && (
-        <p className="text-[11px] text-amber-700 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" />
-          {semVinculo} soma(s) do Razão no período estão em contas sem Cód. Grupo DRE (ou fora do Plano de Contas) e não entram na DRE — veja o alerta no Plano de Contas.</p>
       )}
 
       {detalhe && (
