@@ -13,7 +13,8 @@ import { lerArquivoPlano, analisar, importarEmpresa, STATUS, ROTULO_CAMPO, fmtVa
 // Tipo de Conta (DRE/Balanço) e Ativo nunca são alterados pela importação; conta que sumiu do arquivo só é listada.
 // Conta nova recebe o Tipo de Conta pelo grupo: 1 Ativo / 2 Passivo = Balanço; todos os demais grupos = DRE.
 
-const nomeEmp = (e) => e ? `${e.codigo_empresa} — ${e.empresa_fantasia || e.nome_empresa}` : ''
+// Nome da empresa primeiro; código depois, entre parênteses (02/12/2026)
+const nomeEmp = (e) => e ? `${e.empresa_fantasia || e.nome_empresa} (${e.codigo_empresa})` : ''
 
 export default function ImportarPlanoContasModal({ empresas, empresaInicial, onClose, onImported }) {
   const fileRef = useRef(null)

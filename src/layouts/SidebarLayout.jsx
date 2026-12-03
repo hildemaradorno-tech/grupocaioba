@@ -526,8 +526,8 @@ export default function SidebarLayout() {
             {canViewSection('_contabilidade.gestao') && (
               <>
                 <FlyGroup label="Gestão" />
-                {canView('gestao/orcamentos') && <FlyItem to="/gestao/orcamentos" icon={Wallet} onClose={closeFlyout}>Orçamentos</FlyItem>}
-                {canView('gestao/dre-gerencial') && <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE Gerencial</FlyItem>}
+                {canView('gestao/dre-gerencial') && <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>}
+                {canView('gestao/orcamentos') && <FlyItem to="/gestao/orcamentos" icon={Wallet} onClose={closeFlyout}>Planejamento</FlyItem>}
               </>
             )}
           </>

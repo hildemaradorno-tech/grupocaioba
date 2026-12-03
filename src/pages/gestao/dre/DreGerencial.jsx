@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Landmark, CircleDollarSign, Presentation, Building, Building2, CalendarDays, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, AlertTriangle } from 'lucide-react'
+import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle } from 'lucide-react'
 import logoCaioba from '../../../assets/logo-grupo.png'
 import { apiService } from '../../../services/api'
 import { useAuth } from '../../../context/AuthContext'
@@ -15,13 +15,11 @@ import DetalheContaModal from './DetalheContaModal'
 // Realizado = Livro Razão do SharePoint (ctb_realizado, lido pelo backend). Orçado = orçamento do próprio sistema.
 const MENU = 'gestao/dre-gerencial'
 // Memória dos dados já carregados (empresas|período) enquanto a aba do navegador estiver aberta.
-const CACHE = new Map()
+const CACHE = new Map() // limpa ao abrir a página (o orçamento pode ter mudado no Planejamento)
 const ABAS = [
-  { id: 'resumo', rotulo: 'RESUMO RESULTADO', titulo: 'RESUMO DO RESULTADO LÍQUIDO', icon: BarChart3 },
+  { id: 'resumo', rotulo: 'RESUMO', titulo: 'RESUMO DO RESULTADO LÍQUIDO', icon: BarChart3 },
   { id: 'dre', rotulo: 'DRE GERENCIAL', titulo: 'DRE GERENCIAL', icon: Landmark },
-  { id: 'dre-centro', rotulo: 'DRE CENTRO RESULTADO', titulo: 'DRE GERENCIAL - POR CENTRO DE RESULTADO', icon: CircleDollarSign },
-  { id: 'orcado', rotulo: 'ORÇADO', titulo: 'ORÇAMENTO', icon: Presentation },
-  { id: 'orcado-centro', rotulo: 'ORÇADO CENTRO RESULTADO', titulo: 'ORÇAMENTO - POR CENTRO DE RESULTADO', icon: Building },
+  { id: 'orcado', rotulo: 'ORÇAMENTO', titulo: 'ORÇAMENTO', icon: Presentation },
 ]
 const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmtDataHora = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
@@ -29,10 +27,9 @@ const MES_INPUT = 'text-[11px] px-1.5 py-1 rounded-md bg-white border border-sla
 // Seletor e rótulo abaixo das abas — mesmo cinza do BI Possibilidades
 const SELETOR = 'h-8 pl-3 pr-8 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 min-w-[200px] cursor-pointer'
 const ROTULO = 'text-[10px] font-bold uppercase tracking-wide text-slate-600'
-const somarMes = (mes, n) => { let [a, m] = mes.split('-').map(Number); m += n; while (m < 1) { m += 12; a-- } while (m > 12) { m -= 12; a++ } return `${a}-${String(m).padStart(2, '0')}` }
 
 export default function DreGerencial() {
-  const { hasActionOrDefault } = useAuth()
+  const { hasActionOrDefault, hasPermission } = useAuth()
   const canEdit = hasActionOrDefault(MENU, 'editar')
   const anoAtual = new Date().getFullYear()
 
@@ -43,6 +40,7 @@ export default function DreGerencial() {
   const [ate, setAte] = useState(`${anoAtual}-12`)
   const [centro, setCentro] = useState('') // cr_visual_id | '__sem' | ''
   const [analise, setAnalise] = useState('AV')
+  const [modoDre, setModoDre] = useState('conta') // abas DRE Gerencial e Orçamento: 'conta' | 'centro' (antigas abas "... Centro Resultado")
   const [indicador, setIndicador] = useState('RESULTADO')
   const [buscaConta, setBuscaConta] = useState('')
 
@@ -54,6 +52,7 @@ export default function DreGerencial() {
   const [leitura, setLeitura] = useState(null) // estado da leitura do Razão
   const [detalhe, setDetalhe] = useState(null)
   const poll = useRef(null)
+  useEffect(() => { CACHE.clear() }, [])
 
   useEffect(() => {
     (async () => {
@@ -64,8 +63,10 @@ export default function DreGerencial() {
         setUltimaLeitura(u)
       } catch (err) { setErro(err.message || String(err)) }
     })()
+    // leitura já em andamento (clicada por outro usuário ou no Planejamento): trava o botão e acompanha
+    apiService.statusCtbRealizado().then(st => { if (st?.rodando) { setLeitura(st); acompanhar() } }).catch(() => {})
     return () => clearInterval(poll.current)
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const idsEfetivos = useMemo(() => empresaIds.length ? empresaIds : empresas.filter(e => !e.empresa_visual).map(e => e.id), [empresaIds, empresas])
 
@@ -110,21 +111,27 @@ export default function DreGerencial() {
   }, [fatos, visualPorId])
 
   const config = {
-    dre: { medidas: ['R'], porCentro: false },
-    'dre-centro': { medidas: ['R'], porCentro: true },
-    orcado: { medidas: ['O', 'R'], porCentro: false },
-    'orcado-centro': { medidas: ['O', 'R'], porCentro: true },
+    dre: { medidas: ['R'], porCentro: modoDre === 'centro' },
+    orcado: { medidas: ['O', 'R'], porCentro: modoDre === 'centro' },
   }[aba]
   const matriz = useMemo(() => {
     if (!cad || !config) return null
     return montarMatriz({ fatos: fatosFiltrados, cad, meses, medidas: config.medidas, porCentro: config.porCentro, rotuloCentro, mesesExtra: [mesAnterior(de)] })
-  }, [cad, fatosFiltrados, meses, aba]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cad, fatosFiltrados, meses, aba, modoDre]) // eslint-disable-line react-hooks/exhaustive-deps
   const series = useMemo(() => aba === 'resumo' ? seriesResumo({ fatos: fatos.filter(f => !centro || (centro === '__sem' ? !f.centro : f.centro === centro)), meses, indicador, centro: null }) : null, [aba, fatos, meses, indicador, centro])
 
   // Leitura do Livro Razão (botão): acompanha o andamento até terminar e recarrega.
+  // Uma leitura por vez: quem clicar primeiro inicia; os demais botões só acompanham essa mesma leitura.
   const lerRazao = async () => {
     try {
-      setLeitura(await apiService.sincronizarCtbRealizado())
+      const st = await apiService.sincronizarCtbRealizado()
+      setLeitura(st)
+      if (!st?.rodando && st?.erros?.length) { setErro(st.erros[0]); return }
+      acompanhar()
+    } catch (err) { setErro(err.message || String(err)) }
+  }
+  function acompanhar() {
+    try {
       clearInterval(poll.current)
       poll.current = setInterval(async () => {
         const st = await apiService.statusCtbRealizado().catch(() => null)
@@ -140,30 +147,37 @@ export default function DreGerencial() {
     } catch (err) { setErro(err.message || String(err)) }
   }
 
-  const abaAtual = ABAS.find(a => a.id === aba)
+  // Saindo do Planejamento: o orçamento pode ter sido editado — descarta a memória e recarrega a DRE.
+  const trocarAba = (nova) => {
+    setAba(nova)
+  }
+  const abaAtual = (() => {
+    const a = ABAS.find(x => x.id === aba)
+    if (modoDre !== 'centro') return a
+    if (aba === 'dre') return { ...a, titulo: 'DRE GERENCIAL - POR CENTRO DE RESULTADO' }
+    if (aba === 'orcado') return { ...a, titulo: 'ORÇAMENTO - POR CENTRO DE RESULTADO' }
+    return a
+  })()
   const empresaPorId = useMemo(() => Object.fromEntries(empresas.map(e => [e.id, e])), [empresas])
   const centroDoLancamento = (l) => l.centro ? (cad?.centroPorSigla.get(l.empresa_id + '|' + l.centro) || null) : null
 
-  // Setas do período: anda o intervalo inteiro (de/até) um mês para trás ou para frente.
-  const passarMes = (n) => { setDe(d => somarMes(d, n)); setAte(a => somarMes(a, n)) }
-
   return (
     <div className="min-h-full bg-white p-6 space-y-5">
-      {/* CABEÇALHO — cores e logo do painel Power BI da Caiobá (mesmo modelo do BI Possibilidades) */}
+      {/* CABEÇALHO — cores e logo do painel Power BI da Caiobá (mesmo modelo do BI Possibilidades).
+          Linha 1: logo + título | "Atualizado em" + atualizar (na altura do título). Linha 2: Empresas e Data à direita. */}
       <div className="relative rounded-lg shadow-sm"
         style={{ background: 'linear-gradient(90deg, #fdf8ec 0%, #f8d78c 28%, #f0a30a 50%, #a08a35 68%, #4f6a6a 84%, #1a4d8f 100%)' }}>
-        <div className="relative flex flex-wrap items-stretch justify-between gap-4 px-5 py-3">
-          <div className="flex items-center gap-4">
-            <img src={logoCaioba} alt="Caiobá" className="h-11 w-auto shrink-0" />
-            <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
-            <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
-              <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">{abaAtual.titulo}</h1>
-              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">Demonstrativo do Resultado do Exercício</p>
+        <div className="relative px-5 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <img src={logoCaioba} alt="Caiobá" className="h-11 w-auto shrink-0" />
+              <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
+              <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
+                <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">{abaAtual.titulo}</h1>
+                <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">Demonstrativo do Resultado do Exercício</p>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            {/* Atualizado em (última leitura do Livro Razão) + Atualizar realizado */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <p className="text-[10px] text-white leading-tight text-right">
                 Atualizado em:<br /><strong>{leitura?.rodando ? `lendo Razão ${leitura.feitos}/${leitura.total || '…'}` : fmtDataHora(ultimaLeitura)}</strong>
               </p>
@@ -176,31 +190,23 @@ export default function DreGerencial() {
                 </button>
               )}
             </div>
-            {leitura && !leitura.rodando && (leitura.resumo || leitura.erros?.length > 0) && (
-              <p className="text-[10px] text-slate-700 bg-white/90 rounded px-2 py-1 max-w-[420px] text-right leading-tight">
-                {leitura.resumo ? `${leitura.resumo.lidos} arquivo(s) do Razão lido(s)${leitura.erros?.length ? ` · ${leitura.erros.length} erro(s)` : ''}` : leitura.erros[0]}
-              </p>
-            )}
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><Building2 className="h-3 w-3" /> Empresas</label>
-                <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={setEmpresaIds} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><CalendarDays className="h-3 w-3" /> Data</label>
-                <div className="flex items-center gap-1.5">
-                  <input type="month" value={de} onChange={e => e.target.value && setDe(e.target.value)} className={MES_INPUT} />
-                  <span className="text-white text-xs">até</span>
-                  <input type="month" value={ate} onChange={e => e.target.value && setAte(e.target.value)} className={MES_INPUT} />
-                  <button type="button" onClick={() => passarMes(-1)} title="Mês anterior" aria-label="Mês anterior"
-                    className="flex items-center justify-center h-[26px] w-[26px] rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <button type="button" onClick={() => passarMes(1)} title="Próximo mês" aria-label="Próximo mês"
-                    className="flex items-center justify-center h-[26px] w-[26px] rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+          </div>
+          {leitura && !leitura.rodando && (leitura.resumo || leitura.erros?.length > 0) && (
+            <p className="ml-auto w-fit text-[10px] text-slate-700 bg-white/90 rounded px-2 py-1 max-w-[420px] text-right leading-tight">
+              {leitura.resumo ? `${leitura.resumo.lidos} arquivo(s) do Razão lido(s)${leitura.erros?.length ? ` · ${leitura.erros.length} erro(s)` : ''}` : leitura.erros[0]}
+            </p>
+          )}
+          <div className="flex flex-wrap items-end justify-end gap-4">
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><Building2 className="h-3 w-3" /> Empresas</label>
+              <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={setEmpresaIds} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><CalendarDays className="h-3 w-3" /> Data</label>
+              <div className="flex items-center gap-1.5">
+                <input type="month" value={de} onChange={e => e.target.value && setDe(e.target.value)} className={MES_INPUT} />
+                <span className="text-white text-xs">até</span>
+                <input type="month" value={ate} onChange={e => e.target.value && setAte(e.target.value)} className={MES_INPUT} />
               </div>
             </div>
           </div>
@@ -210,8 +216,8 @@ export default function DreGerencial() {
       {/* ABAS tipo "pasta" (páginas do Power BI) */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-slate-200">
         <div className="flex items-end gap-1 flex-wrap">
-          {ABAS.map(a => (
-            <button key={a.id} type="button" onClick={() => setAba(a.id)}
+          {ABAS.filter(a => !a.menu || hasPermission(a.menu)).map(a => (
+            <button key={a.id} type="button" onClick={() => trocarAba(a.id)}
               className={`inline-flex items-center gap-1.5 px-4 rounded-t-md border border-b-0 text-[11px] font-semibold uppercase transition-colors ${
                 aba === a.id
                   ? 'py-2 bg-[#1a4d8f] border-[#1a4d8f] text-white shadow-sm'
@@ -225,6 +231,19 @@ export default function DreGerencial() {
       {/* SELETORES da aba — abaixo da linha das abas, no cinza do BI */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
+          {(aba === 'dre' || aba === 'orcado') && (
+            <div className="flex items-center gap-1">
+              <span className={`${ROTULO} mr-1`}>Modo de visualização</span>
+              {[['conta', 'Por conta'], ['centro', 'Por centro de resultado']].map(([v, rot]) => (
+                <button key={v} type="button" onClick={() => setModoDre(v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[11px] font-semibold uppercase transition-colors ${modoDre === v
+                    ? 'bg-slate-600 border-slate-600 text-white shadow-sm'
+                    : 'bg-gradient-to-b from-white to-slate-100 border-slate-300 text-slate-500 hover:text-slate-800 hover:to-slate-50'}`}>
+                  {v === 'centro' ? <CircleDollarSign className="h-3.5 w-3.5" /> : <Landmark className="h-3.5 w-3.5" />}{rot}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <span className={ROTULO}>Centro de Resultado</span>
             <select value={centro} onChange={e => setCentro(e.target.value)} className={SELETOR}>
@@ -242,10 +261,10 @@ export default function DreGerencial() {
               </select>
             </div>
           )}
-          {(aba === 'dre' || aba === 'dre-centro') && (
+          {aba === 'dre' && (
             <div className="flex items-center gap-2">
               <span className={ROTULO}>Tipo de Análise</span>
-              <select value={analise} onChange={e => setAnalise(e.target.value)} className={`${SELETOR} min-w-[120px]`}>
+              <select value={analise} onChange={e => setAnalise(e.target.value)} className={SELETOR.replace('min-w-[200px]', 'w-auto')}>
                 <option value="AV">AV (%)</option>
                 <option value="AH">AH (%)</option>
               </select>
@@ -254,11 +273,11 @@ export default function DreGerencial() {
         </div>
         {aba !== 'resumo' && (
           <div className="flex items-center gap-2">
-            <span className={ROTULO}>Por conta analítica</span>
+            <span className={ROTULO}>Conta Analítica</span>
             <div className="relative">
               <Search className="h-3.5 w-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input value={buscaConta} onChange={e => setBuscaConta(e.target.value)} placeholder="BUSCA CÓDIGO OU TEXTO"
-                className="h-8 pl-8 pr-3 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white placeholder:text-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 w-72" />
+                className="h-8 pl-8 pr-3 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white placeholder:text-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 w-[26rem] max-w-full" />
             </div>
           </div>
         )}
@@ -272,7 +291,7 @@ export default function DreGerencial() {
       ) : aba === 'resumo' ? (
         <ResumoResultado series={series} indicador={indicador} />
       ) : (
-        <MatrizDre key={aba} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} analise={aba === 'orcado' || aba === 'orcado-centro' ? 'AV' : analise}
+        <MatrizDre key={aba + modoDre} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} analise={aba === 'orcado' ? 'AV' : analise}
           onDetalhe={(no) => setDetalhe({ conta: no.contaRef, centro: no.centroRef && no.centroRef !== '__sem' ? no.centroRef : (no.centroRef === '__sem' ? '__sem' : (centro || null)) })} />
       )}
       {!carregando && semVinculo > 0 && (

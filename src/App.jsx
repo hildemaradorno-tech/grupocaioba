@@ -106,8 +106,8 @@ import GrupoAcessos from './pages/governanca/GrupoAcessos'
 import PerfisAcesso from './pages/governanca/PerfisAcesso'
 import Ecossistema from './pages/Ecossistema'
 import Dre from './pages/controladoria/Dre'
-import Orcamentos from './pages/gestao/Orcamentos'
 import DreGerencial from './pages/gestao/dre/DreGerencial'
+import Orcamentos from './pages/gestao/Orcamentos'
 import PlanoContas from './pages/controladoria/PlanoContas'
 import CentroResultado from './pages/controladoria/CentroResultado'
 import ControladoriaPowerBi from './pages/integracoes/ControladoriaPowerBi'
@@ -360,8 +360,8 @@ export default function App() {
           { path: '/governanca/grupo-acessos', element: <GrupoAcessos />, menuPath: 'governanca/grupo-acessos' },
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },
           { path: '/ecossistema', element: <Ecossistema />, menuPath: 'ecossistema' },
-          { path: '/gestao/orcamentos', element: <Orcamentos />, menuPath: 'gestao/orcamentos' },
           { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: 'gestao/dre-gerencial' },
+          { path: '/gestao/orcamentos', element: <Orcamentos />, menuPath: 'gestao/orcamentos' },
           { path: '/controladoria/dre', element: <Dre />, menuPath: 'controladoria/dre' },
           { path: '/controladoria/plano-contas', element: <PlanoContas />, menuPath: 'controladoria/plano-contas' },
           { path: '/controladoria/centro-resultado', element: <CentroResultado />, menuPath: 'controladoria/centro-resultado' },

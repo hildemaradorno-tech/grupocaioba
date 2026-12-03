@@ -171,9 +171,10 @@ export const MENU_TREE = [
         key: '_contabilidade.gestao',
         label: 'Gestão',
         children: [
-          { key: 'gestao/orcamentos', label: 'Orçamentos' },
-          // DRE Gerencial (01/12/2026): recriação do Power BI da DRE — abas Resumo, DRE, DRE por Centro, Orçado, Orçado por Centro.
-          { key: 'gestao/dre-gerencial', label: 'DRE Gerencial' },
+          // DRE (01/12/2026): recriação do Power BI da DRE — abas Resumo, DRE Gerencial e Orçamento.
+          { key: 'gestao/dre-gerencial', label: 'DRE' },
+          // Planejamento (antigo Orçamentos): edição do orçamento, Real do ano anterior × Meta. Permissão gestao/orcamentos.
+          { key: 'gestao/orcamentos', label: 'Planejamento' },
         ],
       },
     ],

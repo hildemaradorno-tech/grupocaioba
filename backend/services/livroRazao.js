@@ -84,7 +84,8 @@ export function lerArquivoRazao(nome, buffer) {
   for (const bruta of texto.split(/\r?\n/)) {
     const c = bruta.split(';')
     const m = (c[3] || '').trim().match(/^Conta\s+([\d.]+)/i)
-    if (m) { conta = m[1]; continue }
+    // Arquivos de 2025 trazem o código reduzido (6 dígitos) grudado no último nível: 3.1.1.01.001000301 → 3.1.1.01.001
+    if (m) { conta = m[1].replace(/\.(\d+)(\d{6})$/, (t, a, b) => (a.length + b.length >= 7 ? '.' + a : t)); continue }
     const data = dataBR(c[0])
     if (!data || !conta || !ehResultado(conta)) continue
     const debito = numBR(c[6]), credito = Math.abs(numBR(c[7]))

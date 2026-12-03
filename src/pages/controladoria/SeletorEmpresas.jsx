@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react'
 import { INPUT, LABEL } from './ControladoriaNav'
 
 export const siglaEmpresa = (e) => e?.sigla_empresa || e?.empresa_fantasia || e?.nome_empresa || '?'
-export const nomeEmpresaCompleto = (e) => e ? `${e.codigo_empresa} — ${e.empresa_fantasia || e.nome_empresa}` : ''
+// Nome da empresa primeiro; código depois, entre parênteses (02/12/2026)
+export const nomeEmpresaCompleto = (e) => e ? `${e.empresa_fantasia || e.nome_empresa} (${e.codigo_empresa})` : ''
 
 // Lista de empresas com checkbox: filtro por agrupamento, "Marcar todas" (as que estão aparecendo),
 // "Desmarcar todas" e, quando informado o sistema (ex.: Dealer.net), atalho pra marcar as empresas

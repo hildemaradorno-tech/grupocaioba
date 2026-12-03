@@ -70,7 +70,7 @@ export default function SeletorEmpresasCascata({ empresas, value, onChange }) {
             <p className="px-3 pt-1 pb-1.5 text-[10px] text-slate-400 border-b border-slate-100 mb-1">Clique seleciona só um · <strong>Ctrl + clique</strong> seleciona mais de um</p>
             <div onClick={e => clicar(e, todosIds)} className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer select-none">
               <Caixa st={estado(todosIds)} />
-              GRUPO CAIOBÁ <span className="ml-auto text-[10px] font-semibold text-slate-400">todas</span>
+              GRUPO CAIOBÁ
             </div>
             {grupos.map(([g, lista]) => {
               const ids = lista.map(e => e.id)
@@ -84,7 +84,7 @@ export default function SeletorEmpresasCascata({ empresas, value, onChange }) {
                     </button>
                     <div onClick={e => clicar(e, ids)} className="flex items-center gap-2 flex-1 text-xs font-semibold text-slate-700 cursor-pointer select-none">
                       <Caixa st={estado(ids)} />
-                      {g} <span className="ml-auto text-[10px] text-slate-400">{lista.length}</span>
+                      {g}
                     </div>
                   </div>
                   {!fechado && lista.map(e => (

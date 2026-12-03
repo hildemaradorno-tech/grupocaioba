@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3 } from 'lucide-react'
+import { confirmar } from '../../components/AvisoGlobal'
 import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/api'
 import { INPUT, LABEL, ModalForm } from '../controladoria/ControladoriaNav'
 import SeletorEmpresasCascata from './SeletorEmpresasCascata'
 import IncluirContaOrcamentoModal from './IncluirContaOrcamentoModal'
+import ResumoPlanejamento from './ResumoPlanejamento'
 
 // Gestão › Orçamentos.
 // Linhas = empresa × conta × Centro de Resultado (PARA), carregadas das planilhas "Orçamentos - <Empresa>.xlsx"
@@ -18,6 +20,11 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
 const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmt = (n) => n ? n.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) : ''
 const fmtCompleto = (n) => (n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const zeros = () => Array(12).fill(0)
+const digitos = (s) => String(s || '').replace(/\D/g, '')
+// Var. % da meta contra o real do ano anterior. Com o sinal da conta (receita +, custo/despesa −), meta maior = melhor.
+const variacao = (meta, real) => (real ? (meta - real) / Math.abs(real) : null)
+const fmtVar = (v) => v == null || !Number.isFinite(v) ? '' : (v > 0 ? '+' : '') + (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'
 const competencia = (ano, mes) => `${ano}-${String(mes + 1).padStart(2, '0')}-01`
 // Aceita "1.234,56", "1234.56", "-500".
 const lerNumero = (txt) => {
@@ -27,7 +34,9 @@ const lerNumero = (txt) => {
   return Number.isFinite(n) ? n : NaN
 }
 
-export default function Orcamentos() {
+// embutido: dentro da aba Planejamento da DRE Gerencial (sem título próprio e sem margem de página).
+// empresaIdsExt / anoExt: vêm de Empresas e Data do cabeçalho da DRE Gerencial — aí a tela não mostra seletor próprio.
+export default function Orcamentos({ embutido = false, empresaIdsExt = null, anoExt = null }) {
   const { hasActionOrDefault, userNome } = useAuth()
   const canEdit = hasActionOrDefault(MENU, 'editar')
 
@@ -38,7 +47,13 @@ export default function Orcamentos() {
   const [empresaIds, setEmpresaIds] = useState([]) // seletor em cascata (grupo › agrupamento › empresa)
   const empresaId = empresaIds[0] || '' // há empresa selecionada?
   const variasEmpresas = empresaIds.length > 1 // várias: soma os orçamentos e bloqueia a edição
-  const [ano, setAno] = useState(new Date().getFullYear())
+  // Planejamento abre sempre no ano atual; a lista tem os anos com orçamento + o atual + o próximo.
+  const proximoAno = new Date().getFullYear() + 1
+  const [ano, setAno] = useState(anoExt || proximoAno - 1)
+  const externo = Array.isArray(empresaIdsExt)
+  // Seletores do cabeçalho da DRE: acompanha empresas e ano escolhidos lá.
+  useEffect(() => { if (externo) setEmpresaIds(empresaIdsExt) }, [externo ? empresaIdsExt.join(',') : '']) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (anoExt) setAno(anoExt) }, [anoExt])
   const [linhas, setLinhas] = useState([])
   const [contas, setContas] = useState([])
   const [carregando, setCarregando] = useState(true)
@@ -56,17 +71,21 @@ export default function Orcamentos() {
   const [editando, setEditando] = useState(null) // { linhaId, mes, texto }
   const [salvandoCel, setSalvandoCel] = useState(null)
   const [incluirAberto, setIncluirAberto] = useState(false)
-  const [modalCentro, setModalCentro] = useState(null) // { linha, crVisualId, onde: 'CONTA' | 'LINHA', salvando, erro }
+  const [centros, setCentros] = useState([]) // Centro de Resultado (Sigla/Fisco → PARA), para o real do Razão
+  const [realizadoAnt, setRealizadoAnt] = useState([]) // Livro Razão do ano anterior (ctb_realizado)
+  const [menuAtalhos, setMenuAtalhos] = useState(false) // engrenagem ao lado de Incluir Conta
+  const [centroVirtual, setCentroVirtual] = useState(() => new Map()) // id da linha "sem meta" → centro escolhido
+  const [modalCentro, setModalCentro] = useState(null) // { linha, crVisualId, salvando, erro } — centro da linha do orçamento
 
   useEffect(() => {
     (async () => {
       try {
-        const [e, v, d, a] = await Promise.all([apiService.getEmpresas(), apiService.getCtbCrVisuais(), apiService.getCtbDreLinhas(), apiService.getCtbOrcamentoAnos()])
+        const [e, v, d, a, cr] = await Promise.all([apiService.getEmpresas(), apiService.getCtbCrVisuais(), apiService.getCtbDreLinhas(), apiService.getCtbOrcamentoAnos(), apiService.getCtbCentrosResultado()])
+        setCentros(cr)
         setEmpresas(e.filter(x => x.ativo !== false).sort((x, y) => nomeEmpresa(x).localeCompare(nomeEmpresa(y), 'pt-BR')))
         setCrVisuais(v)
         setLinhasDre(d)
-        setAnos(a)
-        if (a.length && !a.includes(new Date().getFullYear())) setAno(a[a.length - 1])
+        setAnos([...new Set([...a, proximoAno - 1, proximoAno])].sort((x, y) => x - y))
       } catch (err) {
         setErro(err.message || String(err))
       } finally {
@@ -76,20 +95,63 @@ export default function Orcamentos() {
   }, [])
 
   const carregarEmpresa = async () => {
-    if (!empresaIds.length) { setLinhas([]); setContas([]); return }
+    if (!empresaIds.length) { setLinhas([]); setContas([]); setRealizadoAnt([]); return }
     setCarregandoEmpresa(true)
     setErro(null)
     try {
-      const res = await Promise.all(empresaIds.map(id => Promise.all([apiService.getCtbOrcamentoLinhas(id, ano), apiService.getCtbPlanoContas(id)])))
+      const [res, real] = await Promise.all([
+        Promise.all(empresaIds.map(id => Promise.all([apiService.getCtbOrcamentoLinhas(id, ano), apiService.getCtbPlanoContas(id)]))),
+        // realizado do ano anterior numa chamada só (função ctb_dre_dados) — em páginas de 1.000 estourava o tempo do banco
+        apiService.getCtbDreDados(empresaIds, `${ano - 1}-01-01`, `${ano - 1}-12-01`).then(d => d.realizado),
+      ])
       setLinhas(res.flatMap(r => r[0]))
       setContas(res.flatMap(r => r[1]))
+      setRealizadoAnt(real)
     } catch (err) {
       setErro(err.message || String(err))
     } finally {
       setCarregandoEmpresa(false)
     }
   }
-  useEffect(() => { carregarEmpresa(); setAlerta(''); setFiltroCentro(''); setFiltroDre(''); setFiltroConta('') }, [empresaIds.join(','), ano]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setLinhas([]); setRealizadoAnt([]); setCentroVirtual(new Map()); carregarEmpresa(); setAlerta(''); setFiltroCentro(''); setFiltroDre(''); setFiltroConta('') }, [empresaIds.join(','), ano]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Atualizar realizado (mesmo botão da DRE): lê no SharePoint só os arquivos do Razão novos ou alterados
+  // e, ao terminar, recarrega o Real do ano anterior desta tela.
+  const [leitura, setLeitura] = useState(null) // { rodando, feitos, total }
+  const [ultimaLeitura, setUltimaLeitura] = useState(null)
+  const poll = useRef(null)
+  const modoRef = useRef(false) // em modo Editar? (a leitura do Razão não recarrega a tela no meio da digitação)
+  const recarregarDepois = useRef(false)
+  // Uma leitura por vez: quem clicar primeiro inicia; os demais botões (aqui e na DRE, de qualquer usuário)
+  // ficam travados acompanhando o andamento dessa mesma leitura.
+  const acompanhar = () => {
+    clearInterval(poll.current)
+    poll.current = setInterval(async () => {
+      const st = await apiService.statusCtbRealizado().catch(() => null)
+      if (!st) return
+      setLeitura(st)
+      if (!st.rodando) {
+        clearInterval(poll.current)
+        setUltimaLeitura(await apiService.getCtbRealizadoUltimaLeitura().catch(() => null))
+        if (modoRef.current) recarregarDepois.current = true // recarrega ao Salvar/Cancelar
+        else carregarEmpresa()
+      }
+    }, 3000)
+  }
+  useEffect(() => {
+    apiService.getCtbRealizadoUltimaLeitura().then(setUltimaLeitura).catch(() => {})
+    apiService.statusCtbRealizado().then(st => { if (st?.rodando) { setLeitura(st); acompanhar() } }).catch(() => {})
+    return () => clearInterval(poll.current)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const lerRazao = async () => {
+    try {
+      const st = await apiService.sincronizarCtbRealizado()
+      setLeitura(st)
+      if (!st?.rodando && st?.erros?.length) { setErro(st.erros[0]); return }
+      acompanhar()
+    } catch (err) { setErro(err.message || String(err)) }
+  }
+  const fmtDataHora = (d) => d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 
   const contaPorId = useMemo(() => new Map(contas.map(c => [c.id, c])), [contas])
   const visualPorId = useMemo(() => Object.fromEntries(crVisuais.map(v => [v.id, v])), [crVisuais])
@@ -104,22 +166,70 @@ export default function Orcamentos() {
     return null
   }
 
-  // Linhas montadas com os cadastros + valores do ano por mês.
-  const montadas = useMemo(() => linhas.map(l => {
+  // Real do ano anterior (Livro Razão) por empresa × conta × Centro de Resultado (PARA).
+  const realPorChave = useMemo(() => {
+    const contaPorDig = new Map()
+    for (const c of contas) { const k = c.empresa_id + '|' + digitos(c.codigo); const a = contaPorDig.get(k); if (!a || (c.tipo === 'ANALITICA' && a.tipo !== 'ANALITICA')) contaPorDig.set(k, c) }
+    const centroPorSigla = new Map()
+    for (const c of centros) for (const e of c.empresa_ids || []) if (c.sigla && c.cr_visual_id && !centroPorSigla.has(e + '|' + c.sigla)) centroPorSigla.set(e + '|' + String(c.sigla).trim(), c.cr_visual_id)
+    const m = new Map()
+    for (const r of realizadoAnt) {
+      const conta = contaPorDig.get(r.empresa_id + '|' + r.conta_digitos)
+      if (!conta) continue
+      const centroId = (r.centro_texto && centroPorSigla.get(r.empresa_id + '|' + r.centro_texto)) || conta.cr_visual_id || null
+      const k = r.empresa_id + '|' + conta.id + '|' + (centroId || '')
+      if (!m.has(k)) m.set(k, { conta, centroId, empresa_id: r.empresa_id, real: zeros() })
+      m.get(k).real[Number(String(r.competencia).slice(5, 7)) - 1] += Number(r.valor) || 0
+    }
+    return m
+  }, [realizadoAnt, contas, centros])
+
+  // Linhas montadas com os cadastros + valores do ano por mês (+ real do ano anterior).
+  const montadas = useMemo(() => {
+    const usadas = new Set()
+    const lista = linhas.map(l => {
     const conta = l.conta_id ? contaPorId.get(l.conta_id) : null
     const centroId = l.cr_visual_id || conta?.cr_visual_id || null
     const valores = Array(12).fill(0)
     for (const v of l.ctb_orcamento_valores || []) valores[Number(v.competencia.slice(5, 7)) - 1] = Number(v.valor)
+    const chave = l.empresa_id + '|' + l.conta_id + '|' + (centroId || '')
+    usadas.add(chave)
+    const real = realPorChave.get(chave)?.real || zeros()
     return {
-      ...l, conta, valores,
-      total: valores.reduce((s, v) => s + v, 0),
+      ...l, conta, valores, real,
+      total: valores.reduce((s, v) => s + v, 0), totalReal: real.reduce((s, v) => s + v, 0),
       centroId, centroDaConta: !l.cr_visual_id && !!conta?.cr_visual_id,
       dre: conta ? grupoDre(conta) : null,
+      semMeta: !valores.some(v => v), // linha de outro ano, sem valor neste ano
     }
-  }).filter(l => l.total !== 0 || l.valores.some(v => v)), [linhas, contaPorId, drePorId]) // eslint-disable-line react-hooks/exhaustive-deps
+    // linha sem valor no ano fica se a conta teve real no ano anterior (aparece "sem meta" para digitar)
+    }).filter(l => l.valores.some(v => v) || l.real.some(v => Math.abs(v) >= 1))
+    // Contas que tiveram real no ano anterior e ainda não têm meta: UMA linha por conta (real de todos os centros somado),
+    // SEM centro — o usuário escolhe o Centro de Resultado (02/12/2026: centro escolhido do zero, não vem do Razão).
+    // A linha só é gravada no 1º valor salvo (linha sem valor não fica no banco).
+    const contaComLinha = new Set(lista.map(l => l.empresa_id + '|' + l.conta_id))
+    const porConta = new Map()
+    for (const r of realPorChave.values()) {
+      const k = r.empresa_id + '|' + r.conta.id
+      if (!porConta.has(k)) porConta.set(k, { conta: r.conta, empresa_id: r.empresa_id, real: zeros() })
+      r.real.forEach((v, i) => { porConta.get(k).real[i] += v })
+    }
+    for (const [k, r] of porConta) {
+      // só sugere meta para conta com realizado de verdade (≥ R$ 1 em algum mês); sem realizado → botão Incluir Conta
+      if (contaComLinha.has(k) || !r.real.some(v => Math.abs(v) >= 1)) continue
+      const id = 'novo:' + k
+      const centroId = centroVirtual.get(id) || null
+      lista.push({
+        id, virtual: true, empresa_id: r.empresa_id, conta_id: r.conta.id, conta: r.conta,
+        conta_codigo: r.conta.codigo, conta_descricao: r.conta.descricao, cr_visual_id: centroId, centroId,
+        centroDaConta: false, valores: zeros(), real: r.real, total: 0, totalReal: r.real.reduce((s, v) => s + v, 0), dre: grupoDre(r.conta),
+      })
+    }
+    return lista
+  }, [linhas, contaPorId, drePorId, realPorChave, centroVirtual]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const semCentro = montadas.filter(l => !l.centroId)
-  const semConta = montadas.filter(l => !l.conta)
+  const semCentro = montadas.filter(l => !l.virtual && !l.centroId)
+  const semConta = montadas.filter(l => !l.virtual && !l.conta)
   useEffect(() => {
     if (alerta === 'sem_centro' && !semCentro.length) setAlerta('')
     if (alerta === 'sem_conta' && !semConta.length) setAlerta('')
@@ -172,10 +282,12 @@ export default function Orcamentos() {
     const m = new Map()
     for (const l of visiveisBase) {
       const k = l.conta_codigo + '|' + (l.centroId || '')
-      if (!m.has(k)) m.set(k, { ...l, id: 'ag:' + k, agregada: true, centroDaConta: false, valores: Array(12).fill(0), total: 0, qtdEmpresas: new Set() })
+      if (!m.has(k)) m.set(k, { ...l, id: 'ag:' + k, agregada: true, virtual: false, centroDaConta: false, valores: zeros(), real: zeros(), total: 0, totalReal: 0, qtdEmpresas: new Set() })
       const a = m.get(k)
       l.valores.forEach((v, i) => { a.valores[i] += v })
+      l.real.forEach((v, i) => { a.real[i] += v })
       a.total += l.total
+      a.totalReal += l.totalReal
       a.qtdEmpresas.add(l.empresa_id)
     }
     return [...m.values()]
@@ -193,6 +305,8 @@ export default function Orcamentos() {
 
   const totaisMes = useMemo(() => MESES.map((_, m) => visiveis.reduce((s, l) => s + l.valores[m], 0)), [visiveis])
   const totalGeral = totaisMes.reduce((s, v) => s + v, 0)
+  const totaisReal = useMemo(() => MESES.map((_, m) => visiveis.reduce((s, l) => s + (l.real?.[m] || 0), 0)), [visiveis])
+  const totalGeralReal = totaisReal.reduce((s, v) => s + v, 0)
 
   // ── Árvore do Plano de Contas ─────────────────────────────────────────────
   // Cada linha do orçamento fica embaixo da sua conta; sintéticas somam tudo o que está abaixo.
@@ -216,8 +330,7 @@ export default function Orcamentos() {
   const normNome = (t) => String(t || '').replace(/\(\s*[-=+]\s*\)|%/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase()
   const montarModeloDre = () => {
     const ordenadas = [...linhasDre].filter(d => d.ativo !== false).sort((a, b) => a.ordem - b.ordem)
-    const zeros = () => Array(12).fill(0)
-    const somaEm = (alvo, valores) => valores.forEach((v, i) => { alvo[i] += v })
+    const somaEm = (alvo, valores) => (valores || []).forEach((v, i) => { alvo[i] += v })
     // vinculada de cada linha do orçamento
     const porDre = new Map() // dreId → Map(vincId → { conta, valores, subs: Map(contaId → { conta, valores, linhas }) })
     const semDre = []
@@ -228,40 +341,44 @@ export default function Orcamentos() {
       const dreId = vinc.linha_dre_id
       if (!porDre.has(dreId)) porDre.set(dreId, new Map())
       const g = porDre.get(dreId)
-      if (!g.has(vinc.codigo)) g.set(vinc.codigo, { conta: vinc, valores: zeros(), subs: new Map() })
+      if (!g.has(vinc.codigo)) g.set(vinc.codigo, { conta: vinc, valores: zeros(), real: zeros(), subs: new Map() })
       const gv = g.get(vinc.codigo)
-      somaEm(gv.valores, l.valores)
-      if (!gv.subs.has(l.conta.codigo)) gv.subs.set(l.conta.codigo, { conta: l.conta, valores: zeros(), linhas: [] })
+      somaEm(gv.valores, l.valores); somaEm(gv.real, l.real)
+      if (!gv.subs.has(l.conta.codigo)) gv.subs.set(l.conta.codigo, { conta: l.conta, valores: zeros(), real: zeros(), linhas: [] })
       const sub = gv.subs.get(l.conta.codigo)
-      somaEm(sub.valores, l.valores)
+      somaEm(sub.valores, l.valores); somaEm(sub.real, l.real)
       sub.linhas.push(l)
     }
-    // valores de cada linha da DRE
-    const valorDre = new Map()
-    const acumulado = zeros()
-    for (const d of ordenadas) {
-      if (d.tipo === 'A') {
-        const v = zeros()
-        for (const gv of (porDre.get(d.id) || new Map()).values()) somaEm(v, gv.valores)
-        somaEm(acumulado, v)
-        valorDre.set(d.id, v)
-      } else if (d.tipo === 'ST') valorDre.set(d.id, [...acumulado])
-    }
+    // valores de cada linha da DRE — calculados para a meta (valores) e para o real do ano anterior (real)
     const porNome = new Map()
     for (const d of ordenadas) if (d.tipo === 'A' || d.tipo === 'ST') { const k = normNome(d.descricao); if (!porNome.has(k) || d.tipo === 'ST') porNome.set(k, d) }
-    for (const d of ordenadas) {
-      if (d.tipo !== 'PCT') continue
-      const m = String(d.formula || '').match(/\(\s*(.+?)\s*\/\s*(.+?)\s*\)/)
-      const num = m && porNome.get(normNome(m[1])), den = m && porNome.get(normNome(m[2]))
-      valorDre.set(d.id, num && den ? valorDre.get(num.id).map((v, i) => { const b = valorDre.get(den.id)[i]; return b ? (v / b) * 100 : null }) : Array(12).fill(null))
+    const calcular = (campo) => {
+      const valorDre = new Map()
+      const acumulado = zeros()
+      for (const d of ordenadas) {
+        if (d.tipo === 'A') {
+          const v = zeros()
+          for (const gv of (porDre.get(d.id) || new Map()).values()) somaEm(v, gv[campo])
+          somaEm(acumulado, v)
+          valorDre.set(d.id, v)
+        } else if (d.tipo === 'ST') valorDre.set(d.id, [...acumulado])
+      }
+      for (const d of ordenadas) {
+        if (d.tipo !== 'PCT') continue
+        const m = String(d.formula || '').match(/\(\s*(.+?)\s*\/\s*(.+?)\s*\)/)
+        const num = m && porNome.get(normNome(m[1])), den = m && porNome.get(normNome(m[2]))
+        valorDre.set(d.id, num && den ? valorDre.get(num.id).map((v, i) => { const b = valorDre.get(den.id)[i]; return b ? (v / b) * 100 : null }) : Array(12).fill(null))
+      }
+      const totalPct = (d) => {
+        const m = String(d.formula || '').match(/\(\s*(.+?)\s*\/\s*(.+?)\s*\)/)
+        const num = m && porNome.get(normNome(m[1])), den = m && porNome.get(normNome(m[2]))
+        if (!num || !den) return null
+        const a = valorDre.get(num.id).reduce((s, v) => s + v, 0), b = valorDre.get(den.id).reduce((s, v) => s + v, 0)
+        return b ? (a / b) * 100 : null
+      }
+      return { valorDre, totalPct }
     }
-    const totalPct = (d) => {
-      const m = String(d.formula || '').match(/\(\s*(.+?)\s*\/\s*(.+?)\s*\)/)
-      const num = m && porNome.get(normNome(m[1])), den = m && porNome.get(normNome(m[2]))
-      if (!num || !den) return null
-      const a = valorDre.get(num.id).reduce((s, v) => s + v, 0), b = valorDre.get(den.id).reduce((s, v) => s + v, 0)
-      return b ? (a / b) * 100 : null
-    }
+    const meta = calcular('valores'), realC = calcular('real')
     const ordCentro = (a, b) => (visualPorId[a.centroId]?.descricao || '~').localeCompare(visualPorId[b.centroId]?.descricao || '~', 'pt-BR')
     const ordConta = (a, b) => a.conta.codigo.localeCompare(b.conta.codigo, 'pt-BR', { numeric: true })
     const saida = []
@@ -274,29 +391,33 @@ export default function Orcamentos() {
         }
         const k = 'sub:' + sub.conta.codigo
         const unica = sub.linhas.length === 1 ? sub.linhas[0] : null
-        saida.push({ tipo: 'conta', key: k, chave: k, conta: sub.conta, nivel, valores: sub.valores, total: sub.valores.reduce((s, v) => s + v, 0), linhaUnica: unica, qtdCentros: sub.linhas.length, temFilhos: sub.linhas.length > 1, aberta: aberto(k) })
+        saida.push({ tipo: 'conta', key: k, chave: k, conta: sub.conta, nivel, valores: sub.valores, total: sub.valores.reduce((s, v) => s + v, 0), real: sub.real, totalReal: sub.real.reduce((s, v) => s + v, 0), linhaUnica: unica, qtdCentros: sub.linhas.length, temFilhos: sub.linhas.length > 1, aberta: aberto(k) })
         if (!unica && aberto(k)) for (const l of sub.linhas.sort(ordCentro)) saida.push({ tipo: 'linha', key: l.id, linha: l, nivel: nivel + 1 })
       }
     }
     for (const d of ordenadas) {
-      if (d.tipo === 'NA') { saida.push({ tipo: 'dre', key: 'dre:' + d.id, dre: d }); continue }
-      const valores = valorDre.get(d.id) || zeros()
+      // conta / Cód. Grupo DRE selecionado: só a linha da DRE dela, a conta e a subconta (sem subtotais, % e separadores)
+      const soDaConta = !!(filtroConta || filtroDre)
+      if (d.tipo === 'NA') { if (!soDaConta) saida.push({ tipo: 'dre', key: 'dre:' + d.id, dre: d }); continue }
+      const valores = meta.valorDre.get(d.id) || zeros()
+      const real = realC.valorDre.get(d.id) || zeros()
       const grupos = [...(porDre.get(d.id) || new Map()).values()].sort(ordConta)
       // filtrando: linha A sem nada que passe no filtro não aparece
       if (filtrandoArvore && d.tipo === 'A' && !grupos.length) continue
+      if (soDaConta && d.tipo !== 'A') continue
       const k = 'dre:' + d.id
-      saida.push({ tipo: 'dre', key: k, dre: d, valores, total: d.tipo === 'PCT' ? totalPct(d) : valores.reduce((s, v) => s + v, 0), temFilhos: grupos.length > 0, aberta: aberto(k) })
+      saida.push({ tipo: 'dre', key: k, dre: d, valores, real, total: d.tipo === 'PCT' ? meta.totalPct(d) : valores.reduce((s, v) => s + v, 0), totalReal: d.tipo === 'PCT' ? realC.totalPct(d) : real.reduce((s, v) => s + (v || 0), 0), temFilhos: grupos.length > 0, aberta: aberto(k) })
       if (!grupos.length || !aberto(k)) continue
       for (const gv of grupos) {
         const kv = 'vinc:' + gv.conta.codigo
-        saida.push({ tipo: 'conta', key: kv, chave: kv, conta: gv.conta, nivel: 1, valores: gv.valores, total: gv.valores.reduce((s, v) => s + v, 0), linhaUnica: null, qtdCentros: 0, temFilhos: true, aberta: aberto(kv) })
+        saida.push({ tipo: 'conta', key: kv, chave: kv, conta: gv.conta, nivel: 1, valores: gv.valores, total: gv.valores.reduce((s, v) => s + v, 0), real: gv.real, totalReal: gv.real.reduce((s, v) => s + v, 0), linhaUnica: null, qtdCentros: 0, temFilhos: true, aberta: aberto(kv) })
         if (aberto(kv)) pushSubs(gv, 2)
       }
     }
     if (semDre.length) {
-      const valores = zeros(); semDre.forEach(l => somaEm(valores, l.valores))
+      const valores = zeros(), real = zeros(); semDre.forEach(l => { somaEm(valores, l.valores); somaEm(real, l.real) })
       const k = 'dre:__sem'
-      saida.push({ tipo: 'semdre', key: k, valores, total: valores.reduce((s, v) => s + v, 0), aberta: aberto(k), qtd: semDre.length })
+      saida.push({ tipo: 'semdre', key: k, valores, real, total: valores.reduce((s, v) => s + v, 0), totalReal: real.reduce((s, v) => s + v, 0), aberta: aberto(k), qtd: semDre.length })
       if (aberto(k)) for (const l of [...semDre].sort((a, b) => a.conta_codigo.localeCompare(b.conta_codigo, 'pt-BR', { numeric: true }))) saida.push({ tipo: 'linha', key: l.id, linha: l, nivel: 1, mostrarConta: true })
     }
     return saida
@@ -356,12 +477,116 @@ export default function Orcamentos() {
       if (aberta) for (const l of foraDoPlano) saida.push({ tipo: 'linha', key: l.id, linha: l, nivel: 1 })
     }
     return saida
-  }, [exibicao, visiveis, contaPorId, filhosDe, abertas, filtrandoArvore, visualPorId, linhasDre]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [exibicao, visiveis, contaPorId, filhosDe, abertas, filtrandoArvore, filtroConta, filtroDre, visualPorId, linhasDre]) // eslint-disable-line react-hooks/exhaustive-deps
   const alternarConta = (id) => setAbertas(a => { const n = new Set(a); n.has(id) ? n.delete(id) : n.add(id); return n })
   const expandirTudo = () => setAbertas(new Set([...contas.flatMap(c => [c.id, 'vinc:' + c.codigo, 'sub:' + c.codigo]), ...linhasDre.map(d => 'dre:' + d.id), 'dre:__sem', '__fora']))
   const retrairTudo = () => setAbertas(new Set())
   // Modo DRE sempre abre recolhido (só as linhas da DRE): ao trocar de empresa, ano ou modo.
-  useEffect(() => { setAbertas(new Set()) }, [contas, exibicao])
+  // (não depende de "contas": recarregar depois de salvar não fecha a árvore)
+  useEffect(() => { setAbertas(new Set()) }, [empresaIds.join(','), ano, exibicao]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Editar / Salvar ───────────────────────────────────────────────────────
+  // Editar: toda célula da Meta vira campo (Tab passa para a próxima). Salvar grava tudo de uma vez; Cancelar descarta.
+  // O que foi digitado fica num ref (não redesenha a tabela a cada tecla).
+  const [modoEdicao, setModoEdicao] = useState(false)
+  const [soMeta, setSoMeta] = useState(false) // flag "Somente meta"
+  const [abaPlan, setAbaPlan] = useState('orcamento') // orcamento | resumo
+  // Resumo (gráficos): linhas da DRE mês a mês — Real do ano anterior × Meta do ano (todas as contas, sem os filtros da tela).
+  // Mesma regra do Orçamento: A = contas vinculadas; ST = acumulado das A acima; PCT = fórmula "(X / Y) * 100".
+  const resumoDre = useMemo(() => {
+    const ordenadas = [...linhasDre].filter(d => d.ativo !== false).sort((a, b) => a.ordem - b.ordem)
+    const somaA = new Map() // dreId → { meta: [12], real: [12] }
+    for (const l of montadas) {
+      let v = l.conta
+      for (let i = 0; v && i < 30 && !(v.linha_dre_id && drePorId[v.linha_dre_id]); i++) v = v.conta_pai_id ? contaPorId.get(v.conta_pai_id) : null
+      if (!v) continue
+      if (!somaA.has(v.linha_dre_id)) somaA.set(v.linha_dre_id, { meta: zeros(), real: zeros() })
+      const a = somaA.get(v.linha_dre_id)
+      l.valores.forEach((x, i) => { a.meta[i] += x || 0 })
+      ;(l.real || []).forEach((x, i) => { a.real[i] += x || 0 })
+    }
+    const val = new Map()
+    const acc = { meta: zeros(), real: zeros() }
+    for (const d of ordenadas) {
+      if (d.tipo === 'A') {
+        const a = somaA.get(d.id) || { meta: zeros(), real: zeros() }
+        a.meta.forEach((x, i) => { acc.meta[i] += x }); a.real.forEach((x, i) => { acc.real[i] += x })
+        val.set(d.id, { meta: a.meta, real: a.real })
+      } else if (d.tipo === 'ST') val.set(d.id, { meta: [...acc.meta], real: [...acc.real] })
+    }
+    const soma = (arr) => arr.reduce((t, x) => t + (x || 0), 0)
+    const porNome = new Map()
+    for (const d of ordenadas) if (d.tipo === 'A' || d.tipo === 'ST') { const k = normNome(d.descricao); if (!porNome.has(k) || d.tipo === 'ST') porNome.set(k, d) }
+    const saida = {}
+    for (const d of ordenadas) {
+      if (d.tipo === 'A' || d.tipo === 'ST') { const v = val.get(d.id); saida[d.codigo_grupo] = { ...v, totalMeta: soma(v.meta), totalReal: soma(v.real) }; continue }
+      if (d.tipo !== 'PCT') continue
+      const m = String(d.formula || '').match(/\(\s*(.+?)\s*\/\s*(.+?)\s*\)/)
+      const num = m && porNome.get(normNome(m[1])), den = m && porNome.get(normNome(m[2]))
+      if (!num || !den) continue
+      const N = val.get(num.id), D = val.get(den.id)
+      const mes = (c) => N[c].map((x, i) => (D[c][i] ? (x / D[c][i]) * 100 : null))
+      const tot = (c) => (soma(D[c]) ? (soma(N[c]) / soma(D[c])) * 100 : null)
+      saida[d.codigo_grupo] = { meta: mes('meta'), real: mes('real'), totalMeta: tot('meta'), totalReal: tot('real') }
+    }
+    return saida
+  }, [montadas, linhasDre, drePorId, contaPorId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { modoRef.current = modoEdicao }, [modoEdicao])
+  // fechar/atualizar a aba do navegador com valores não salvos: o navegador pergunta antes
+  useEffect(() => {
+    if (!modoEdicao) return
+    const aviso = (e) => { if (rascunho.current.size) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', aviso)
+    return () => window.removeEventListener('beforeunload', aviso)
+  }, [modoEdicao])
+  // trocar empresa ou ano no meio da edição: confirma antes de descartar o que foi digitado
+  const podeSairDaEdicao = async () => !modoEdicao || !rascunho.current.size || await confirmar('Há valores digitados e não salvos. Trocar e descartar?')
+  const [salvandoTudo, setSalvandoTudo] = useState(false)
+  const rascunho = useRef(new Map()) // `${linhaId}|${mes}` → texto digitado
+  const [qtdAlteradas, setQtdAlteradas] = useState(0)
+  useEffect(() => { setModoEdicao(false); rascunho.current = new Map(); setQtdAlteradas(0) }, [empresaIds.join(','), ano]) // eslint-disable-line react-hooks/exhaustive-deps
+  const iniciarEdicao = () => { rascunho.current = new Map(); setQtdAlteradas(0); setEditando(null); setModoEdicao(true) }
+  const cancelarEdicao = async () => {
+    if (rascunho.current.size && !await confirmar('Descartar os valores digitados e não salvar?')) return
+    rascunho.current = new Map(); setQtdAlteradas(0); setModoEdicao(false)
+    if (recarregarDepois.current) { recarregarDepois.current = false; carregarEmpresa() }
+  }
+  const salvarTudo = async () => {
+    const porLinha = new Map() // linhaId → { linha, mapa }
+    for (const [k, texto] of rascunho.current) {
+      const i = k.lastIndexOf('|')
+      const linhaId = k.slice(0, i), mes = Number(k.slice(i + 1))
+      const linha = montadas.find(l => l.id === linhaId)
+      if (!linha) continue
+      const valor = lerNumero(texto)
+      if (Number.isNaN(valor)) { setErro(`Valor inválido em ${linha.conta_codigo} (${MESES[mes]}): "${texto}"`); return }
+      if (valor === (linha.valores[mes] || 0)) continue
+      if (!porLinha.has(linhaId)) porLinha.set(linhaId, { linha, mapa: {} })
+      porLinha.get(linhaId).mapa[competencia(ano, mes)] = valor
+    }
+    if (!porLinha.size) { rascunho.current = new Map(); setQtdAlteradas(0); setModoEdicao(false); return }
+    // meta nova precisa de Centro de Resultado escolhido
+    const semCentroNovas = [...porLinha.values()].filter(({ linha, mapa }) => linha.virtual && !linha.centroId && Object.values(mapa).some(v => v))
+    if (semCentroNovas.length) {
+      setErro(`Defina o Centro de Resultado antes de salvar: ${semCentroNovas.slice(0, 5).map(x => x.linha.conta_codigo).join(', ')}${semCentroNovas.length > 5 ? ` e mais ${semCentroNovas.length - 5}` : ''}.`)
+      return
+    }
+    setSalvandoTudo(true); setErro(null)
+    try {
+      for (const { linha, mapa } of porLinha.values()) {
+        if (linha.virtual) {
+          if (Object.values(mapa).some(v => v)) await apiService.incluirCtbOrcamentoLinha({ empresaId: linha.empresa_id, conta: linha.conta, crVisual: visualPorId[linha.centroId] || null, valores: mapa }, userNome)
+        } else await apiService.salvarCtbOrcamentoValoresLinha(linha.id, mapa, userNome)
+      }
+      rascunho.current = new Map(); setQtdAlteradas(0); setModoEdicao(false)
+      recarregarDepois.current = false
+      await carregarEmpresa()
+    } catch (err) {
+      setErro('Erro ao salvar: ' + (err.message || String(err)))
+    } finally {
+      setSalvandoTudo(false)
+    }
+  }
 
   // Grava um mês (valor vazio/zero apaga o mês). Atualiza só o estado local.
   const salvarCelula = async () => {
@@ -374,6 +599,22 @@ export default function Orcamentos() {
     setSalvandoCel(`${linhaId}|${mes}`)
     try {
       const comp = competencia(ano, mes)
+      if (linha.virtual) {
+        if (!valor) return
+        const crVisual = visualPorId[linha.centroId] || null
+        const { linhaId: novoId } = await apiService.incluirCtbOrcamentoLinha({ empresaId: linha.empresa_id, conta: linha.conta, crVisual, valores: { [comp]: valor } }, userNome)
+        // Sem recarregar a tela (não fecha a árvore nem perde a célula seguinte): a linha "sem meta" vira linha gravada no estado local.
+        const valorGravado = { competencia: comp, valor }
+        setLinhas(ls => ls.some(l => l.id === novoId)
+          ? ls.map(l => l.id !== novoId ? l : { ...l, ctb_orcamento_valores: [...(l.ctb_orcamento_valores || []).filter(v => v.competencia !== comp), valorGravado] })
+          : [...ls, {
+            id: novoId, empresa_id: linha.empresa_id, conta_id: linha.conta.id, conta_codigo: linha.conta.codigo, conta_descricao: linha.conta.descricao,
+            cr_visual_id: crVisual?.id || null, centro_texto: crVisual?.descricao || '', ctb_orcamento_valores: [valorGravado],
+          }])
+        // se já clicou em outro mês da mesma linha, a edição segue na linha gravada
+        setEditando(e => e?.linhaId === linhaId ? { ...e, linhaId: novoId } : e)
+        return
+      }
       const gravado = await apiService.salvarCtbOrcamentoValor(linhaId, comp, valor, userNome)
       setLinhas(ls => ls.map(l => {
         if (l.id !== linhaId) return l
@@ -387,29 +628,26 @@ export default function Orcamentos() {
     }
   }
 
-  const abrirCentro = (linha) => setModalCentro({
-    linha, crVisualId: linha.centroId || '',
-    // Sem centro na linha: o natural é definir na conta (vale para todas as linhas dela sem centro).
-    onde: linha.cr_visual_id || !linha.conta ? 'LINHA' : 'CONTA', salvando: false, erro: null,
-  })
+
+  // Centro de Resultado é sempre da linha do orçamento (a mesma conta pode ter vários centros, uma linha cada).
+  const abrirCentro = (linha) => setModalCentro({ linha, crVisualId: linha.centroId || '', salvando: false, erro: null })
   const salvarCentro = async () => {
-    const { linha, crVisualId, onde } = modalCentro
+    const { linha, crVisualId } = modalCentro
     if (!crVisualId) { setModalCentro(m => ({ ...m, erro: 'Escolha o Centro de Resultado.' })); return }
+    if (linha.virtual) {
+      setCentroVirtual(m => new Map(m).set(linha.id, crVisualId))
+      setModalCentro(null)
+      return
+    }
     setModalCentro(m => ({ ...m, salvando: true, erro: null }))
     try {
-      if (onde === 'CONTA') {
-        await apiService.definirCrVisualConta(linha.conta_id, crVisualId)
-        setContas(cs => cs.map(c => c.id === linha.conta_id ? { ...c, cr_visual_id: crVisualId } : c))
-      } else {
-        await apiService.definirCrVisualLinhaOrcamento(linha.id, crVisualId)
-        setLinhas(ls => ls.map(l => l.id === linha.id ? { ...l, cr_visual_id: crVisualId } : l))
-      }
+      await apiService.definirCrVisualLinhaOrcamento(linha.id, crVisualId)
+      setLinhas(ls => ls.map(l => l.id === linha.id ? { ...l, cr_visual_id: crVisualId } : l))
       setModalCentro(null)
     } catch (err) {
       setModalCentro(m => ({ ...m, salvando: false, erro: err.message || String(err) }))
     }
   }
-  const qtdMesmaConta = modalCentro?.linha?.conta_id ? montadas.filter(l => l.conta_id === modalCentro.linha.conta_id && !l.cr_visual_id).length : 0
 
   const rotuloDre = (d) => d ? `${d.codigo_grupo} · ${d.descricao}` : <span className="text-slate-300">—</span>
   const textoConta = (l) => (
@@ -438,6 +676,19 @@ export default function Orcamentos() {
     if (!linha) return <td key={m} className={`p-2 text-right whitespace-nowrap font-semibold ${v < 0 ? 'text-red-600' : 'text-slate-700'}`} title={v ? fmtCompleto(v) : ''}>{fmt(v)}</td>
     const ed = editando?.linhaId === linha.id && editando?.mes === m
     const gravando = salvandoCel === `${linha.id}|${m}`
+    if (modoEdicao) {
+      const k = `${linha.id}|${m}`
+      return (
+        <td key={m} className="px-0.5 py-0.5">
+          <input defaultValue={rascunho.current.get(k) ?? (v ? String(v).replace('.', ',') : '')} disabled={salvandoTudo}
+            onChange={e => { const antes = rascunho.current.size; rascunho.current.set(k, e.target.value); if (rascunho.current.size !== antes) setQtdAlteradas(rascunho.current.size) }}
+            onFocus={e => e.target.select()}
+            className="w-full min-w-[64px] text-right text-[11px] px-1 py-1 border border-slate-300 rounded bg-amber-50/40 outline-none focus:border-blue-500 focus:bg-white" />
+        </td>
+      )
+    }
+    // fora do modo Editar: só leitura (o preenchimento é pelo botão Editar)
+    if (!ed && !gravando) return <td key={m} className={`p-2 text-right whitespace-nowrap ${v < 0 ? 'text-red-600' : ''}`} title={v ? fmtCompleto(v) : ''}>{fmt(v)}</td>
     return (
       <td key={m} className={`p-0 text-right whitespace-nowrap ${v < 0 ? 'text-red-600' : ''}`} title={v ? fmtCompleto(v) : ''}>
         {ed ? (
@@ -454,48 +705,173 @@ export default function Orcamentos() {
       </td>
     )
   })
+  // Uma linha da tabela vira três: Real do ano anterior (só leitura) / Meta (editável) / Var. %.
+  // info(rowSpan) = as 3 primeiras células (Cód. Grupo DRE, Conta, Centro) que ocupam as três linhas.
+  const trio = ({ key, classe = '', info, valores, real, linha, total, totalReal, pct = false }) => {
+    const fmtPct = (v) => v == null ? '' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'
+    const celReal = (v, i) => <td key={i} className="px-2 py-1 text-right whitespace-nowrap text-slate-400" title={v ? fmtCompleto(v) : ''}>{pct ? fmtPct(v) : fmt(v)}</td>
+    const celVar = (meta, rl, i) => {
+      if (pct) { const d = meta != null && rl != null ? meta - rl : null; return <td key={i} className={`px-2 py-0.5 text-right whitespace-nowrap text-[10px] font-semibold ${d == null ? '' : d >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{d == null ? '' : (d > 0 ? '+' : '') + d.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' p.p.'}</td> }
+      const v = meta ? variacao(meta, rl) : null
+      return <td key={i} className={`px-2 py-0.5 text-right whitespace-nowrap text-[10px] font-semibold ${v == null ? '' : v >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fmtVar(v)}</td>
+    }
+    const r = real || zeros()
+    // flag "Somente meta": só a linha da Meta (sem Real do ano anterior e sem Var. %)
+    if (soMeta) return [
+      <tr key={key + ':m'} className={`${classe} border-y border-slate-200`}>
+        {info(1)}
+        <td className="px-2 py-1 whitespace-nowrap text-[10px] font-bold text-indigo-700">Meta {ano}</td>
+        {pct ? valores.map((v, m) => <td key={m} className="p-2 text-right whitespace-nowrap font-semibold text-amber-700">{fmtPct(v)}</td>) : celulasValores(valores, linha)}
+        {pct ? <td className="p-2 text-right whitespace-nowrap font-bold text-amber-700">{fmtPct(total)}</td> : celulaTotal(total, true)}
+      </tr>,
+    ]
+    return [
+      <tr key={key + ':r'} className={`${classe} border-t border-slate-200`}>
+        {info(3)}
+        <td className="px-2 py-1 whitespace-nowrap text-[10px] font-semibold text-slate-400">Real {ano - 1}</td>
+        {r.map((v, i) => celReal(v, i))}
+        <td className="px-2 py-1 text-right whitespace-nowrap text-slate-400 font-semibold">{pct ? fmtPct(totalReal) : fmt(totalReal)}</td>
+      </tr>,
+      <tr key={key + ':m'} className={classe}>
+        <td className="px-2 py-1 whitespace-nowrap text-[10px] font-bold text-indigo-700">Meta {ano}</td>
+        {pct ? valores.map((v, m) => <td key={m} className="p-2 text-right whitespace-nowrap font-semibold text-amber-700">{fmtPct(v)}</td>) : celulasValores(valores, linha)}
+        {pct ? <td className="p-2 text-right whitespace-nowrap font-bold text-amber-700">{fmtPct(total)}</td> : celulaTotal(total, true)}
+      </tr>,
+      <tr key={key + ':v'} className={`${classe} border-b border-slate-200`}>
+        <td className="px-2 py-0.5 whitespace-nowrap text-[10px] text-slate-400">Var. %</td>
+        {valores.map((v, i) => celVar(v, r[i], i))}
+        {celVar(total, totalReal, 'T')}
+      </tr>,
+    ]
+  }
   const celulaTotal = (total, forte) => <td className={`p-2 text-right whitespace-nowrap ${forte ? 'font-bold' : ''} ${total < 0 ? 'text-red-600' : 'text-slate-800'}`} title={fmtCompleto(total)}>{fmt(total)}</td>
 
   return (
-    <div className="p-6 space-y-4 max-w-[1800px]">
-      {/* Título com Empresa e Ano na mesma linha, à direita. */}
-      <div className="border-b border-slate-200 pb-4 flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">Orçamentos</h1>
+    <div className={embutido ? 'space-y-4' : 'p-6 space-y-4 max-w-[1800px]'}>
+      {/* Linha do título: Planejamento à esquerda e Incluir Conta no canto direito. Abaixo, à direita: empresa, ano e atalhos. */}
+      <div className={`${embutido ? '' : 'border-b border-slate-200 pb-4'} space-y-3`}>
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-4">
+          {!embutido && <h1 className="text-xl font-bold text-slate-900 tracking-tight">Planejamento</h1>}
+          {!carregando && variasEmpresas && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
+              <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma empresa só.
+            </span>
+          )}
+        </div>
         {!carregando && (
-          <div className="flex items-center gap-3">
-            <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={setEmpresaIds} />
-            <select value={ano} onChange={e => setAno(Number(e.target.value))} className={`${INPUT.replace('w-full ', '')} w-auto pr-7`}>
-              {(anos.length ? anos : [ano]).map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-            {canEdit && (
-              <button type="button" onClick={() => setIncluirAberto(true)}
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm">
-                <Plus className="h-4 w-4" /> Incluir Conta
+          <div className="flex items-center gap-2 ml-auto">
+            <p className="text-[10px] text-slate-500 leading-tight text-right">
+              Realizado atualizado em:<br /><strong className="text-slate-700">{leitura?.rodando ? `lendo Razão ${leitura.feitos}/${leitura.total || '…'}` : fmtDataHora(ultimaLeitura)}</strong>
+            </p>
+            <button type="button" onClick={lerRazao} disabled={leitura?.rodando}
+              title="Atualizar realizado: lê os arquivos novos ou alterados do Livro Razão no SharePoint (só leitura)"
+              aria-label="Atualizar realizado"
+              className="flex items-center justify-center h-8 w-8 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed">
+              <RefreshCw className={`h-4 w-4 ${leitura?.rodando ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        )}
+        {!carregando && canEdit && (
+          <div className="flex items-center gap-2">
+            {/* Engrenagem: menu de ações (Incluir Conta) */}
+            <div className="relative">
+              <button type="button" onClick={() => setMenuAtalhos(v => !v)} title="Ações"
+                className="flex items-center justify-center h-8 w-8 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50">
+                <Settings className="h-4 w-4" />
               </button>
-            )}
+              {menuAtalhos && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setMenuAtalhos(false)} />
+                  <div className="absolute right-0 mt-1 z-40 w-48 bg-white border border-slate-200 rounded-lg shadow-lg p-1">
+                    <button type="button" onClick={() => { setMenuAtalhos(false); setIncluirAberto(true) }}
+                      className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                      <Plus className="h-3.5 w-3.5" /> Incluir Conta
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>
+        {!carregando && (
+          <div className="flex items-center justify-end gap-3 flex-wrap">
+            {!externo && <>
+              <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={async ids => { if (await podeSairDaEdicao()) setEmpresaIds(ids) }} />
+              <select value={ano} onChange={async e => { const novo = Number(e.target.value); if (await podeSairDaEdicao()) setAno(novo) }} className={`${INPUT.replace('w-full ', '')} w-auto pr-7`}>
+                {(anos.length ? anos : [ano]).map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </>}
+          </div>
+        )}
+      </div>
+
+      {/* Uma aba só (tipo pasta, mesmo modelo da DRE); a flag "Modo conta orçada" troca a visão */}
+      {!carregando && (
+        <div className="flex items-end justify-between gap-3 flex-wrap border-b-2 border-slate-200">
+          <div className="flex items-end gap-1">
+            {[['resumo', 'Resumo', BarChart3], ['orcamento', 'Orçamento', Landmark]].map(([v, rot, Icone]) => (
+              <button key={v} type="button" onClick={() => setAbaPlan(v)}
+                className={`inline-flex items-center gap-1.5 px-4 rounded-t-md border border-b-0 text-[11px] font-semibold uppercase transition-colors ${abaPlan === v
+                  ? 'py-2 bg-[#1a4d8f] border-[#1a4d8f] text-white shadow-sm'
+                  : 'py-1.5 bg-gradient-to-b from-white to-slate-100 border-slate-300 text-slate-500 hover:text-slate-800 hover:to-slate-50'}`}>
+                <Icone className="h-3.5 w-3.5" /> {rot}
+              </button>
+            ))}
+          </div>
+          {abaPlan === 'orcamento' && <div className="flex items-center gap-3 pb-1.5 ml-auto">
+          {canEdit && empresaId && !variasEmpresas && (modoEdicao ? (
+            <div className="flex items-center gap-2">
+              {qtdAlteradas > 0 && <span className="text-[10px] text-amber-700 font-semibold">{qtdAlteradas} célula(s) alterada(s)</span>}
+              <button type="button" onClick={cancelarEdicao} disabled={salvandoTudo}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                <X className="h-3.5 w-3.5" /> Cancelar
+              </button>
+              <button type="button" onClick={salvarTudo} disabled={salvandoTudo}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-60">
+                {salvandoTudo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Salvar
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={iniciarEdicao}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+              <Pencil className="h-3.5 w-3.5" /> Editar
+            </button>
+          ))}
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" checked={soMeta} onChange={e => setSoMeta(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-[#1a4d8f] focus:ring-0" />
+            Somente meta
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" checked={exibicao === 'orcadas'} onChange={e => setExibicao(e.target.checked ? 'orcadas' : 'dre')}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-[#1a4d8f] focus:ring-0" />
+            Modo conta orçada
+          </label>
+          </div>}
+        </div>
+      )}
 
       {carregando ? (
         <div className="text-sm text-slate-500">Carregando...</div>
       ) : (
         <>
-          <div className="flex items-center gap-3 flex-wrap">
-            {empresaId && (
+          {abaPlan === 'orcamento' && <div className="flex items-center gap-3 flex-wrap">
+            {(
               <select value={filtroDre} onChange={e => setFiltroDre(e.target.value)} className={`${INPUT.replace('w-full ', '')} w-auto pr-7 max-w-xs`}>
                 <option value="">Todos os Cód. Grupo DRE</option>
                 {dresUsados.map(d => <option key={d.id} value={d.id}>{d.codigo_grupo} · {d.descricao}</option>)}
                 {temSemDre && <option value="__sem">Sem Cód. Grupo DRE</option>}
               </select>
             )}
-            {empresaId && (
+            {(
               <select value={filtroConta} onChange={e => setFiltroConta(e.target.value)} className={`${INPUT.replace('w-full ', '')} w-auto pr-7 max-w-sm`}>
                 <option value="">Todas as contas</option>
                 {contasUsadas.map(([cod, desc]) => <option key={cod} value={cod}>{cod} - {desc}</option>)}
               </select>
             )}
-            {empresaId && (
+            {(
               <select value={filtroCentro} onChange={e => setFiltroCentro(e.target.value)} className={`${INPUT.replace('w-full ', '')} w-auto pr-7`}>
                 <option value="">Todos os centros de resultado</option>
                 {centrosUsados.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
@@ -514,46 +890,25 @@ export default function Orcamentos() {
                 <AlertTriangle className="h-3.5 w-3.5" /> {semConta.length} conta(s) fora do Plano de Contas
               </button>
             )}
-          </div>
-          {empresaId && (
-            <div className="flex items-center gap-3">
-              {/* Modo de exibição: botões (pedido do usuário). */}
-              <div className="flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-lg p-0.5 shrink-0">
-                {[['dre', 'Modo DRE'], ['orcadas', 'Modo Conta Orçada']].map(([v, rot]) => (
-                  <button key={v} type="button" onClick={() => setExibicao(v)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${exibicao === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-white/60'}`}>
-                    {rot}
-                  </button>
-                ))}
+            {/* Expandir / Recolher na linha dos seletores, à direita (só no Modo DRE) */}
+            {exibicao === 'dre' && !filtrandoArvore && (
+              <div className="flex items-center gap-1 ml-auto shrink-0">
+                <button type="button" onClick={expandirTudo} className="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
+                  <ChevronsUpDown className="h-3.5 w-3.5" /> Expandir
+                </button>
+                <button type="button" onClick={retrairTudo} className="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
+                  <ChevronsDownUp className="h-3.5 w-3.5" /> Recolher
+                </button>
               </div>
-              <div className="relative flex-1 max-w-2xl">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por código ou descrição da conta" className={`${INPUT} pl-8`} />
-              </div>
-              {exibicao === 'dre' && !filtrandoArvore && (
-                <div className="flex items-center gap-1 ml-auto shrink-0">
-                  <button type="button" onClick={expandirTudo} className="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
-                    <ChevronsUpDown className="h-3.5 w-3.5" /> Expandir tudo
-                  </button>
-                  <button type="button" onClick={retrairTudo} className="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
-                    <ChevronsDownUp className="h-3.5 w-3.5" /> Recolher tudo
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+            )}
+          </div>}
 
-          {variasEmpresas && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-800">
-              Somando o orçamento de <strong>{empresaIds.length} empresas</strong>. Para editar valores ou centro, selecione uma empresa só.
-            </div>
-          )}
           {erro && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-700">{erro}</div>}
 
-          {!empresaId ? (
-            <div className="bg-white rounded-lg border border-slate-200 p-8 text-center text-sm text-slate-400">Selecione a empresa para ver o orçamento.</div>
-          ) : carregandoEmpresa ? (
-            <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Carregando orçamento...</div>
+          {!empresaId && <div className="text-[11px] text-slate-400">Selecione a empresa para trazer os valores.</div>}
+          {carregandoEmpresa && <div className="flex items-center gap-2 text-[11px] text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando valores...</div>}
+          {abaPlan === 'resumo' ? (
+            <ResumoPlanejamento dados={resumoDre} ano={ano} />
           ) : (
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-auto max-h-[calc(100vh-260px)]">
               <table className="w-full text-left border-collapse text-[11px]">
@@ -568,13 +923,14 @@ export default function Orcamentos() {
                       <th className="p-2 whitespace-nowrap">Conta</th>
                       <th className="p-2 whitespace-nowrap">Centro de Resultado</th>
                     </>}
+                    <th className="p-2 whitespace-nowrap"></th>
                     {MESES.map(m => <th key={m} className="p-2 text-right whitespace-nowrap">{m}/{String(ano).slice(2)}</th>)}
                     <th className="p-2 text-right">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {visiveis.length === 0 ? (
-                    <tr><td colSpan={16} className="p-6 text-center text-slate-400">Nenhum orçamento {montadas.length ? 'com esse filtro' : `para ${ano}`}.</td></tr>
+                  {visiveis.length === 0 && exibicao !== 'dre' ? (
+                    <tr><td colSpan={17} className="p-6 text-center text-slate-400">Nenhum orçamento {montadas.length ? 'com esse filtro' : `para ${ano}`}.</td></tr>
                   ) : exibicao === 'lista' ? visiveis.map(l => (
                     <tr key={l.id} className="hover:bg-slate-50/70">
                       <td className="p-2 whitespace-nowrap text-slate-500">{rotuloDre(l.dre)}</td>
@@ -584,28 +940,31 @@ export default function Orcamentos() {
                       {celulaTotal(l.total, true)}
                     </tr>
                   )) : arvore.map(r => {
-                    if (r.tipo === 'linha') return (
-                      <tr key={r.key} className="hover:bg-slate-50/70 bg-white">
-                        <td className="p-2 whitespace-nowrap text-slate-500">{exibicao === 'dre' ? null : rotuloDre(r.linha.dre)}</td>
-                        <td className={`p-2 whitespace-nowrap ${r.mostrarConta ? 'text-slate-700' : 'text-slate-400'}`} style={r.nivel ? { paddingLeft: 8 + r.nivel * 18 + 22 } : undefined}>
+                    if (r.tipo === 'linha') return trio({
+                      key: r.key, classe: r.linha.virtual ? 'bg-sky-50/30' : 'bg-white',
+                      valores: r.linha.valores, real: r.linha.real, linha: r.linha, total: r.linha.total, totalReal: r.linha.totalReal,
+                      info: (rs) => <>
+                        <td rowSpan={rs} className="p-2 whitespace-nowrap text-slate-500 align-top">{exibicao === 'dre' ? null : rotuloDre(r.linha.dre)}</td>
+                        <td rowSpan={rs} className={`p-2 whitespace-nowrap align-top ${r.mostrarConta ? 'text-slate-700' : 'text-slate-400'}`} style={r.nivel ? { paddingLeft: 8 + r.nivel * 18 + 22 } : undefined}>
                           {r.linha.conta && !r.mostrarConta ? <span className="text-[10px]">↳ por centro</span> : textoConta(r.linha)}
+                          {(r.linha.virtual || r.linha.semMeta) && <span className="ml-1 text-[9px] font-bold uppercase text-sky-600" title="Teve real no ano anterior e ainda não tem meta">sem meta</span>}
                         </td>
-                        <td className="p-2 whitespace-nowrap">{celulaCentro(r.linha)}</td>
-                        {celulasValores(r.linha.valores, r.linha)}
-                        {celulaTotal(r.linha.total, false)}
-                      </tr>
-                    )
+                        <td rowSpan={rs} className="p-2 whitespace-nowrap align-top">{celulaCentro(r.linha)}</td>
+                      </>,
+                    })
                     if (r.tipo === 'dre') {
                       const d = r.dre
                       if (d.tipo === 'NA') return (
-                        <tr key={r.key}><td className="p-1.5 text-center font-mono text-slate-300">{d.codigo_grupo}</td><td className="p-1.5 text-slate-300 whitespace-nowrap" colSpan={15}>{d.descricao}</td></tr>
+                        <tr key={r.key}><td className="p-1.5 text-center font-mono text-slate-300">{d.codigo_grupo}</td><td className="p-1.5 text-slate-300 whitespace-nowrap" colSpan={16}>{d.descricao}</td></tr>
                       )
                       const pct = d.tipo === 'PCT'
                       const st = d.tipo === 'ST'
-                      return (
-                        <tr key={r.key} className={st ? 'bg-indigo-50/70' : pct ? 'bg-amber-50/40' : 'bg-slate-100/70'}>
-                          <td className="p-2 whitespace-nowrap font-mono font-bold text-slate-600 text-center">{d.codigo_grupo}</td>
-                          <td className="p-2 whitespace-nowrap font-bold text-slate-900" colSpan={2}>
+                      return trio({
+                        key: r.key, classe: st ? 'bg-indigo-50/70' : pct ? 'bg-amber-50/40' : 'bg-slate-100/70', pct,
+                        valores: r.valores, real: r.real, linha: null, total: r.total, totalReal: r.totalReal,
+                        info: (rs) => <>
+                          <td rowSpan={rs} className="p-2 whitespace-nowrap font-mono font-bold text-slate-600 text-center align-top">{d.codigo_grupo}</td>
+                          <td rowSpan={rs} className="p-2 whitespace-nowrap font-bold text-slate-900 align-top" colSpan={2}>
                             <span className="inline-flex items-center gap-1.5">
                               {r.temFilhos ? (
                                 <button type="button" onClick={() => alternarConta(r.key)} disabled={filtrandoArvore}
@@ -616,28 +975,21 @@ export default function Orcamentos() {
                               {d.descricao}
                             </span>
                           </td>
-                          {pct
-                            ? r.valores.map((v, m) => <td key={m} className="p-2 text-right whitespace-nowrap font-semibold text-amber-700">{v == null ? '' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'}</td>)
-                            : celulasValores(r.valores, null)}
-                          {pct
-                            ? <td className="p-2 text-right whitespace-nowrap font-bold text-amber-700">{r.total == null ? '' : r.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'}</td>
-                            : celulaTotal(r.total, true)}
-                        </tr>
-                      )
+                        </>,
+                      })
                     }
-                    if (r.tipo === 'semdre') return (
-                      <tr key={r.key} className="bg-amber-50/60">
-                        <td className="p-2" />
-                        <td className="p-2 whitespace-nowrap font-bold text-amber-800" colSpan={2}>
+                    if (r.tipo === 'semdre') return trio({
+                      key: r.key, classe: 'bg-amber-50/60', valores: r.valores, real: r.real, linha: null, total: r.total, totalReal: r.totalReal,
+                      info: (rs) => <>
+                        <td rowSpan={rs} className="p-2" />
+                        <td rowSpan={rs} className="p-2 whitespace-nowrap font-bold text-amber-800 align-top" colSpan={2}>
                           <button type="button" onClick={() => alternarConta(r.key)} className="inline-flex items-center gap-1.5">
                             <ChevronRight className={`h-3.5 w-3.5 transition-transform ${r.aberta ? 'rotate-90' : ''}`} />
                             Sem Cód. Grupo DRE ({r.qtd})
                           </button>
                         </td>
-                        {celulasValores(r.valores, null)}
-                        {celulaTotal(r.total, true)}
-                      </tr>
-                    )
+                      </>,
+                    })
                     if (r.tipo === 'fora') return (
                       <tr key={r.key} className="bg-red-50/60">
                         <td className="p-2" />
@@ -654,10 +1006,12 @@ export default function Orcamentos() {
                     )
                     const c = r.conta
                     const sintetica = c.tipo === 'SINTETICA'
-                    return (
-                      <tr key={r.key} className={`hover:bg-slate-50/70 ${sintetica ? 'bg-slate-50/60' : ''}`}>
-                        <td className="p-2 whitespace-nowrap text-slate-500">{exibicao === 'dre' ? null : rotuloDre(grupoDre(c))}</td>
-                        <td className={`p-2 whitespace-nowrap ${sintetica ? 'font-bold text-slate-900' : ''}`}>
+                    return trio({
+                      key: r.key, classe: sintetica ? 'bg-slate-50/60' : 'bg-white',
+                      valores: r.valores, real: r.real, linha: r.linhaUnica, total: r.total, totalReal: r.totalReal,
+                      info: (rs) => <>
+                        <td rowSpan={rs} className="p-2 whitespace-nowrap text-slate-500 align-top">{exibicao === 'dre' ? null : rotuloDre(grupoDre(c))}</td>
+                        <td rowSpan={rs} className={`p-2 whitespace-nowrap align-top ${sintetica ? 'font-bold text-slate-900' : ''}`}>
                           <span style={{ paddingLeft: r.nivel * 18 }} className="inline-flex items-center gap-1.5">
                             {r.temFilhos ? (
                               <button type="button" onClick={() => alternarConta(r.chave || c.id)} disabled={filtrandoArvore}
@@ -671,23 +1025,34 @@ export default function Orcamentos() {
                             <span><span className="font-mono text-slate-500 mr-1">{c.codigo} -</span>{c.descricao}</span>
                           </span>
                         </td>
-                        <td className="p-2 whitespace-nowrap">
+                        <td rowSpan={rs} className="p-2 whitespace-nowrap align-top">
                           {r.linhaUnica ? celulaCentro(r.linhaUnica)
                             : r.qtdCentros > 1 ? <span className="text-slate-500">{r.qtdCentros} centros</span> : null}
                         </td>
-                        {celulasValores(r.valores, r.linhaUnica)}
-                        {celulaTotal(r.total, true)}
-                      </tr>
-                    )
+                      </>,
+                    })
                   })}
                 </tbody>
                 {visiveis.length > 0 && (
                   <tfoot className="sticky bottom-0">
-                    <tr className="bg-slate-100 border-t border-slate-300 font-bold text-slate-800">
-                      <td className="p-2" colSpan={3}>Total ({visiveis.length} linha(s))</td>
+                    {/* "Somente meta": o Total também mostra só a Meta */}
+                    {!soMeta && <tr className="bg-slate-100 border-t border-slate-300 text-slate-500 font-semibold">
+                      <td className="p-2" colSpan={3} rowSpan={3}><span className="font-bold text-slate-800">Total</span></td>
+                      <td className="px-2 py-1 text-[10px]">Real {ano - 1}</td>
+                      {totaisReal.map((v, m) => <td key={m} className="px-2 py-1 text-right whitespace-nowrap" title={fmtCompleto(v)}>{fmt(v)}</td>)}
+                      <td className="px-2 py-1 text-right whitespace-nowrap" title={fmtCompleto(totalGeralReal)}>{fmt(totalGeralReal)}</td>
+                    </tr>}
+                    <tr className={`bg-slate-100 font-bold text-slate-800 ${soMeta ? 'border-t border-slate-300' : ''}`}>
+                      {soMeta && <td className="p-2" colSpan={3}><span className="font-bold text-slate-800">Total</span></td>}
+                      <td className="px-2 py-1 text-[10px] text-indigo-700">Meta {ano}</td>
                       {totaisMes.map((v, m) => <td key={m} className={`p-2 text-right whitespace-nowrap ${v < 0 ? 'text-red-600' : ''}`} title={fmtCompleto(v)}>{fmt(v)}</td>)}
                       <td className={`p-2 text-right whitespace-nowrap ${totalGeral < 0 ? 'text-red-600' : ''}`} title={fmtCompleto(totalGeral)}>{fmt(totalGeral)}</td>
                     </tr>
+                    {!soMeta && <tr className="bg-slate-100 text-[10px] font-semibold">
+                      <td className="px-2 py-0.5 text-slate-500">Var. %</td>
+                      {totaisMes.map((v, m) => { const x = v ? variacao(v, totaisReal[m]) : null; return <td key={m} className={`px-2 py-0.5 text-right ${x == null ? '' : x >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fmtVar(x)}</td> })}
+                      {(() => { const x = totalGeral ? variacao(totalGeral, totalGeralReal) : null; return <td className={`px-2 py-0.5 text-right ${x == null ? '' : x >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fmtVar(x)}</td> })()}
+                    </tr>}
                   </tfoot>
                 )}
               </table>
@@ -713,22 +1078,11 @@ export default function Orcamentos() {
             <span className="font-mono text-slate-500">{modalCentro.linha.conta_codigo}</span> — {modalCentro.linha.conta?.descricao || modalCentro.linha.conta_descricao}
           </p>
           <div className="flex flex-col gap-1.5">
-            <label className={LABEL}>Centro de Resultado (PARA) *</label>
+            <label className={LABEL}>Centro de Resultado *</label>
             <select value={modalCentro.crVisualId} onChange={e => setModalCentro(m => ({ ...m, crVisualId: e.target.value }))} className={INPUT}>
               <option value="">Selecione</option>
               {crVisuais.filter(v => v.ativo !== false || v.id === modalCentro.crVisualId).sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR')).map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
             </select>
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className={`flex items-start gap-2 text-xs cursor-pointer ${modalCentro.linha.conta ? 'text-slate-700' : 'text-slate-300 cursor-not-allowed'}`}>
-              <input type="radio" className="mt-0.5" disabled={!modalCentro.linha.conta} checked={modalCentro.onde === 'CONTA'} onChange={() => setModalCentro(m => ({ ...m, onde: 'CONTA' }))} />
-              <span><strong>Na conta (Plano de Contas)</strong> — vira o padrão da conta: esta e todas as linhas de orçamento dela sem centro assumem
-                {qtdMesmaConta > 0 && <> (hoje {qtdMesmaConta} linha(s) nesta empresa)</>}.</span>
-            </label>
-            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-              <input type="radio" className="mt-0.5" checked={modalCentro.onde === 'LINHA'} onChange={() => setModalCentro(m => ({ ...m, onde: 'LINHA' }))} />
-              <span><strong>Só nesta linha do orçamento</strong> — para quando a mesma conta é orçada em mais de um centro.</span>
-            </label>
           </div>
         </ModalForm>
       )}

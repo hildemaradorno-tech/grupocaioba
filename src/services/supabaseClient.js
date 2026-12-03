@@ -6774,18 +6774,23 @@ export const apiService = {
   },
 
   // Paginado: um plano do Dealer.net sozinho passa de 1.000 contas (limite por requisição do Supabase).
+  // Desempenho (02/12/2026): a 1ª página já traz o total; as demais são buscadas todas ao mesmo tempo
+  // (antes iam uma depois da outra — 11 idas ao banco em sequência para o plano de todas as empresas).
   getCtbPlanoContas: async (empresaId) => {
     const PAGE = 1000
-    const todas = []
-    for (let de = 0; ; de += PAGE) {
-      let q = supabase.from('ctb_plano_contas').select('*').order('codigo').order('id')
+    const pagina = (de, comTotal) => {
+      let q = supabase.from('ctb_plano_contas').select('*', comTotal ? { count: 'exact' } : undefined).order('codigo').order('id')
       if (empresaId) q = q.eq('empresa_id', empresaId)
-      const { data, error } = await q.range(de, de + PAGE - 1)
-      if (error) throw error
-      todas.push(...(data || []))
-      if (!data || data.length < PAGE) break
+      return q.range(de, de + PAGE - 1)
     }
-    return todas
+    const { data: primeira, count, error } = await pagina(0, true)
+    if (error) throw error
+    const total = count ?? (primeira?.length || 0)
+    const resto = []
+    for (let de = PAGE; de < total; de += PAGE) resto.push(pagina(de, false))
+    const outras = await Promise.all(resto)
+    for (const r of outras) if (r.error) throw r.error
+    return [...(primeira || []), ...outras.flatMap(r => r.data || [])]
   },
   // Plano de Contas › Atualizar do SharePoint: qual arquivo da pasta atende quais empresas + última atualização.
   getCtbPlanoContasArquivos: async () => {
@@ -7013,37 +7018,8 @@ export const apiService = {
   },
   // Centro de Resultado (PARA) só desta linha do orçamento.
   // ==================== GESTÃO › DRE GERENCIAL ====================
-  // Realizado (Livro Razão, somado por empresa × mês × conta × centro) do período. Paginado.
-  getCtbRealizado: async (empresaIds, de, ate) => {
-    const PAGE = 1000
-    const todas = []
-    for (let i = 0; ; i += PAGE) {
-      let q = supabase.from('ctb_realizado').select('empresa_id, competencia, conta_codigo, conta_digitos, centro_texto, valor')
-        .gte('competencia', de).lte('competencia', ate).order('id').range(i, i + PAGE - 1)
-      if (empresaIds?.length) q = q.in('empresa_id', empresaIds)
-      const { data, error } = await q
-      if (error) throw error
-      todas.push(...(data || []))
-      if (!data || data.length < PAGE) break
-    }
-    return todas
-  },
-  // Orçado do período (valores mensais com a linha: empresa, conta, centro). Paginado.
-  getCtbOrcamentoPeriodo: async (empresaIds, de, ate) => {
-    const PAGE = 1000
-    const todas = []
-    for (let i = 0; ; i += PAGE) {
-      let q = supabase.from('ctb_orcamento_valores')
-        .select('competencia, valor, ctb_orcamento_linhas!inner(empresa_id, conta_id, conta_codigo, cr_visual_id)')
-        .gte('competencia', de).lte('competencia', ate).order('id').range(i, i + PAGE - 1)
-      if (empresaIds?.length) q = q.in('ctb_orcamento_linhas.empresa_id', empresaIds)
-      const { data, error } = await q
-      if (error) throw error
-      todas.push(...(data || []))
-      if (!data || data.length < PAGE) break
-    }
-    return todas
-  },
+  // (getCtbRealizado / getCtbOrcamentoPeriodo em páginas de 1.000 foram retirados em 02/12/2026: estouravam o tempo do
+  // banco. Use getCtbDreDados, que traz realizado + orçado + plano numa chamada só.)
   // DRE Gerencial: realizado + orçado + plano de contas do período numa chamada só (função ctb_dre_dados, listas compactas).
   getCtbDreDados: async (empresaIds, de, ate) => {
     const { data, error } = await supabase.rpc('ctb_dre_dados', { p_empresas: empresaIds, p_de: de, p_ate: ate })
@@ -7085,6 +7061,21 @@ export const apiService = {
     return body.lancamentos || []
   },
 
+  // Planejamento: grava vários meses de uma linha existente de uma vez (atalhos Copiar Real / Aplicar %).
+  // valores = { 'AAAA-MM-01': número }; zero apaga o mês.
+  salvarCtbOrcamentoValoresLinha: async (linhaId, valores, usuario) => {
+    const agora = new Date().toISOString()
+    const gravar = Object.entries(valores).filter(([, v]) => Number(v) !== 0).map(([competencia, v]) => ({ linha_id: linhaId, competencia, valor: Number(v), atualizado_por: usuario || null, atualizado_em: agora }))
+    const apagar = Object.entries(valores).filter(([, v]) => Number(v) === 0).map(([c]) => c)
+    if (gravar.length) {
+      const { error } = await supabase.from('ctb_orcamento_valores').upsert(gravar, { onConflict: 'linha_id,competencia' })
+      if (error) throw error
+    }
+    if (apagar.length) {
+      const { error } = await supabase.from('ctb_orcamento_valores').delete().eq('linha_id', linhaId).in('competencia', apagar)
+      if (error) throw error
+    }
+  },
   // Incluir conta no orçamento pela tela: cria a linha (empresa × conta × centro) e grava os meses com valor.
   // valores = { 'AAAA-MM-01': número }. Sem nenhum valor não grava (linha vazia não fica no banco).
   incluirCtbOrcamentoLinha: async ({ empresaId, conta, crVisual, valores }, usuario) => {

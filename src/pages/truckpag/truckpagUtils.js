@@ -316,10 +316,13 @@ export function conciliarTitulosRepasses(titulos, repasses, tolerancia = TOLERAN
 //   posições 25-39 (15 dígitos) — Valor (saldo do título) em centavos, zero à esquerda — o
 //                                 Dealer.net não lê esse campo nessa configuração, mas mantém a
 //                                 mesma posição do arquivo de referência já aceito
+// `dataPagamentoIso` agora é só o fallback (título sem data própria, não deveria acontecer já
+// que vem sempre de um repasse vinculado) — pedido do usuário: cada título leva a Data Pagamento
+// do SEU repasse (t.data_pagamento), não uma data única escolhida na tela pra todos.
 export function gerarArquivoBaixaTitulos(titulos, dataPagamentoIso) {
-  const [ano, mes, dia] = String(dataPagamentoIso).split('-')
-  const ddmmaaaa = `${dia}${mes}${ano}`
   const linhas = titulos.map(t => {
+    const [ano, mes, dia] = String(t.data_pagamento || dataPagamentoIso).split('-')
+    const ddmmaaaa = `${dia}${mes}${ano}`
     const titulo = String(t.titulo_codigo ?? '').padStart(15, '0')
     const valorCentavos = Math.round((t.titulo_saldo ?? 0) * 100)
     const valor = String(valorCentavos).padStart(15, '0')

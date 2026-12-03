@@ -420,6 +420,9 @@ export default function TruckPagRepasses() {
         ...l.tituloEncontrado,
         titulo_saldo: Math.round(((anterior?.titulo_saldo || 0) + (l.valor_recebido || 0) - deducao) * 100) / 100,
         excedenteDeduzido: (anterior?.excedenteDeduzido || 0) + deducao,
+        // Data Pagamento de dentro do arquivo de repasses (por linha) — pedido do usuário, cada título
+        // vai com a sua própria data no arquivo de baixa, não a data única escolhida na tela.
+        data_pagamento: anterior?.data_pagamento || l.data_pagamento,
       })
     }
     return [...porCodigo.values()]

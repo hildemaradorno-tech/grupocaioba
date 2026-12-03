@@ -13,7 +13,8 @@ const FORM_VAZIO = { empresa_id: '', codigo: '', descricao: '', conta_reduzida: 
 // Tipo de Conta: em qual demonstrativo a conta entra.
 const DEMONSTRATIVOS = { DRE: { label: 'DRE', cor: 'bg-violet-50 text-violet-700 border-violet-200' }, BALANCO: { label: 'Balanço Patrimonial', cor: 'bg-teal-50 text-teal-700 border-teal-200' } }
 const SEM_EMPRESA = '__sem'
-const nomeEmpresa = (e) => e ? `${e.codigo_empresa} — ${e.empresa_fantasia || e.nome_empresa}` : ''
+// Nome da empresa primeiro; código depois, entre parênteses (02/12/2026)
+const nomeEmpresa = (e) => e ? `${e.empresa_fantasia || e.nome_empresa} (${e.codigo_empresa})` : ''
 
 // Ordena em árvore (pai antes dos filhos, irmãos por código) e calcula o nível de cada conta.
 // Conta cujo pai sumiu (ou ciclo) vira raiz, pra nunca desaparecer da lista.
@@ -67,6 +68,8 @@ export default function PlanoContas() {
   const [loteDre, setLoteDre] = useState('') // Cód. Grupo DRE escolhido na barra de lote
   const [aplicandoLote, setAplicandoLote] = useState(false)
   const [deParaTodas, setDeParaTodas] = useState(false) // De Para: aplicar também no mesmo código das outras empresas
+  const [modoDre, setModoDre] = useState(false) // com "Contas do Cód. Grupo DRE": cascata Linha da DRE › conta › analíticas
+  const [dreFechadas, setDreFechadas] = useState(() => new Set()) // linhas da DRE recolhidas no Modo DRE
   const [soDePara, setSoDePara] = useState(false) // filtro: só contas analíticas com De Para
   const [soVinculaveis, setSoVinculaveis] = useState(false) // só as contas do Cód. Grupo DRE (logo antes das analíticas)
   const [soSemDre, setSoSemDre] = useState(false) // mostra só as contas de DRE sem Cód. Grupo DRE
@@ -149,23 +152,6 @@ export default function PlanoContas() {
   }
   const rotuloDre = (l) => `${l.codigo_grupo} · ${l.descricao}`
 
-  // Alerta: analíticas de DRE (ativas) sem Cód. Grupo DRE — nem nelas nem em nenhuma conta acima.
-  const contasSemDre = useMemo(
-    () => contas.filter(c => c.tipo === 'ANALITICA' && c.demonstrativo === 'DRE' && c.ativo !== false && !linhaDreEfetiva(c)),
-    [contas, linhaDrePorId, contaPorId] // eslint-disable-line react-hooks/exhaustive-deps
-  )
-  const semDreIds = useMemo(() => new Set(contasSemDre.map(c => c.id)), [contasSemDre])
-  const semDrePorEmpresa = useMemo(() => {
-    const m = new Map()
-    for (const c of contasSemDre) m.set(c.empresa_id || SEM_EMPRESA, (m.get(c.empresa_id || SEM_EMPRESA) || 0) + 1)
-    return m
-  }, [contasSemDre])
-  const qtdSemDre = filtroEmpresa ? (semDrePorEmpresa.get(filtroEmpresa) || 0) : contasSemDre.length
-  useEffect(() => { if (!filtroEmpresa || !qtdSemDre) setSoSemDre(false) }, [filtroEmpresa, qtdSemDre])
-  useEffect(() => { if (!filtroEmpresa) { setSoVinculaveis(false); setSoDePara(false) } }, [filtroEmpresa])
-  useEffect(() => { if (soSemDre) setSoVinculaveis(false) }, [soSemDre])
-  useEffect(() => { if (soVinculaveis) setSoSemDre(false) }, [soVinculaveis])
-
   // Seleção em lote: só nas contas que podem receber Cód. Grupo DRE (Tipo de Conta DRE):
   //  • a sintética logo acima das analíticas (TODAS as filhas são analíticas) — é onde o vínculo é feito;
   //    sintética que também tem sintética embaixo (ex.: 3.1.1.04 VENDA SERVIÇOS) não entra; analítica nunca entra.
@@ -178,6 +164,32 @@ export default function PlanoContas() {
     }
     return new Set([...comAnalitica].filter(id => !comSintetica.has(id)))
   }, [contas])
+
+  // Alerta "sem Cód. Grupo DRE": analíticas de DRE (ativas) sem grupo nelas nem acima. O botão mostra a conta ONDE O
+  // VÍNCULO É FEITO: a sintética logo acima das analíticas (todas as filhas analíticas); só quando a analítica fica
+  // embaixo de uma sintética que também tem sintética (exceção) é a própria analítica.
+  const contasSemDre = useMemo(() => {
+    const m = new Map()
+    for (const c of contas) {
+      if (c.tipo !== 'ANALITICA' || c.demonstrativo !== 'DRE' || c.ativo === false || linhaDreEfetiva(c)) continue
+      const pai = c.conta_pai_id && temFilhaAnalitica.has(c.conta_pai_id) ? contaPorId.get(c.conta_pai_id) : null
+      const alvo = pai || c
+      m.set(alvo.id, alvo)
+    }
+    return [...m.values()]
+  }, [contas, linhaDrePorId, contaPorId, temFilhaAnalitica]) // eslint-disable-line react-hooks/exhaustive-deps
+  const semDreIds = useMemo(() => new Set(contasSemDre.map(c => c.id)), [contasSemDre])
+  const semDrePorEmpresa = useMemo(() => {
+    const m = new Map()
+    for (const c of contasSemDre) m.set(c.empresa_id || SEM_EMPRESA, (m.get(c.empresa_id || SEM_EMPRESA) || 0) + 1)
+    return m
+  }, [contasSemDre])
+  const qtdSemDre = filtroEmpresa ? (semDrePorEmpresa.get(filtroEmpresa) || 0) : contasSemDre.length
+  useEffect(() => { if (!filtroEmpresa || !qtdSemDre) setSoSemDre(false) }, [filtroEmpresa, qtdSemDre])
+  useEffect(() => { if (!filtroEmpresa) { setSoVinculaveis(false); setSoDePara(false) } }, [filtroEmpresa])
+  useEffect(() => { if (soSemDre) setSoVinculaveis(false) }, [soSemDre])
+  useEffect(() => { if (soVinculaveis) setSoSemDre(false) }, [soVinculaveis])
+
   // Exceções (01/12/2026, para a DRE igual ao Power BI): analítica que já tem grupo próprio (aba "De Para" da planilha
   // Plano de Contas - Padrão) ou que fica direto embaixo de uma sintética que não é a penúltima (ex.: 3.1.1.04.03).
   const analiticaExcecao = (c) => c.tipo === 'ANALITICA' && (!!c.linha_dre_id || (!!c.conta_pai_id && !temFilhaAnalitica.has(c.conta_pai_id)))
@@ -205,6 +217,26 @@ export default function PlanoContas() {
     if (soDePara) lista = lista.filter(c => c.tipo === 'ANALITICA' && c.linha_dre_id)
     if (filtroDemonstrativo) lista = lista.filter(c => filtroDemonstrativo === '__sem' ? !c.demonstrativo : c.demonstrativo === filtroDemonstrativo)
     if (t) lista = lista.filter(c => c.codigo.toLowerCase().includes(t) || c.descricao.toLowerCase().includes(t) || (c.conta_reduzida || '').includes(t))
+    // Modo DRE: Linha da DRE (cabeçalho) › contas vinculadas a ela › analíticas de cada sintética vinculada.
+    if (soVinculaveis && modoDre) {
+      const saida = []
+      const porGrupo = new Map()
+      for (const c of lista) { const g = c.linha_dre_id || '__sem'; if (!porGrupo.has(g)) porGrupo.set(g, []); porGrupo.get(g).push(c) }
+      const ordemConta = (a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true })
+      const grupos = [...linhasDreA.map(l => ({ key: l.id, linha: l })), { key: '__sem', linha: null }].filter(g => porGrupo.has(g.key))
+      for (const g of grupos) {
+        const contasG = porGrupo.get(g.key).sort(ordemConta)
+        saida.push({ __dre: true, id: 'dre:' + g.key, key: g.key, linha: g.linha, qtd: contasG.length })
+        if (dreFechadas.has(g.key)) continue
+        for (const c of contasG) {
+          saida.push({ ...c, __recuo: 22, __k: g.key + '>' + c.id })
+          if (c.tipo === 'SINTETICA') {
+            for (const a of contasDaEmpresa.filter(x => x.conta_pai_id === c.id && x.tipo === 'ANALITICA' && !x.linha_dre_id /* com De Para aparece só no grupo PARA */).sort(ordemConta)) saida.push({ ...a, __recuo: 44, __k: c.id + '>' + a.id })
+          }
+        }
+      }
+      return saida
+    }
     if (filtrando) return lista // buscando/filtrando: lista achatada, sem recolher
     // Árvore recolhível: a árvore vem em pré-ordem, então tudo abaixo de uma conta fechada é pulado
     // até voltar a um nível igual ou acima dela.
@@ -217,7 +249,7 @@ export default function PlanoContas() {
       if (filhosPorConta.get(c.id) && !abertas.has(c.id)) escondeAbaixoDe = c.nivel
     }
     return saida
-  }, [arvore, busca, filtroDemonstrativo, filtrando, filhosPorConta, abertas, soSemDre, semDreIds, soVinculaveis, temFilhaAnalitica, soDePara])
+  }, [arvore, busca, filtroDemonstrativo, filtrando, filhosPorConta, abertas, soSemDre, semDreIds, soVinculaveis, temFilhaAnalitica, soDePara, modoDre, dreFechadas, linhasDreA, contasDaEmpresa])
 
   const alternar = (id) => setAbertas(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const expandirTudo = () => setAbertas(new Set(contasDaEmpresa.filter(c => filhosPorConta.get(c.id)).map(c => c.id)))
@@ -368,6 +400,13 @@ export default function PlanoContas() {
                 <span className={`font-semibold ${soVinculaveis ? 'text-violet-100' : 'text-violet-500'}`}>{qtdVinculaveis.vinculadas} vinculadas · {qtdVinculaveis.total - qtdVinculaveis.vinculadas} em branco</span>
               </button>
             )}
+            {soVinculaveis && (
+              <label className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-bold cursor-pointer select-none transition-colors ${modoDre ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-indigo-300 text-indigo-700 hover:bg-indigo-50'}`}
+                title="Mostra em cascata: linha da DRE › conta vinculada › contas analíticas">
+                <input type="checkbox" checked={modoDre} onChange={e => setModoDre(e.target.checked)} className="w-3.5 h-3.5" />
+                Modo DRE
+              </label>
+            )}
             {filtroEmpresa && qtdDePara > 0 && (
               <button type="button" onClick={() => setSoDePara(v => !v)}
                 title={soDePara ? 'Mostrar todas as contas' : 'Mostrar só as contas analíticas com De Para (grupo próprio)'}
@@ -464,16 +503,31 @@ export default function PlanoContas() {
                 {visiveis.length === 0 ? (
                   <tr><td colSpan={podeSelecionar ? 9 : 8} className="p-6 text-center text-slate-400">{!filtroEmpresa && (empresasComPlano.length > 0 || temSemEmpresa) ? 'Selecione a empresa para ver o plano de contas.' : contasDaEmpresa.length === 0 ? 'Nenhuma conta cadastrada. Use a engrenagem → Importar Plano de Contas.' : 'Nenhuma conta encontrada.'}</td></tr>
                 ) : visiveis.map(c => {
+                  if (c.__dre) {
+                    const fechada = dreFechadas.has(c.key)
+                    return (
+                      <tr key={c.id} className="bg-indigo-50/70 border-t border-indigo-100">
+                        <td colSpan={podeSelecionar ? 9 : 8} className="px-3 py-2">
+                          <button type="button" onClick={() => setDreFechadas(sx => { const n = new Set(sx); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n })}
+                            className="inline-flex items-center gap-2 text-xs font-bold text-indigo-900">
+                            <ChevronRight className={`h-3.5 w-3.5 transition-transform ${fechada ? '' : 'rotate-90'}`} />
+                            {c.linha ? rotuloDre(c.linha) : 'Em branco (sem Cód. Grupo DRE)'}
+                            <span className="text-[10px] font-semibold text-indigo-500">{c.qtd} conta(s)</span>
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  }
                   const sintetica = c.tipo === 'SINTETICA'
                   return (
-                    <tr key={c.id} className={`transition-colors ${selecionados.has(c.id) ? 'bg-violet-50/70' : sintetica ? 'bg-slate-50/40 hover:bg-slate-50/70' : 'hover:bg-slate-50/70'}`}>
+                    <tr key={c.__k || c.id} className={`transition-colors ${selecionados.has(c.id) ? 'bg-violet-50/70' : sintetica ? 'bg-slate-50/40 hover:bg-slate-50/70' : 'hover:bg-slate-50/70'}`}>
                       {podeSelecionar && (
                         <td className="p-3 text-center">
                           {vinculavel(c) && <input type="checkbox" className="w-3.5 h-3.5 cursor-pointer" title="Selecionar para definir o Cód. Grupo DRE" checked={selecionados.has(c.id)} onChange={() => alternarSel(c.id)} />}
                         </td>
                       )}
                       <td className={`p-3 whitespace-nowrap ${sintetica ? 'font-bold text-slate-900' : ''}`}>
-                        <span style={{ paddingLeft: filtrando ? 0 : c.nivel * 18 }} className="inline-flex items-center gap-1.5">
+                        <span style={{ paddingLeft: c.__recuo ?? (filtrando ? 0 : c.nivel * 18) }} className="inline-flex items-center gap-1.5">
                           {!filtrando && (filhosPorConta.get(c.id) ? (
                             <button type="button" onClick={() => alternar(c.id)} title={abertas.has(c.id) ? 'Retrair' : `Expandir (${filhosPorConta.get(c.id)} conta(s))`}
                               className="p-0.5 -ml-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors shrink-0">
@@ -503,12 +557,22 @@ export default function PlanoContas() {
                         {(() => {
                           const d = linhaDreEfetiva(c)
                           if (!d) return <span className="text-slate-300">—</span>
-                          return d.herdada
-                            ? <span className="text-slate-400" title="Herdada da conta acima">{rotuloDre(d.linha)}</span>
-                            : <span className="inline-flex items-center gap-1">
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-violet-50 text-violet-700 border-violet-200">{rotuloDre(d.linha)}</span>
-                                {c.tipo === 'ANALITICA' && <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-violet-600 text-white" title="De Para: grupo próprio desta conta, no lugar do da conta de cima">De Para</span>}
+                          if (d.herdada) return <span className="text-slate-400" title="Herdada da conta acima">{rotuloDre(d.linha)}</span>
+                          const chip = <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-violet-50 text-violet-700 border-violet-200">{rotuloDre(d.linha)}</span>
+                          if (c.tipo !== 'ANALITICA') return chip
+                          // De Para: em cima, o grupo onde a conta estaria pela conta de cima; embaixo, onde ela está (De Para).
+                          const pelaContaDeCima = c.conta_pai_id ? linhaDreEfetiva(contaPorId.get(c.conta_pai_id)) : null
+                          return (
+                            <span className="inline-flex flex-col items-start gap-0.5 py-0.5">
+                              <span className="text-[10px] text-slate-400" title="Grupo pela conta de cima (onde estaria sem o De Para)">
+                                {pelaContaDeCima ? rotuloDre(pelaContaDeCima.linha) : 'Sem grupo pela conta de cima'}
                               </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-violet-600 text-white" title="De Para: grupo próprio desta conta, no lugar do da conta de cima">De Para</span>
+                                {chip}
+                              </span>
+                            </span>
+                          )
                         })()}
                       </td>
                       <td className="p-3 text-center"><BadgeAtivo ativo={c.ativo} /></td>
@@ -635,16 +699,7 @@ export default function PlanoContas() {
               })()}
             </div>
           )}
-          {form.tipo === 'ANALITICA' && form.demonstrativo !== 'BALANCO' && (
-            <div className="flex flex-col gap-1.5">
-              <label className={LABEL}>Centro de Resultado (PARA)</label>
-              <select value={form.cr_visual_id} onChange={e => setForm(f => ({ ...f, cr_visual_id: e.target.value }))} className={INPUT}>
-                <option value="">— Não definido —</option>
-                {crVisuais.filter(v => v.ativo !== false || v.id === form.cr_visual_id).sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR')).map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
-              </select>
-              <p className="text-[11px] text-slate-400">Padrão da conta no Orçamento: toda linha de orçamento desta conta sem centro assume este.</p>
-            </div>
-          )}
+          {/* Centro de Resultado saiu da conta (02/12/2026): fica só na linha do orçamento (Planejamento). */}
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
             <input type="checkbox" checked={form.ativo} onChange={e => setForm(f => ({ ...f, ativo: e.target.checked }))} className="w-4 h-4" />
             Ativo
