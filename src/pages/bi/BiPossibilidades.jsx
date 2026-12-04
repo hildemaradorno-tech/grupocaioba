@@ -197,8 +197,8 @@ function InfoTooltip({ texto }) {
   )
 }
 
-// Seletor de empresas com várias seleções, agrupado por Agrupamento (Caiobá Trucks / Caiobá Motos):
-// marcar o agrupamento marca todas as empresas dele. Nenhuma marcada = Todos. Lista em portal
+// Seletor de empresas agrupado por Agrupamento (Caiobá Trucks / Caiobá Motos): clique = só aquela empresa/agrupamento,
+// Ctrl + clique = várias. Nenhuma marcada = Todos ("Limpar"). Lista em portal
 // (o cabeçalho tem overflow-hidden e cortaria um dropdown posicionado "absolute").
 function SeletorEmpresas({ empresas, selecionadas, onChange }) {
   const [aberto, setAberto] = useState(false)
@@ -218,11 +218,21 @@ function SeletorEmpresas({ empresas, selecionadas, onChange }) {
   }, [empresas])
 
   const sel = new Set(selecionadas)
-  const toggleEmpresa = (id) => onChange(sel.has(id) ? selecionadas.filter(x => x !== id) : [...selecionadas, id])
-  const toggleGrupo = (lista) => {
+  // Clique simples = só aquela empresa (ou só aquele agrupamento) e fecha a lista; Ctrl/⌘ + clique = marca/desmarca
+  // somando à seleção (03/12/2026). "Limpar" volta para Todas.
+  const comCtrl = (ev) => ev.ctrlKey || ev.metaKey
+  const clicarEmpresa = (ev, id) => {
+    if (comCtrl(ev)) { onChange(sel.has(id) ? selecionadas.filter(x => x !== id) : [...selecionadas, id]); return }
+    onChange([id]); setAberto(false)
+  }
+  const clicarGrupo = (ev, lista) => {
     const ids = lista.map(e => e.id)
-    const todas = ids.every(id => sel.has(id))
-    onChange(todas ? selecionadas.filter(id => !ids.includes(id)) : [...new Set([...selecionadas, ...ids])])
+    if (comCtrl(ev)) {
+      const todas = ids.every(id => sel.has(id))
+      onChange(todas ? selecionadas.filter(id => !ids.includes(id)) : [...new Set([...selecionadas, ...ids])])
+      return
+    }
+    onChange(ids); setAberto(false)
   }
 
   const resumo = (() => {
@@ -254,26 +264,35 @@ function SeletorEmpresas({ empresas, selecionadas, onChange }) {
           <div className="fixed inset-0 z-40" onClick={() => setAberto(false)} />
           <div style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
             className="z-50 bg-white border border-slate-200 rounded-md shadow-lg py-1 text-xs text-slate-800 max-h-[360px] overflow-y-auto">
-            <button type="button" onClick={() => onChange([])}
-              className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 font-semibold ${selecionadas.length === 0 ? 'text-amber-700' : ''}`}>
-              Todos
-            </button>
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+              <span className={`font-semibold ${selecionadas.length === 0 ? 'text-amber-700' : 'text-slate-500'}`}>
+                {selecionadas.length === 0 ? 'Todas as empresas' : resumo}
+              </span>
+              <button type="button" onClick={() => onChange([])} disabled={selecionadas.length === 0}
+                className="text-[11px] font-semibold px-2 py-0.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-default">
+                Limpar
+              </button>
+            </div>
+            <div className="mx-3 mb-1 px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800 leading-snug">
+              Segure <b>Ctrl</b> e clique para marcar mais de uma empresa.
+            </div>
             {grupos.map(([grupo, lista]) => {
               const marcadas = lista.filter(e => sel.has(e.id)).length
               return (
                 <div key={grupo} className="border-t border-slate-100 mt-1 pt-1">
-                  <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer font-bold uppercase text-[11px] text-slate-600">
-                    <input type="checkbox" className="h-3.5 w-3.5 accent-amber-600"
+                  <div role="button" tabIndex={0} onClick={(ev) => clicarGrupo(ev, lista)}
+                    className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer select-none font-bold uppercase text-[11px] text-slate-600">
+                    <input type="checkbox" readOnly tabIndex={-1} className="h-3.5 w-3.5 accent-amber-600 pointer-events-none"
                       checked={marcadas === lista.length}
-                      ref={el => { if (el) el.indeterminate = marcadas > 0 && marcadas < lista.length }}
-                      onChange={() => toggleGrupo(lista)} />
+                      ref={el => { if (el) el.indeterminate = marcadas > 0 && marcadas < lista.length }} />
                     {grupo}
-                  </label>
+                  </div>
                   {lista.map(e => (
-                    <label key={e.id} className="flex items-center gap-2 pl-8 pr-3 py-1.5 hover:bg-slate-50 cursor-pointer">
-                      <input type="checkbox" className="h-3.5 w-3.5 accent-amber-600" checked={sel.has(e.id)} onChange={() => toggleEmpresa(e.id)} />
+                    <div key={e.id} role="button" tabIndex={0} onClick={(ev) => clicarEmpresa(ev, e.id)}
+                      className="flex items-center gap-2 pl-8 pr-3 py-1.5 hover:bg-slate-50 cursor-pointer select-none">
+                      <input type="checkbox" readOnly tabIndex={-1} className="h-3.5 w-3.5 accent-amber-600 pointer-events-none" checked={sel.has(e.id)} />
                       {nome(e)}
-                    </label>
+                    </div>
                   ))}
                 </div>
               )
@@ -1329,9 +1348,11 @@ export default function BiPossibilidades() {
           if (!porNatureza.has(c)) porNatureza.set(c, [])
           porNatureza.get(c).push({ dims: { tipo_os: tipoOs, funcionario }, soma: Number(soma || 0), linhas: Number(linhas || 0) })
         }
+        // Só Motos marcadas: a natureza delas vem só do Supabase (MicroWork) — não lê os arquivos da Trucks no SharePoint.
+        const soMotos = empresasNormSelecionadas && empresasNormSelecionadas.every(e => !e.includes('TRUCKS'))
         if (gravadas.length) {
           for (const g of gravadas) if (g.medida_id === medida.id) somar(g.natureza, g.tipo_os, g.funcionario, g.soma, g.linhas)
-        } else {
+        } else if (!soMotos) {
           const regras = await apiService.getRegrasParaCalculoMedidaBi(medida.id)
           const res = await apiService.agregarMedidaBi({
             pasta: f.pasta_sharepoint, prefixo: f.prefixo_arquivo, usaSubpastaAno: f.usa_subpasta_ano, linhaCabecalho: f.linha_cabecalho,
@@ -1360,7 +1381,12 @@ export default function BiPossibilidades() {
       if (natEmAndamento.current === chave) { natEmAndamento.current = null; setNatVendedor({ chave, mapa: new Map(), carregando: false, erro: err.message || String(err) }) }
     })
   }, [ehEvolucao, visao, carregandoValores, medidasBi, periodo, chaveEmpresas, recarga, tiposOS, setores, acessoPronto, filtroAcesso]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Motos (MicroWork): a natureza vem pelo NOME do tipo de movimento, não pelo código — casa com o cadastro Natureza de
+  // Operações do agrupamento Caiobá Motos pelo nome (03/12/2026).
+  const ehNaturezaPorNome = (cod) => cod !== '(sem natureza)' && !/^\d+$/.test(String(cod))
+  const naturezaMotosPorNome = (cod) => naturezas.find(x => x.agrupamento_nome === 'Caiobá Motos' && normalizaBusca(x.natureza_operacao) === normalizaBusca(cod))
   const nomeNatureza = (cod) => {
+    if (ehNaturezaPorNome(cod)) return String(cod)
     // Arquivo RPR001 é da Caiobá Trucks: código repetido em outro agrupamento (ex.: Motos) fica em segundo plano
     const doCodigo = naturezas.filter(x => String(x.codigo ?? '').trim() === String(cod))
     const n = doCodigo.find(x => x.agrupamento_nome === 'Caiobá Trucks') || doCodigo[0]
@@ -1373,6 +1399,7 @@ export default function BiPossibilidades() {
   const [margemSetorAbertos, setMargemSetorAbertos] = useState(() => new Set())
   const [natGruposAbertos, setNatGruposAbertos] = useState(() => new Set())
   const grupoDaNatureza = (cod) => {
+    if (ehNaturezaPorNome(cod)) return naturezaMotosPorNome(cod)?.grupo_movimento || '(Natureza sem cadastro)'
     const doCodigo = naturezas.filter(x => String(x.codigo ?? '').trim() === String(cod))
     const n = doCodigo.find(x => x.agrupamento_nome === 'Caiobá Trucks') || doCodigo[0]
     return n?.grupo_movimento || '(Natureza sem cadastro)'

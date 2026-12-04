@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3 } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { CalendarDays, RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3 } from 'lucide-react'
 import { confirmar } from '../../components/AvisoGlobal'
 import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/api'
@@ -36,7 +37,8 @@ const lerNumero = (txt) => {
 
 // embutido: dentro da aba Planejamento da DRE Gerencial (sem título próprio e sem margem de página).
 // empresaIdsExt / anoExt: vêm de Empresas e Data do cabeçalho da DRE Gerencial — aí a tela não mostra seletor próprio.
-export default function Orcamentos({ embutido = false, empresaIdsExt = null, anoExt = null }) {
+// slotCabecalho: elemento do cabeçalho da DRE onde ficam o Ano e a engrenagem (portal).
+export default function Orcamentos({ embutido = false, empresaIdsExt = null, anoExt = null, slotCabecalho = null, slotAcoes = null, onAlterou = null }) {
   const { hasActionOrDefault, userNome } = useAuth()
   const canEdit = hasActionOrDefault(MENU, 'editar')
 
@@ -578,6 +580,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
           if (Object.values(mapa).some(v => v)) await apiService.incluirCtbOrcamentoLinha({ empresaId: linha.empresa_id, conta: linha.conta, crVisual: visualPorId[linha.centroId] || null, valores: mapa }, userNome)
         } else await apiService.salvarCtbOrcamentoValoresLinha(linha.id, mapa, userNome)
       }
+      onAlterou?.()
       rascunho.current = new Map(); setQtdAlteradas(0); setModoEdicao(false)
       recarregarDepois.current = false
       await carregarEmpresa()
@@ -603,6 +606,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
         if (!valor) return
         const crVisual = visualPorId[linha.centroId] || null
         const { linhaId: novoId } = await apiService.incluirCtbOrcamentoLinha({ empresaId: linha.empresa_id, conta: linha.conta, crVisual, valores: { [comp]: valor } }, userNome)
+        onAlterou?.()
         // Sem recarregar a tela (não fecha a árvore nem perde a célula seguinte): a linha "sem meta" vira linha gravada no estado local.
         const valorGravado = { competencia: comp, valor }
         setLinhas(ls => ls.some(l => l.id === novoId)
@@ -616,6 +620,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
         return
       }
       const gravado = await apiService.salvarCtbOrcamentoValor(linhaId, comp, valor, userNome)
+      onAlterou?.()
       setLinhas(ls => ls.map(l => {
         if (l.id !== linhaId) return l
         const outros = (l.ctb_orcamento_valores || []).filter(v => v.competencia !== comp)
@@ -642,6 +647,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     setModalCentro(m => ({ ...m, salvando: true, erro: null }))
     try {
       await apiService.definirCrVisualLinhaOrcamento(linha.id, crVisualId)
+      onAlterou?.()
       setLinhas(ls => ls.map(l => l.id === linha.id ? { ...l, cr_visual_id: crVisualId } : l))
       setModalCentro(null)
     } catch (err) {
@@ -746,6 +752,33 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   }
   const celulaTotal = (total, forte) => <td className={`p-2 text-right whitespace-nowrap ${forte ? 'font-bold' : ''} ${total < 0 ? 'text-red-600' : 'text-slate-800'}`} title={fmtCompleto(total)}>{fmt(total)}</td>
 
+  // Ano (o orçamento é do ano inteiro) e engrenagem de ações — na própria tela ou no cabeçalho da DRE (slotCabecalho).
+  const seletorAno = (
+    <select value={ano} onChange={async e => { const novo = Number(e.target.value); if (await podeSairDaEdicao()) setAno(novo) }}
+      className={slotCabecalho ? 'text-[11px] px-1.5 py-1 h-[30px] rounded-md bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40' : `${INPUT.replace('w-full ', '')} w-auto pr-7`}>
+      {(anos.length ? anos : [ano]).map(a => <option key={a} value={a}>{a}</option>)}
+    </select>
+  )
+  const engrenagem = (
+    <div className="relative self-end">
+      <button type="button" onClick={() => setMenuAtalhos(v => !v)} title="Ações"
+        className={`flex items-center justify-center ${slotAcoes ? 'h-9 w-9 shadow-sm' : 'h-8 w-8'} rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50`}>
+        <Settings className="h-4 w-4" />
+      </button>
+      {menuAtalhos && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setMenuAtalhos(false)} />
+          <div className="absolute right-0 mt-1 z-40 w-48 bg-white border border-slate-200 rounded-lg shadow-lg p-1">
+            <button type="button" onClick={() => { setMenuAtalhos(false); setIncluirAberto(true) }}
+              className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              <Plus className="h-3.5 w-3.5" /> Incluir Conta
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+
   return (
     <div className={embutido ? 'space-y-4' : 'p-6 space-y-4 max-w-[1800px]'}>
       {/* Linha do título: Planejamento à esquerda e Incluir Conta no canto direito. Abaixo, à direita: empresa, ano e atalhos. */}
@@ -753,13 +786,8 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
           {!embutido && <h1 className="text-xl font-bold text-slate-900 tracking-tight">Planejamento</h1>}
-          {!carregando && variasEmpresas && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
-              <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma empresa só.
-            </span>
-          )}
         </div>
-        {!carregando && (
+        {!carregando && !embutido && (
           <div className="flex items-center gap-2 ml-auto">
             <p className="text-[10px] text-slate-500 leading-tight text-right">
               Realizado atualizado em:<br /><strong className="text-slate-700">{leitura?.rodando ? `lendo Razão ${leitura.feitos}/${leitura.total || '…'}` : fmtDataHora(ultimaLeitura)}</strong>
@@ -772,53 +800,50 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
             </button>
           </div>
         )}
-        {!carregando && canEdit && (
-          <div className="flex items-center gap-2">
-            {/* Engrenagem: menu de ações (Incluir Conta) */}
-            <div className="relative">
-              <button type="button" onClick={() => setMenuAtalhos(v => !v)} title="Ações"
-                className="flex items-center justify-center h-8 w-8 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50">
-                <Settings className="h-4 w-4" />
-              </button>
-              {menuAtalhos && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setMenuAtalhos(false)} />
-                  <div className="absolute right-0 mt-1 z-40 w-48 bg-white border border-slate-200 rounded-lg shadow-lg p-1">
-                    <button type="button" onClick={() => { setMenuAtalhos(false); setIncluirAberto(true) }}
-                      className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                      <Plus className="h-3.5 w-3.5" /> Incluir Conta
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        )}
+        {canEdit && !slotCabecalho && engrenagem}
       </div>
-        {!carregando && (
+        {(!externo || (!anoExt && !slotCabecalho)) && (
           <div className="flex items-center justify-end gap-3 flex-wrap">
-            {!externo && <>
-              <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={async ids => { if (await podeSairDaEdicao()) setEmpresaIds(ids) }} />
-              <select value={ano} onChange={async e => { const novo = Number(e.target.value); if (await podeSairDaEdicao()) setAno(novo) }} className={`${INPUT.replace('w-full ', '')} w-auto pr-7`}>
-                {(anos.length ? anos : [ano]).map(a => <option key={a} value={a}>{a}</option>)}
-              </select>
+            {!externo && <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={async ids => { if (await podeSairDaEdicao()) setEmpresaIds(ids) }} />}
+            {!anoExt && !slotCabecalho && <>
+              <span className="text-[11px] font-semibold text-slate-600">Ano</span>
+              {seletorAno}
             </>}
           </div>
         )}
+        {/* Dentro da DRE: Ano e engrenagem vão para o cabeçalho da página (slot no lugar do filtro Data). */}
+        {slotCabecalho && createPortal(
+          <>
+            {!anoExt && (
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><CalendarDays className="h-3 w-3" /> Ano</label>
+                {seletorAno}
+              </div>
+            )}
+            {canEdit && !slotAcoes && engrenagem}
+          </>, slotCabecalho)}
+        {slotAcoes && canEdit && createPortal(engrenagem, slotAcoes)}
       </div>
 
       {/* Uma aba só (tipo pasta, mesmo modelo da DRE); a flag "Modo conta orçada" troca a visão */}
-      {!carregando && (
-        <div className="flex items-end justify-between gap-3 flex-wrap border-b-2 border-slate-200">
-          <div className="flex items-end gap-1">
+      {(
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* Resumo / Orçamento no mesmo modelo do "Modo de visualização" da DRE */}
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mr-1">Modo de visualização</span>
             {[['resumo', 'Resumo', BarChart3], ['orcamento', 'Orçamento', Landmark]].map(([v, rot, Icone]) => (
               <button key={v} type="button" onClick={() => setAbaPlan(v)}
-                className={`inline-flex items-center gap-1.5 px-4 rounded-t-md border border-b-0 text-[11px] font-semibold uppercase transition-colors ${abaPlan === v
-                  ? 'py-2 bg-[#1a4d8f] border-[#1a4d8f] text-white shadow-sm'
-                  : 'py-1.5 bg-gradient-to-b from-white to-slate-100 border-slate-300 text-slate-500 hover:text-slate-800 hover:to-slate-50'}`}>
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[11px] font-semibold uppercase transition-colors ${abaPlan === v
+                  ? 'bg-slate-600 border-slate-600 text-white shadow-sm'
+                  : 'bg-gradient-to-b from-white to-slate-100 border-slate-300 text-slate-500 hover:text-slate-800 hover:to-slate-50'}`}>
                 <Icone className="h-3.5 w-3.5" /> {rot}
               </button>
             ))}
+            {variasEmpresas && (
+              <span className="ml-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
+                <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma empresa só.
+              </span>
+            )}
           </div>
           {abaPlan === 'orcamento' && <div className="flex items-center gap-3 pb-1.5 ml-auto">
           {canEdit && empresaId && !variasEmpresas && (modoEdicao ? (
@@ -853,9 +878,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
         </div>
       )}
 
-      {carregando ? (
-        <div className="text-sm text-slate-500">Carregando...</div>
-      ) : (
+      {(
         <>
           {abaPlan === 'orcamento' && <div className="flex items-center gap-3 flex-wrap">
             {(
@@ -905,8 +928,8 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
 
           {erro && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-700">{erro}</div>}
 
-          {!empresaId && <div className="text-[11px] text-slate-400">Selecione a empresa para trazer os valores.</div>}
-          {carregandoEmpresa && <div className="flex items-center gap-2 text-[11px] text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando valores...</div>}
+          {!carregando && !empresaId && <div className="text-[11px] text-slate-400">Selecione a empresa para trazer os valores.</div>}
+          {(carregando || carregandoEmpresa) && <div className="flex items-center gap-2 text-[11px] text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando valores...</div>}
           {abaPlan === 'resumo' ? (
             <ResumoPlanejamento dados={resumoDre} ano={ano} />
           ) : (
@@ -1067,7 +1090,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
           empresaInicial={empresaIds.length === 1 ? empresaIds[0] : ''}
           ano={ano} crVisuais={crVisuais} usuario={userNome}
           onClose={() => setIncluirAberto(false)}
-          onSaved={carregarEmpresa}
+          onSaved={() => { onAlterou?.(); carregarEmpresa() }}
         />
       )}
 

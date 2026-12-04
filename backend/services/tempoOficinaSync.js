@@ -7,6 +7,7 @@
  * não veio nesta leitura (ex.: O.S. cancelada depois).
  */
 import { getOsTempoOficina } from './sharepointGarantias.js'
+import { empresasMotosNomes } from './biMotosMicroworkSync.js'
 
 const LOTE = 500
 const dataIso = (v) => (v ? String(v).slice(0, 10) : null)
@@ -39,11 +40,15 @@ export async function sincronizarTempoOficina(supabaseAdmin) {
       .upsert(registros.slice(i, i + LOTE), { onConflict: 'empresa_nome,os_numero,tipo_os_sigla' })
     if (error) throw error
   }
-  const { error: delErr } = await supabaseAdmin
+  // As O.S. das Motos (gravadas pela leitura da MicroWork, biMotosMicroworkSync) ficam fora desta limpeza.
+  const nomesMotos = await empresasMotosNomes(supabaseAdmin).catch(() => [])
+  let del = supabaseAdmin
     .from('fato_tempo_oficina_os')
     .delete()
     .gte('fechado_data', de)
     .lt('atualizado_em', inicio)
+  if (nomesMotos.length) del = del.not('empresa_nome', 'in', `(${nomesMotos.map(n => `"${n.replace(/"/g, '\\"')}"`).join(',')})`)
+  const { error: delErr } = await del
   if (delErr) throw delErr
   return { de, linhas: registros.length }
 }

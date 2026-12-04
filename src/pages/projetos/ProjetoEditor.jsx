@@ -118,7 +118,9 @@ export default function ProjetoEditor() {
     const init = async () => {
       setLoading(true)
       try {
-        if (Object.values(_lookups).some(v => v === null)) {
+        // Sempre recarrega as listas (antes ficavam presas na memória e cadastros novos —
+        // ex.: área criada agora — só apareciam depois de recarregar a página).
+        {
           const [deps, ars, sis, resps, emps, fas] = await Promise.all([
             apiService.getProjDepartamentos(),
             apiService.getProjAreas(),

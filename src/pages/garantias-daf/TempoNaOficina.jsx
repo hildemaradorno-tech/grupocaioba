@@ -181,16 +181,17 @@ function RelogioMedia({ media, regra }) {
 }
 
 // Regra que vale para o mês do fim do período: mensal > anual; da empresa (só ela selecionada) > todas as empresas.
-function regraDoPeriodo(regras, ano, mes, empresaUnica) {
-  const candidatas = [
-    r => empresaUnica && r.empresa_id === empresaUnica && Number(r.mes) === mes,
-    r => empresaUnica && r.empresa_id === empresaUnica && !r.mes,
-    r => !r.empresa_id && Number(r.mes) === mes,
-    r => !r.empresa_id && !r.mes,
-  ]
+// Regra do relógio: com empresas selecionadas, se TODAS têm regra própria (mês › anual) e com os mesmos valores, vale ela
+// (ex.: regra gravada para as duas Motos de uma vez — 03/12/2026); senão a de todas as empresas (mês › anual).
+function regraDoPeriodo(regras, ano, mes, empresaIds = []) {
   const doAno = regras.filter(r => Number(r.ano) === ano)
-  for (const c of candidatas) { const achou = doAno.find(c); if (achou) return achou }
-  return null
+  const daEmpresa = (id) => doAno.find(r => r.empresa_id === id && Number(r.mes) === mes) || doAno.find(r => r.empresa_id === id && !r.mes) || null
+  if (empresaIds.length) {
+    const proprias = empresaIds.map(daEmpresa)
+    const valores = (r) => [r.dias_limite, r.meta_pct, r.atencao_pct, r.media_meta_dias, r.media_atencao_dias].map(v => (v == null ? '' : Number(v))).join('|')
+    if (proprias.every(Boolean) && new Set(proprias.map(valores)).size === 1) return proprias[0]
+  }
+  return doAno.find(r => !r.empresa_id && Number(r.mes) === mes) || doAno.find(r => !r.empresa_id && !r.mes) || null
 }
 
 // Resumo de um conjunto de linhas: O.S. distintas, valor, média/maior de dias (por O.S.) e O.S. por faixa
@@ -253,11 +254,15 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
 
   // Chave estável das empresas (o array muda de referência a cada render do BI)
   const chaveEmpresas = empresas.map(e => e.id).sort().join(',')
-  const { trucks, motos, nomeTrucks } = useMemo(() => {
+  const { trucks, motos, nomeTrucks, nomeSaidas } = useMemo(() => {
     const t = empresas.filter(e => !fonteMicrowork(e))
+    const m = empresas.filter(fonteMicrowork)
     const nomes = new Map() // nome no arquivo (minúsculo) → nome exibido
     t.forEach(e => [e.nome_empresa, e.nome_empresa_sistema].filter(Boolean).forEach(n => nomes.set(n.toLowerCase(), nomeEmpresa(e))))
-    return { trucks: t, motos: empresas.filter(fonteMicrowork), nomeTrucks: nomes }
+    // O.S. que saíram: Trucks (ROF001) + Motos (MicroWork, gravadas pelo "Atualizar" com o nome do sistema — 03/12/2026)
+    const nomesSaidas = new Map(nomes)
+    m.forEach(e => [e.nome_empresa_sistema].filter(Boolean).forEach(n => nomesSaidas.set(n.toLowerCase(), nomeEmpresa(e))))
+    return { trucks: t, motos: m, nomeTrucks: nomes, nomeSaidas: nomesSaidas }
   }, [chaveEmpresas]) // eslint-disable-line react-hooks/exhaustive-deps
   const variasEmpresas = empresas.length > 1
 
@@ -288,11 +293,12 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
     finally { setCarregandoAbertas(false) }
   }, [trucks, motos, nomeTrucks, backend]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // O.S. que saíram no período — arquivos ROF001_OSAberta_Excel <ano> (SharePoint), só Caiobá Trucks
+  // O.S. que saíram no período — Trucks: arquivos ROF001_OSAberta_Excel <ano> (SharePoint); Motos: MicroWork (relatório
+  // 188, abertura e nota), as duas já gravadas em fato_tempo_oficina_os pelo "Atualizar" do BI.
   const carregarSaidas = useCallback(async () => {
     setSaidasBrutas([])
-    setAvisoSaidas(motos.length ? 'As O.S. que já saíram estão disponíveis só para Caiobá Trucks — das Motos aparecem só as em aberto.' : null)
-    if (!trucks.length || !periodo.de || !periodo.ate) return
+    setAvisoSaidas(null)
+    if ((!trucks.length && !motos.length) || !periodo.de || !periodo.ate) return
     setCarregandoSaidas(true)
     try {
       // Mesma base do Pass (24/11/2026): as O.S. da Venda de Serviços com nota emitida no período. O ROF001 entra só
@@ -304,7 +310,8 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
       // 1º: O.S. gravadas no Supabase no "Atualizar" (fato_tempo_oficina_os) — abre na hora (27/11/2026).
       // Nada gravado para essas O.S.: lê os arquivos do SharePoint como antes.
       let data = { rows: await apiService.getTempoOficinaOs(passOs.map(p => p.os)).catch(() => []) }
-      if (!data.rows.length && passOs.length) {
+      // Leitura direta do SharePoint só serve para a Trucks (as Motos vêm só do que foi gravado)
+      if (!data.rows.length && passOs.length && trucks.length) {
         data = await lerJson(`${backend}/api/garantias/sharepoint/tempo-oficina?de=${umAnoAntes}&ate=`, 'o SharePoint')
       }
       const comTipo = new Set(passOs.map(p => `${semAcento(p.empresa_norm)}|${p.os}|${semAcento(p.tipo_os)}`))
@@ -313,7 +320,7 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
       // abertura até a nota (pedido do usuário, 24/11/2026), não até o Fechado do ROF001.
       const dataNota = new Map()
       for (const p of passOs) { const k = `${semAcento(p.empresa_norm)}|${p.os}`; const d = String(p.data || '').slice(0, 10); if (d && (!dataNota.has(k) || d > dataNota.get(k))) dataNota.set(k, d) }
-      const rof = (data.rows || []).filter(sp => nomeTrucks.has((sp.empresa_nome || '').toLowerCase()))
+      const rof = (data.rows || []).filter(sp => nomeSaidas.has((sp.empresa_nome || '').toLowerCase()))
       // Linha da O.S. com o mesmo Tipo de OS faturado; se nenhum tipo bater, todas as linhas daquela O.S.
       const osComTipo = new Set(rof.filter(sp => comTipo.has(`${semAcento(sp.empresa_nome)}|${String(sp.os_numero).trim()}|${semAcento(sp.tipo_os_sigla)}`))
         .map(sp => `${semAcento(sp.empresa_nome)}|${String(sp.os_numero).trim()}`))
@@ -323,10 +330,10 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
           if (!soOs.has(os)) return false
           return osComTipo.has(os) ? comTipo.has(`${os}|${semAcento(sp.tipo_os_sigla)}`) : true
         })
-        .map(sp => ({ ...sp, fechado_data: dataNota.get(`${semAcento(sp.empresa_nome)}|${String(sp.os_numero).trim()}`) || sp.fechado_data, _empresa: nomeTrucks.get(sp.empresa_nome.toLowerCase()) })))
+        .map(sp => ({ ...sp, fechado_data: dataNota.get(`${semAcento(sp.empresa_nome)}|${String(sp.os_numero).trim()}`) || sp.fechado_data, _empresa: nomeSaidas.get(sp.empresa_nome.toLowerCase()) })))
     } catch (e) { setErro(e.message || String(e)) }
     finally { setCarregandoSaidas(false) }
-  }, [trucks, motos, nomeTrucks, backend, periodo.de, periodo.ate, permiteTipoOs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trucks, motos, nomeTrucks, nomeSaidas, backend, periodo.de, periodo.ate, permiteTipoOs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { carregarSaidas() }, [carregarSaidas])
   const carregar = () => { carregarSaidas() }
@@ -416,7 +423,7 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
   useEffect(() => { apiService.getTempoOficinaRegras().then(setRegras).catch(() => setRegras([])) }, [regrasVersao])
   const regra = useMemo(() => {
     const fim = periodo.ate || hojeIso()
-    return regraDoPeriodo(regras, Number(fim.slice(0, 4)), Number(fim.slice(5, 7)), empresas.length === 1 ? empresas[0].id : null)
+    return regraDoPeriodo(regras, Number(fim.slice(0, 4)), Number(fim.slice(5, 7)), empresas.map(e => e.id))
   }, [regras, periodo.ate, chaveEmpresas]) // eslint-disable-line react-hooks/exhaustive-deps
   // % sobre TODAS as O.S. (sem o filtro de faixa clicada): uma vez por O.S.
   const relogio = useMemo(() => {

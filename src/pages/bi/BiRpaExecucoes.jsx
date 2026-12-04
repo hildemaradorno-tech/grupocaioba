@@ -7,12 +7,12 @@ import { useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   Bot, Users, RefreshCw, CheckCircle2, XCircle, Clock, AlertTriangle, Timer, Activity, FileText, X, CalendarClock,
-  ListChecks, LayoutDashboard, Bug, CalendarX2, BarChart2, ClipboardList,
+  ListChecks, LayoutDashboard, Bug, CalendarX2, BarChart2, ClipboardList, ExternalLink,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import RpaAgendamentos from '../rpa/RpaAgendamentos'
 import logoRobert from '../../assets/logo-robert.jpg'
-import { EngrenagemPlanos } from '../../components/monitor/MonitorUI'
+import { EngrenagemPlanos, ACESSO_SISTEMA } from '../../components/monitor/MonitorUI'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 
@@ -138,7 +138,17 @@ function ModalLog({ execucao, onClose }) {
             <p className="text-sm font-bold text-slate-900 truncate">{maiusc(execucao.processo?.nome || execucao.robo)}</p>
             <p className="text-[11px] text-slate-500">{execucao.pasta} · {fmtDataHora(execucao.inicio)} · {fmtDuracao(execucao.duracao_seg)} · <Badge status={execucao.status} /></p>
           </div>
-          <button onClick={onClose} className="p-1 rounded hover:bg-slate-100" aria-label="Fechar"><X className="h-4 w-4 text-slate-500" /></button>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Link do Robert (03/12/2026): mesmo endereço da engrenagem (ACESSO_SISTEMA.robert) */}
+            {ACESSO_SISTEMA.robert?.url && (
+              <a href={ACESSO_SISTEMA.robert.url} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100"
+                title={`Abrir o ${ACESSO_SISTEMA.robert.nome} em nova aba`}>
+                <ExternalLink className="h-3.5 w-3.5" /> Acessar o {ACESSO_SISTEMA.robert.nome}
+              </a>
+            )}
+            <button onClick={onClose} className="p-1 rounded hover:bg-slate-100" aria-label="Fechar"><X className="h-4 w-4 text-slate-500" /></button>
+          </div>
         </div>
         <div className="p-4 overflow-auto">
           {erro ? <p className="text-[11px] text-red-600">Não foi possível abrir o log: {erro}</p>

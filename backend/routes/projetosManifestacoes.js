@@ -20,7 +20,7 @@ router.post('/avisos-agora', requireMenu('projetos/enviar-avisos'), wrap(async (
 // GET /api/projetos/acompanhar/opcoes?projeto_id= — usuários que podem acompanhar uma tarefa
 // (seletor "Acompanhar" do formulário) + ids dos responsáveis do projeto (não recebem o e-mail).
 router.get('/acompanhar/opcoes', wrap(async (req, res) => {
-  res.json(await opcoesAcompanhar(req.query.projeto_id || null))
+  res.json(await opcoesAcompanhar())
 }))
 
 // POST /api/projetos/tarefas/:id/avisar-acompanhantes  body: { alteracoes: [{campo,de,para}], nova }

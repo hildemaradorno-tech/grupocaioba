@@ -86,7 +86,7 @@ export default function NaturezaOperacoes() {
       const payload = {
         agrupamento_empresa_id: form.agrupamento_empresa_id,
         agrupamento_nome: agObj?.nome_agrupamento || '',
-        codigo: parseInt(form.codigo),
+        codigo: form.codigo === '' || form.codigo == null ? null : parseInt(form.codigo),
         natureza_operacao: form.natureza_operacao,
         movimento_venda_id: form.movimento_venda_id || null,
         movimento_venda_descricao: form.movimento_venda_descricao || '',
@@ -227,10 +227,11 @@ export default function NaturezaOperacoes() {
 
                 <div className="grid grid-cols-3 gap-4">
                   <div className="flex flex-col gap-1.5 col-span-1">
-                    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Código *</label>
+                    {/* Caiobá Motos (MicroWork) não tem código de natureza: a Sintonia casa pelo nome (03/12/2026) */}
+                    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Código{form.agrupamento_empresa_id === '3d942f69-7f0e-4f1c-bbc0-45a00ca0de85' ? '' : ' *'}</label>
                     <input
                       type="number"
-                      required
+                      required={form.agrupamento_empresa_id !== '3d942f69-7f0e-4f1c-bbc0-45a00ca0de85'}
                       value={form.codigo}
                       onChange={(e) => setForm(prev => ({ ...prev, codigo: e.target.value }))}
                       placeholder="Ex: 5102"

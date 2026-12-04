@@ -14,6 +14,13 @@
 import { agregarPorDimensoes, normalizaTexto } from './sharepointFonteBi.js'
 import { limparCachePossibilidades } from './kpiPossibilidades.js'
 import { sincronizarTempoOficina } from './tempoOficinaSync.js'
+import { sincronizarMotosMicrowork, empresasMotosNorm } from './biMotosMicroworkSync.js'
+import { isMicroworkConfigured } from './microworkIntegracao.js'
+
+// Linhas das Motos (gravadas pela leitura da MicroWork) ficam fora da limpeza das Medidas lidas do SharePoint.
+const semEmpresas = (query, empresas) => (empresas?.length
+  ? query.not('empresa_norm', 'in', `(${empresas.map(e => `"${e.replace(/"/g, '\\"')}"`).join(',')})`)
+  : query)
 
 const LOTE = 500
 const r2 = (v) => Math.round((v || 0) * 100) / 100
@@ -70,7 +77,7 @@ export async function carregarSiglasPorSetor(supabaseAdmin) {
 
 // Lê e grava uma Medida no período. Upsert + remoção do que não veio nesta leitura (ex.: nota
 // cancelada) — sem janela em que o período fique vazio pra quem estiver olhando a tela.
-async function sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, dataFim }) {
+async function sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, dataFim, preservarEmpresas = [] }) {
   const inicio = new Date().toISOString()
   const f = medida.fonte_bi
   const res = await agregarPorDimensoes({
@@ -120,13 +127,13 @@ async function sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, da
       .upsert(registros.slice(i, i + LOTE), { onConflict: 'medida_id,data,empresa_norm,tipo_os,funcionario' })
     if (error) throw error
   }
-  const { error: delErr } = await supabaseAdmin
+  const { error: delErr } = await semEmpresas(supabaseAdmin
     .from('fato_bi_medidas_diario')
     .delete()
     .eq('medida_id', medida.id)
     .gte('data', dataInicio)
     .lte('data', dataFim)
-    .lt('atualizado_em', inicio)
+    .lt('atualizado_em', inicio), preservarEmpresas)
   if (delErr) throw delErr
 
   return registros.length
@@ -135,7 +142,7 @@ async function sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, da
 // BI Possibilidades › aba Peças (27/11/2026): Medida cuja Fonte tem coluna de Natureza de Operação ganha também a
 // separação por Natureza em fato_bi_natureza_diario (dia × empresa × Tipo de OS × Funcionário × Natureza). A tela lê
 // de lá na hora, sem ler o SharePoint. Mesmo motor e mesmas regras da leitura principal; upsert + remoção do que sumiu.
-export async function sincronizarMedidaNatureza(supabaseAdmin, medida, regras, { dataInicio, dataFim }) {
+export async function sincronizarMedidaNatureza(supabaseAdmin, medida, regras, { dataInicio, dataFim, preservarEmpresas = [] }) {
   const inicio = new Date().toISOString()
   const f = medida.fonte_bi
   const res = await agregarPorDimensoes({
@@ -182,13 +189,13 @@ export async function sincronizarMedidaNatureza(supabaseAdmin, medida, regras, {
       .upsert(registros.slice(i, i + LOTE), { onConflict: 'medida_id,data,empresa_norm,tipo_os,funcionario,natureza' })
     if (error) throw error
   }
-  const { error: delErr } = await supabaseAdmin
+  const { error: delErr } = await semEmpresas(supabaseAdmin
     .from('fato_bi_natureza_diario')
     .delete()
     .eq('medida_id', medida.id)
     .gte('data', dataInicio)
     .lte('data', dataFim)
-    .lt('atualizado_em', inicio)
+    .lt('atualizado_em', inicio), preservarEmpresas)
   if (delErr) throw delErr
   return registros.length
 }
@@ -207,18 +214,28 @@ export async function sincronizarBiMedidasDiario(supabaseAdmin, periodo = period
   try {
     const medidas = await carregarMedidasComSlot(supabaseAdmin)
     const siglasPorSetor = await carregarSiglasPorSetor(supabaseAdmin)
+    const preservarEmpresas = await empresasMotosNorm(supabaseAdmin).catch(() => [])
     const detalhes = []
     for (const medida of medidas) {
       try {
         const regras = await carregarRegras(supabaseAdmin, medida.id, siglasPorSetor)
-        const linhas = await sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, dataFim })
+        const linhas = await sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, dataFim, preservarEmpresas })
         const det = { medida: medida.nome, ok: true, linhas }
         if (medida.fonte_bi?.coluna_natureza_operacao) {
-          det.linhasNatureza = await sincronizarMedidaNatureza(supabaseAdmin, medida, regras, { dataInicio, dataFim })
+          det.linhasNatureza = await sincronizarMedidaNatureza(supabaseAdmin, medida, regras, { dataInicio, dataFim, preservarEmpresas })
         }
         detalhes.push(det)
       } catch (err) {
         detalhes.push({ medida: medida.nome, ok: false, erro: err.message })
+      }
+    }
+    // Caiobá Motos: realizado da API da MicroWork, nas mesmas Medidas (03/12/2026)
+    if (isMicroworkConfigured()) {
+      try {
+        const linhas = await sincronizarMotosMicrowork(supabaseAdmin, medidas, { dataInicio, dataFim })
+        detalhes.push({ medida: 'Caiobá Motos (MicroWork)', ok: true, linhas })
+      } catch (err) {
+        detalhes.push({ medida: 'Caiobá Motos (MicroWork)', ok: false, erro: err.message })
       }
     }
     // Aba Tempo na Oficina: O.S. fechadas do ROF001 gravadas no Supabase (27/11/2026)

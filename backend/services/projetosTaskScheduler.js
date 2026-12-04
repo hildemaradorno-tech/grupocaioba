@@ -67,7 +67,8 @@ function htmlNotificacao({ aviso, tarefa, projeto }) {
         <p style="margin:0 0 8px"><strong>Projeto:</strong> ${projeto?.nome || '—'}</p>
         <p style="margin:0 0 8px"><strong>Tarefa:</strong> ${textoPlano(tarefa.nome)}</p>
         <p style="margin:0 0 8px"><strong>Responsável:</strong> ${tarefa.responsavel_nome || '—'}</p>
-        <p style="margin:0 0 8px"><strong>Data de término:</strong> ${fmtData(tarefa.data_fim)}</p>
+        <p style="margin:0 0 8px"><strong>Data início:</strong> ${tarefa.data_inicio ? fmtData(tarefa.data_inicio) : '—'}</p>
+        <p style="margin:0 0 8px"><strong>Data término:</strong> ${fmtData(tarefa.data_fim)}</p>
         <p style="margin:0 0 8px"><strong>Status atual:</strong> ${tarefa.status_kanban || '—'}</p>
         ${tarefa.etapa ? `<p style="margin:0 0 16px"><strong>Etapa:</strong> ${tarefa.etapa}ª</p>` : ''}
         <a href="${link}" style="display:inline-block;background:#1e293b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">
@@ -96,7 +97,7 @@ export async function verificarTarefas(config, hoje) {
   // Tarefas não concluídas com data_fim definida
   const { data: tarefas, error } = await supabase
     .from('proj_tarefas')
-    .select('id, nome, data_fim, status_kanban, etapa, projeto_id, responsavel_nome, proj_projetos(id, nome, responsavel_nome, responsavel2_nome)')
+    .select('id, nome, data_inicio, data_fim, status_kanban, etapa, projeto_id, responsavel_nome, proj_projetos(id, nome, responsavel_nome, responsavel2_nome)')
     .not('status_kanban', 'in', '("concluido","cancelado")')
     .not('data_fim', 'is', null)
 

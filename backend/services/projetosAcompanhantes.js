@@ -4,29 +4,26 @@
  * e-mail no cadastro de Responsáveis) de quem quer saber das atualizações da tarefa.
  * Ao salvar a tarefa no formulário, o portal pergunta (janela) se envia o e-mail; se sim, chama
  * avisarAcompanhantes com a lista do que mudou.
- * Não recebem: os responsáveis do projeto (responsavel / responsavel2) e quem fez a alteração.
+ * Recebem exatamente os marcados (inclusive responsáveis do projeto e quem fez a alteração).
  */
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 import { enviarEmail, PORTAL_URL } from './emailService.js'
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 const textoPlano = (s) => String(s ?? '').replace(/\*\*?|__|~~/g, '')
+const STATUS_LABEL = { mapeado: 'Mapeado', programado: 'Programado', em_andamento: 'Em Andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }
+const dataBr = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—')
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 // Opções do seletor: usuários ativos com e-mail + responsáveis do cadastro de Projetos que não têm
 // login no portal (proj_responsaveis sem usuario_id; e-mail do próprio cadastro, pode faltar).
-// Também devolve quem não pode receber (responsáveis do projeto).
-export async function opcoesAcompanhar(projetoId) {
+export async function opcoesAcompanhar() {
   const s = getSupabaseAdmin()
-  const [{ data: usuarios }, { data: resps }, { data: projeto }] = await Promise.all([
+  const [{ data: usuarios }, { data: resps }] = await Promise.all([
     s.from('usuarios').select('id, nome, nome_completo, email, ativo').order('nome'),
     s.from('proj_responsaveis').select('id, nome, email, ativo, usuario_id').order('nome'),
-    projetoId
-      ? s.from('proj_projetos').select('id, responsavel_id, responsavel_nome, responsavel2_id, responsavel2_nome').eq('id', projetoId).maybeSingle()
-      : Promise.resolve({ data: null }),
   ])
   const ativos = (usuarios || []).filter(u => u.ativo !== false && u.email)
-  const excluidos = await idsResponsaveisProjeto(s, projeto, ativos)
   const nomesUsuarios = new Set(ativos.flatMap(u => [norm(u.nome), norm(u.nome_completo)]).filter(Boolean))
   const semLogin = (resps || []).filter(r => r.ativo !== false && !r.usuario_id && !nomesUsuarios.has(norm(r.nome)))
   return {
@@ -34,23 +31,7 @@ export async function opcoesAcompanhar(projetoId) {
       ...ativos.map(u => ({ id: u.id, nome: u.nome_completo || u.nome || u.email, email: u.email })),
       ...semLogin.map(r => ({ id: r.id, nome: r.nome, email: r.email || null, sem_login: true })),
     ].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR')),
-    responsaveis_projeto_ids: [...excluidos],
   }
-}
-
-// ids que são responsáveis do projeto: o próprio proj_responsaveis.id, o usuário vinculado e o usuário de mesmo nome
-async function idsResponsaveisProjeto(s, projeto, usuarios) {
-  const ids = new Set()
-  if (!projeto) return ids
-  const respIds = [projeto.responsavel_id, projeto.responsavel2_id].filter(Boolean)
-  if (respIds.length) {
-    respIds.forEach(id => ids.add(id))
-    const { data } = await s.from('proj_responsaveis').select('id, usuario_id').in('id', respIds)
-    for (const r of data || []) if (r.usuario_id) ids.add(r.usuario_id)
-  }
-  const nomes = new Set([projeto.responsavel_nome, projeto.responsavel2_nome].filter(Boolean).map(norm))
-  for (const u of usuarios) if (nomes.has(norm(u.nome)) || nomes.has(norm(u.nome_completo))) ids.add(u.id)
-  return ids
 }
 
 /**
@@ -80,8 +61,6 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
     doCadastro = (rs || []).map(r => ({ id: r.id, nome: r.nome, ativo: r.ativo, email: (r.usuario_id && emailVinc.get(r.usuario_id)) || r.email || null }))
   }
   const usuarios = [...(usuariosLogin || []), ...doCadastro]
-  const { data: todos } = await s.from('usuarios').select('id, nome, nome_completo').limit(5000)
-  const excluidos = await idsResponsaveisProjeto(s, t.proj_projetos, todos || [])
   const { data: quem } = usuarioEmail
     ? await s.from('usuarios').select('nome, nome_completo, email').ilike('email', usuarioEmail).limit(1)
     : { data: [] }
@@ -89,9 +68,8 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
 
   const vistos = new Set()
   const destinatarios = usuarios.filter(u => {
-    if (u.ativo === false || !u.email || excluidos.has(u.id)) return false
+    if (u.ativo === false || !u.email) return false
     const em = u.email.toLowerCase()
-    if (usuarioEmail && em === usuarioEmail.toLowerCase()) return false
     if (vistos.has(em)) return false
     vistos.add(em)
     return true
@@ -117,6 +95,9 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
         <p style="margin:0 0 8px"><strong>Projeto:</strong> ${esc(projeto?.nome || '—')}</p>
         <p style="margin:0 0 8px"><strong>Tarefa:</strong> ${esc(nomeTarefa)}</p>
         <p style="margin:0 0 8px"><strong>Responsável da tarefa:</strong> ${esc(t.responsavel_nome || '—')}</p>
+        <p style="margin:0 0 8px"><strong>Data início:</strong> ${esc(dataBr(t.data_inicio))}</p>
+        <p style="margin:0 0 8px"><strong>Data término:</strong> ${esc(dataBr(t.data_fim))}</p>
+        <p style="margin:0 0 8px"><strong>Status:</strong> ${esc(STATUS_LABEL[t.status_kanban] || t.status_kanban || '—')}</p>
         <p style="margin:0 0 16px"><strong>${nova ? 'Criada' : 'Alterada'} por:</strong> ${esc(autorNome)}</p>
         ${linhas ? `
           <table style="width:100%;border-collapse:collapse;font-size:13px;margin:0 0 16px">

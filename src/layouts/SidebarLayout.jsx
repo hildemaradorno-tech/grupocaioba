@@ -526,8 +526,10 @@ export default function SidebarLayout() {
             {canViewSection('_contabilidade.gestao') && (
               <>
                 <FlyGroup label="Gestão" />
-                {canView('gestao/dre-gerencial') && <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>}
-                {canView('gestao/orcamentos') && <FlyItem to="/gestao/orcamentos" icon={Wallet} onClose={closeFlyout}>Planejamento</FlyItem>}
+                {/* DRE com abas (Resumo, DRE Gerencial, Orçamento, Análise de Resultado, Planejamento) — Planejamento é aba desde 03/12/2026 */}
+                {(canView('gestao/dre-gerencial') || canView('gestao/orcamentos')) && (
+                  <FlyItem to={canView('gestao/dre-gerencial') ? '/gestao/dre-gerencial' : '/gestao/dre-gerencial?aba=planejamento'} icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>
+                )}
               </>
             )}
           </>

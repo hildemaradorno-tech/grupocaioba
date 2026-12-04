@@ -107,7 +107,6 @@ import PerfisAcesso from './pages/governanca/PerfisAcesso'
 import Ecossistema from './pages/Ecossistema'
 import Dre from './pages/controladoria/Dre'
 import DreGerencial from './pages/gestao/dre/DreGerencial'
-import Orcamentos from './pages/gestao/Orcamentos'
 import PlanoContas from './pages/controladoria/PlanoContas'
 import CentroResultado from './pages/controladoria/CentroResultado'
 import ControladoriaPowerBi from './pages/integracoes/ControladoriaPowerBi'
@@ -360,8 +359,9 @@ export default function App() {
           { path: '/governanca/grupo-acessos', element: <GrupoAcessos />, menuPath: 'governanca/grupo-acessos' },
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },
           { path: '/ecossistema', element: <Ecossistema />, menuPath: 'ecossistema' },
-          { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: 'gestao/dre-gerencial' },
-          { path: '/gestao/orcamentos', element: <Orcamentos />, menuPath: 'gestao/orcamentos' },
+          // DRE com abas; Planejamento virou aba da DRE (03/12/2026) — o endereço antigo abre direto nessa aba.
+          { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: ['gestao/dre-gerencial', 'gestao/orcamentos'] },
+          { path: '/gestao/orcamentos', element: <Navigate to="/gestao/dre-gerencial?aba=planejamento" replace /> },
           { path: '/controladoria/dre', element: <Dre />, menuPath: 'controladoria/dre' },
           { path: '/controladoria/plano-contas', element: <PlanoContas />, menuPath: 'controladoria/plano-contas' },
           { path: '/controladoria/centro-resultado', element: <CentroResultado />, menuPath: 'controladoria/centro-resultado' },

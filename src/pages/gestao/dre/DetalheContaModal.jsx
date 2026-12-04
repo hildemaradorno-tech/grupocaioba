@@ -13,10 +13,27 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
   const [erro, setErro] = useState(null)
   const [busca, setBusca] = useState('')
 
+  // Botões mês a mês do período; abre no mês anterior ao atual (ou no último mês do período, se ele não estiver dentro).
+  const meses = useMemo(() => {
+    const out = []
+    let [a, m] = de.split('-').map(Number)
+    const [aF, mF] = ate.split('-').map(Number)
+    while (a < aF || (a === aF && m <= mF)) { out.push(`${a}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; a++ } }
+    return out
+  }, [de, ate])
+  const [mesSel, setMesSel] = useState(() => {
+    const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1)
+    const ant = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`
+    return ant >= de && ant <= ate ? ant : ate
+  })
+
   useEffect(() => {
-    apiService.getCtbLancamentosConta({ empresaIds, de: de + '-01', ate: ate + '-01', conta: String(conta.codigo).replace(/\D/g, '') })
-      .then(setLancs).catch(err => setErro(err.message || String(err)))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    let vivo = true
+    setLancs(null); setErro(null)
+    apiService.getCtbLancamentosConta({ empresaIds, de: mesSel + '-01', ate: mesSel + '-01', conta: String(conta.codigo).replace(/\D/g, '') })
+      .then(r => { if (vivo) setLancs(r) }).catch(err => { if (vivo) setErro(err.message || String(err)) })
+    return () => { vivo = false }
+  }, [mesSel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const visiveis = useMemo(() => {
     if (!lancs) return []
@@ -35,10 +52,22 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
             <div className="p-2 bg-sky-100 rounded-lg"><FileSearch className="h-5 w-5 text-sky-600" /></div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Detalhe da conta — {conta.codigo} - {conta.descricao}</h2>
-              <p className="text-[11px] text-slate-500">Lançamentos do Livro Razão de {de.split('-').reverse().join('/')} a {ate.split('-').reverse().join('/')}{centroVisualId ? ` · ${rotuloCentro(centroVisualId)}` : ''}</p>
+              <p className="text-[11px] text-slate-500">Lançamentos do Livro Razão de {mesSel.split('-').reverse().join('/')}{centroVisualId ? ` · ${rotuloCentro(centroVisualId)}` : ''}</p>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="px-4 pt-3 flex flex-wrap gap-1">
+          {meses.map(m => {
+            const [a, mm] = m.split('-')
+            const rot = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][Number(mm) - 1] + (meses[0].slice(0, 4) !== meses[meses.length - 1].slice(0, 4) ? `/${a.slice(2)}` : '')
+            return (
+              <button key={m} onClick={() => setMesSel(m)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${m === mesSel ? 'bg-blue-700 text-white border-blue-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+                {rot}
+              </button>
+            )
+          })}
         </div>
         <div className="p-4 flex items-center gap-3">
           <div className="relative flex-1 max-w-md">

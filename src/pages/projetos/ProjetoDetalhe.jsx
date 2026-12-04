@@ -911,8 +911,8 @@ const abrirModalMover = async (tarefa) => {
                   { campo: 'empresa_nome',      label: 'Empresa', cls: 'w-28' },
                   { campo: 'sistema_nome',  label: 'Sistemas',           cls: 'w-32' },
                   { campo: 'responsavel',   label: 'Responsável',        cls: 'w-32' },
-                  { campo: 'data_inicio',   label: 'Início',             cls: 'w-16' },
-                  { campo: 'data_fim',      label: 'Fim',                cls: 'w-16' },
+                  { campo: 'data_inicio',   label: 'Data Início',        cls: 'w-16' },
+                  { campo: 'data_fim',      label: 'Data Término',       cls: 'w-16' },
                   { campo: 'fase_nome',     label: 'Fase',               cls: 'w-28' },
                   { campo: 'status_kanban', label: <span className="flex flex-col items-start leading-tight"><span>Status</span><span>Progresso</span></span>, cls: 'w-36' },
                 ].map(({ campo, label, subtitle, cls = '', noUppercase = false }) => (

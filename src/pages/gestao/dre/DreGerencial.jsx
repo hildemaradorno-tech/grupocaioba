@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle } from 'lucide-react'
+import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle, ClipboardList } from 'lucide-react'
 import logoCaioba from '../../../assets/logo-grupo.png'
 import { Link } from 'react-router-dom'
 import { apiService } from '../../../services/api'
@@ -9,6 +9,8 @@ import { prepararCadastros, montarFatos, montarMatriz, listarMeses, mesAnterior,
 import MatrizDre from './MatrizDre'
 import ResumoResultado from './ResumoResultado'
 import DetalheContaModal from './DetalheContaModal'
+import AnaliseResultado from './AnaliseResultado'
+import Orcamentos from '../Orcamentos'
 
 // Contabilidade › Gestão › DRE Gerencial — recriação do Power BI "DRE - Demonstrativo do Resultado do Exercício -
 // Gerencial". Cada página do PBI é uma aba: Resumo Resultado, DRE Gerencial, DRE Centro Resultado, Orçado e Orçado
@@ -18,9 +20,12 @@ const MENU = 'gestao/dre-gerencial'
 // Memória dos dados já carregados (empresas|período) enquanto a aba do navegador estiver aberta.
 const CACHE = new Map() // limpa ao abrir a página (o orçamento pode ter mudado no Planejamento)
 const ABAS = [
-  { id: 'resumo', rotulo: 'RESUMO', titulo: 'RESUMO DO RESULTADO LÍQUIDO', icon: BarChart3 },
-  { id: 'dre', rotulo: 'DRE GERENCIAL', titulo: 'DRE GERENCIAL', icon: Landmark },
-  { id: 'orcado', rotulo: 'ORÇAMENTO', titulo: 'ORÇAMENTO', icon: Presentation },
+  { id: 'resumo', rotulo: 'RESUMO', titulo: 'RESUMO DO RESULTADO LÍQUIDO', icon: BarChart3, menu: MENU },
+  { id: 'dre', rotulo: 'DRE GERENCIAL', titulo: 'DRE GERENCIAL', icon: Landmark, menu: MENU },
+  { id: 'orcado', rotulo: 'ORÇAMENTO', titulo: 'ORÇAMENTO', icon: Presentation, menu: MENU },
+  { id: 'analise', rotulo: 'ANÁLISE DE RESULTADO', titulo: 'ANÁLISE DE RESULTADO', icon: ClipboardList, menu: MENU },
+  // Planejamento (ex-menu Contabilidade › Gestão › Planejamento, 03/12/2026): mesma permissão de antes (gestao/orcamentos).
+  { id: 'planejamento', rotulo: 'PLANEJAMENTO', titulo: 'PLANEJAMENTO', icon: Wallet, menu: 'gestao/orcamentos' },
 ]
 const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmtDataHora = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
@@ -32,13 +37,18 @@ const ROTULO = 'text-[10px] font-bold uppercase tracking-wide text-slate-600'
 export default function DreGerencial() {
   const { hasActionOrDefault, hasPermission } = useAuth()
   const canEdit = hasActionOrDefault(MENU, 'editar')
-  const anoAtual = new Date().getFullYear()
 
-  const [aba, setAba] = useState('resumo')
+  // Abre na aba do link (?aba=planejamento) ou na primeira liberada no grupo de acesso.
+  const [aba, setAba] = useState(() => {
+    const pedida = new URLSearchParams(window.location.search).get('aba')
+    const livres = ABAS.filter(a => hasPermission(a.menu))
+    return (livres.find(a => a.id === pedida) || livres[0] || ABAS[0]).id
+  })
   const [empresas, setEmpresas] = useState([])
   const [empresaIds, setEmpresaIds] = useState([]) // vazio = todas
-  const [de, setDe] = useState(`${anoAtual}-01`)
-  const [ate, setAte] = useState(`${anoAtual}-12`)
+  // Abre de janeiro até o mês anterior (em janeiro, o ano todo anterior).
+  const [de, setDe] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-01` })
+  const [ate, setAte] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}` })
   const [centro, setCentro] = useState('') // cr_visual_id | '__sem' | ''
   const [analise, setAnalise] = useState('AV')
   const [modoDre, setModoDre] = useState('conta') // abas DRE Gerencial e Orçamento: 'conta' | 'centro' (antigas abas "... Centro Resultado")
@@ -198,7 +208,16 @@ export default function DreGerencial() {
   }
 
   // Saindo do Planejamento: o orçamento pode ter sido editado — descarta a memória e recarrega a DRE.
+  const orcamentoAlterado = useRef(false)
+  const [analiseAberta, setAnaliseAberta] = useState(aba === 'analise')
+  useEffect(() => { if (aba === 'analise') setAnaliseAberta(true) }, [aba])
+  const [planejamentoAberto, setPlanejamentoAberto] = useState(aba === 'planejamento')
+  const [slotPlan, setSlotPlan] = useState(null) // espaço no cabeçalho para o Ano do Planejamento
+  const [slotAcoes, setSlotAcoes] = useState(null) // espaço ao lado do Atualizar para a engrenagem do Planejamento
+  useEffect(() => { if (aba === 'planejamento') setPlanejamentoAberto(true) }, [aba])
   const trocarAba = (nova) => {
+    // Saindo do Planejamento: só busca de novo se algum valor do orçamento foi gravado lá.
+    if (aba === 'planejamento' && nova !== 'planejamento' && orcamentoAlterado.current) { orcamentoAlterado.current = false; CACHE.clear(); carregar(true) }
     setAba(nova)
   }
   const abaAtual = (() => {
@@ -231,10 +250,12 @@ export default function DreGerencial() {
               <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
               <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
                 <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">{abaAtual.titulo}</h1>
-                <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">Demonstrativo do Resultado do Exercício</p>
+                <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">DRE - Demonstrativo do Resultado do Exercício</p>
               </div>
             </div>
             <div className="flex items-center gap-2 ml-auto">
+              {/* Aba Planejamento: engrenagem (Incluir Conta) ao lado do Atualizar (portal) */}
+              <div ref={setSlotAcoes} className={aba === 'planejamento' ? 'order-last flex items-center' : 'hidden'} />
               <p className="text-[10px] text-white leading-tight text-right">
                 Atualizado em:<br /><strong>{leitura?.rodando ? `lendo Razão ${leitura.feitos}/${leitura.total || '…'}` : fmtDataHora(ultimaLeitura)}</strong>
               </p>
@@ -248,9 +269,9 @@ export default function DreGerencial() {
               )}
             </div>
           </div>
-          {leitura && !leitura.rodando && (leitura.resumo || leitura.erros?.length > 0) && (
+          {leitura && !leitura.rodando && leitura.erros?.length > 0 && (
             <p className="ml-auto w-fit text-[10px] text-slate-700 bg-white/90 rounded px-2 py-1 max-w-[420px] text-right leading-tight">
-              {leitura.resumo ? `${leitura.resumo.lidos} arquivo(s) do Razão lido(s)${leitura.erros?.length ? ` · ${leitura.erros.length} erro(s)` : ''}` : leitura.erros[0]}
+              {leitura.resumo ? `${leitura.erros.length} erro(s) na leitura do Razão` : leitura.erros[0]}
             </p>
           )}
           <div className="flex flex-wrap items-end justify-end gap-4">
@@ -258,14 +279,16 @@ export default function DreGerencial() {
               <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><Building2 className="h-3 w-3" /> Empresas</label>
               <SeletorEmpresasCascata empresas={empresas} value={empresaIds} onChange={setEmpresaIds} />
             </div>
-            <div className="flex flex-col gap-1">
+            {/* Aba Planejamento: Ano e engrenagem do Planejamento entram aqui (portal), no lugar da Data */}
+            <div ref={setSlotPlan} className={aba === 'planejamento' ? 'flex items-end gap-3' : 'hidden'} />
+            {aba !== 'planejamento' && <div className="flex flex-col gap-1">
               <label className="text-[10px] font-bold text-white uppercase flex items-center gap-1"><CalendarDays className="h-3 w-3" /> Data</label>
               <div className="flex items-center gap-1.5">
                 <input type="month" value={de} onChange={e => e.target.value && setDe(e.target.value)} className={MES_INPUT} />
                 <span className="text-white text-xs">até</span>
                 <input type="month" value={ate} onChange={e => e.target.value && setAte(e.target.value)} className={MES_INPUT} />
               </div>
-            </div>
+            </div>}
           </div>
         </div>
       </div>
@@ -273,7 +296,7 @@ export default function DreGerencial() {
       {/* ABAS tipo "pasta" (páginas do Power BI) */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-slate-200">
         <div className="flex items-end gap-1 flex-wrap">
-          {ABAS.filter(a => !a.menu || hasPermission(a.menu)).map(a => (
+          {ABAS.filter(a => hasPermission(a.menu)).map(a => (
             <button key={a.id} type="button" onClick={() => trocarAba(a.id)}
               className={`inline-flex items-center gap-1.5 px-4 rounded-t-md border border-b-0 text-[11px] font-semibold uppercase transition-colors ${
                 aba === a.id
@@ -285,6 +308,15 @@ export default function DreGerencial() {
         </div>
       </div>
 
+      {/* Planejamento: fica montado depois de aberto (não perde valores digitados ao trocar de aba). */}
+      {planejamentoAberto && (
+        <div className={aba === 'planejamento' ? '' : 'hidden'}>
+          <Orcamentos embutido empresaIdsExt={idsEfetivos} slotCabecalho={slotPlan} slotAcoes={slotAcoes} onAlterou={() => { orcamentoAlterado.current = true }} />
+        </div>
+      )}
+
+      {/* Fica montado ao ir para o Planejamento (voltar não refaz nada) */}
+      <div className={aba === 'planejamento' ? 'hidden' : 'space-y-5'}>
       {/* SELETORES da aba — abaixo da linha das abas, no cinza do BI */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
@@ -301,14 +333,14 @@ export default function DreGerencial() {
               ))}
             </div>
           )}
-          <div className="flex items-center gap-2">
+          {aba !== 'analise' && <div className="flex items-center gap-2">
             <span className={ROTULO}>Centro de Resultado</span>
             <select value={centro} onChange={e => setCentro(e.target.value)} className={SELETOR}>
               <option value="">Todos</option>
               {centrosNoPeriodo.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
               <option value="__sem">(Sem centro de resultado)</option>
             </select>
-          </div>
+          </div>}
           {aba === 'resumo' && (
             <div className="flex items-center gap-2">
               <span className={ROTULO}>Tipo Indicador</span>
@@ -328,7 +360,7 @@ export default function DreGerencial() {
             </div>
           )}
         </div>
-        {aba !== 'resumo' && (
+        {aba !== 'resumo' && aba !== 'analise' && (
           <div className="flex items-center gap-2">
             <span className={ROTULO}>Conta Analítica</span>
             <div className="relative">
@@ -407,14 +439,33 @@ export default function DreGerencial() {
         </div>
       )}
 
-      {carregando || !cad ? (
+      {/* Trocando empresa/período: a tela anterior continua visível (esmaecida) até os dados novos chegarem. */}
+      {!cad ? (
         <div className="flex items-center gap-2 text-sm text-slate-500 p-6"><Loader2 className="h-4 w-4 animate-spin" /> Carregando DRE...</div>
-      ) : aba === 'resumo' ? (
-        <ResumoResultado series={series} indicador={indicador} />
       ) : (
-        <MatrizDre key={aba + modoDre} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} analise={aba === 'orcado' ? 'AV' : analise}
-          onDetalhe={(no) => setDetalhe({ conta: no.contaRef, centro: no.centroRef && no.centroRef !== '__sem' ? no.centroRef : (no.centroRef === '__sem' ? '__sem' : (centro || null)) })} />
+        <div className="relative">
+          {carregando && (
+            <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-white border border-slate-200 shadow rounded-full px-3 py-1 text-xs text-slate-600">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Atualizando...
+            </div>
+          )}
+          <div className={carregando ? 'opacity-40 pointer-events-none transition-opacity' : 'transition-opacity'}>
+            {/* Análise de Resultado: depois de aberta fica montada (escondida nas outras abas) — voltar a ela é imediato */}
+            {analiseAberta && (
+              <div className={aba === 'analise' ? '' : 'hidden'}>
+                <AnaliseResultado fatos={fatos} visualPorId={visualPorId} meses={meses} />
+              </div>
+            )}
+            {aba === 'analise' || aba === 'planejamento' ? null : aba === 'resumo' ? (
+              <ResumoResultado series={series} indicador={indicador} />
+            ) : (
+              <MatrizDre key={aba + modoDre} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} analise={aba === 'orcado' ? 'AV' : analise}
+                onDetalhe={(no) => setDetalhe({ conta: no.contaRef, centro: no.centroRef && no.centroRef !== '__sem' ? no.centroRef : (no.centroRef === '__sem' ? '__sem' : (centro || null)) })} />
+            )}
+          </div>
+        </div>
       )}
+      </div>
 
       {detalhe && (
         <DetalheContaModal conta={detalhe.conta} empresaIds={idsEfetivos} de={de} ate={ate} centroVisualId={detalhe.centro}

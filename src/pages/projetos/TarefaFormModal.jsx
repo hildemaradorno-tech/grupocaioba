@@ -5,7 +5,6 @@ import CalendarioPicker from './CalendarioPicker'
 import EditorTextoRico, { textoPlano } from './textoFormatado'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
 import { confirmar } from '../../components/AvisoGlobal'
-import { useAuth } from '../../context/AuthContext'
 
 const hoje = new Date().toISOString().slice(0, 10)
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
@@ -17,8 +16,8 @@ const CAMPOS_ALTERACAO = [
   { k: 'responsavel_nome', rotulo: 'Responsável' },
   { k: 'status_kanban',    rotulo: 'Status',      fmt: v => ({ mapeado: 'Mapeado', programado: 'Programado', em_andamento: 'Em Andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }[v] || v || '') },
   { k: 'progresso_pct',    rotulo: 'Progresso',   fmt: v => (v === '' || v == null ? '' : `${Number(v)}%`) },
-  { k: 'data_inicio',      rotulo: 'Início',      fmt: fmtDataBr },
-  { k: 'data_fim',         rotulo: 'Fim',         fmt: fmtDataBr },
+  { k: 'data_inicio',      rotulo: 'Data Início',  fmt: fmtDataBr },
+  { k: 'data_fim',         rotulo: 'Data Término', fmt: fmtDataBr },
   { k: 'etapa',            rotulo: 'Etapa',       fmt: v => (v == null || v === '' ? '' : `${v}ª Etapa`) },
   { k: 'fase_nome',        rotulo: 'Fase' },
   { k: 'sistema_nome',     rotulo: 'Sistema' },
@@ -110,8 +109,7 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
 
   // Estado da tarefa como foi aberta (para listar o que mudou no e-mail aos acompanhantes)
   const origRef = useRef(null)
-  const { user } = useAuth()
-  const [opcoesAcomp, setOpcoesAcomp] = useState({ usuarios: [], responsaveis_projeto_ids: [] })
+  const [opcoesAcomp, setOpcoesAcomp] = useState({ usuarios: [] })
   useEffect(() => {
     fetch(`${BACKEND_URL}/api/projetos/acompanhar/opcoes?projeto_id=${encodeURIComponent(projetoId || '')}`)
       .then(r => (r.ok ? r.json() : null))
@@ -354,13 +352,11 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
     return true
   }
 
-  // Quem recebe: acompanhantes marcados, menos os responsáveis do projeto e quem está salvando.
+  // Quem recebe: exatamente os acompanhantes marcados (inclusive quem está salvando).
   const acompanhantesElegiveis = () => {
-    const excl = new Set(opcoesAcomp.responsaveis_projeto_ids || [])
-    const meuEmail = (user?.email || '').toLowerCase()
     return (form.acompanhantes_ids || [])
       .map(id => (opcoesAcomp.usuarios || []).find(u => u.id === id))
-      .filter(u => u && !excl.has(u.id) && (u.email || '').toLowerCase() !== meuEmail)
+      .filter(Boolean)
   }
 
   const perguntarAvisoAcompanhantes = async (tarefaId, nova, depois) => {
@@ -483,14 +479,14 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
             </select>
           </div>
 
-          {/* Acompanhantes: recebem e-mail das atualizações (com confirmação ao salvar). Responsáveis do projeto não entram. */}
+          {/* Acompanhantes: recebem e-mail das atualizações (com confirmação ao salvar). Vai exatamente para quem está marcado. */}
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-bold text-slate-500 uppercase">Acompanhar (recebe e-mail das atualizações)</label>
             <MultiSearchCombobox
               compacto
               value={form.acompanhantes_ids || []}
               onChange={ids => setForm(prev => ({ ...prev, acompanhantes_ids: ids }))}
-              opcoes={(opcoesAcomp.usuarios || []).filter(u => !(opcoesAcomp.responsaveis_projeto_ids || []).includes(u.id) || (form.acompanhantes_ids || []).includes(u.id))}
+              opcoes={opcoesAcomp.usuarios || []}
               placeholder="Ninguém (opcional)"
               searchPlaceholder="Buscar usuário..."
               notFoundLabel="Nenhum usuário encontrado"
@@ -500,7 +496,7 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
             />
           </div>
 
-          {/* Linha 1: Etapa | Início | Fim */}
+          {/* Linha 1: Etapa | Data Início | Data Término */}
           {(() => {
             const etapasTomadas = new Set(
               tarefas.filter(t => t.id !== tarefa?.id && t.etapa != null).map(t => t.etapa)
@@ -522,11 +518,11 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
                   </select>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Início</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Data Início</label>
                   <CalendarioPicker name="data_inicio" value={form.data_inicio || ''} onChange={handleChange} ocupacao={ocupacao} />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Fim</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Data Término</label>
                   <CalendarioPicker name="data_fim" value={form.data_fim || ''} onChange={handleChange} ocupacao={ocupacao} initialViewDate={form.data_inicio || ''} />
                 </div>
               </div>

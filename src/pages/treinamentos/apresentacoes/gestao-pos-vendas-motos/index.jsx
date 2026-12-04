@@ -1,5 +1,5 @@
 import React from 'react'
-import { Map as MapaIcone, Search, Phone, MapPin, Facebook, Instagram, Globe, PhoneCall, ExternalLink, Pin, Linkedin, CalendarCheck, FileSearch, Wallet, Check, AlertTriangle, Clock, PieChart, Folder, FileText, RefreshCw, Send, Workflow, Cog, ShieldCheck, Radar, TrendingUp, ClipboardCheck, Banknote, FileBadge, ArrowRight, Camera, CalendarClock, Smartphone, ScanLine, Download, Presentation, RefreshCcw, Trophy, ZoomIn, Gauge, Users, Target } from 'lucide-react'
+import { Map as MapaIcone, Search, Phone, MapPin, Facebook, Instagram, Globe, PhoneCall, ExternalLink, Pin, Linkedin, CalendarCheck, FileSearch, Wallet, Check, AlertTriangle, Clock, PieChart, Folder, FileText, RefreshCw, Send, Workflow, Cog, ShieldCheck, Radar, TrendingUp, ClipboardCheck, Banknote, FileBadge, ArrowRight, Camera, CalendarClock, Smartphone, ScanLine, Download, Presentation, RefreshCcw, Trophy, ZoomIn, Gauge, Users, Target, Activity, DollarSign, Percent, Truck, Receipt, Calculator, BadgeDollarSign, Coins, Eye, History, Landmark } from 'lucide-react'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts'
 import { Slide, Titulo, ItemCheck, ListaVisto, Foto, sangrar, COR, FONTE_TITULO, FundoEscuro, FundoFachada, FUNDO_ESCURO, VIDRO, DESTAQUE, LINHA_ESCURO, LogoCaiobaCentro } from './ui'
 import { MS_VIEWBOX, MS_PATH, BRASIL_VIEWBOX, BRASIL_PATH } from '../gestao-pos-vendas/mapas'
@@ -37,6 +37,8 @@ import contasReceberTabela from '../../../../assets/apresentacoes/gestao-pos-ven
 import caminhoContasReceber from '../../../../assets/apresentacoes/gestao-pos-vendas-motos/caminho-contas-receber.jpg'
 import caminhoProdutividade from '../../../../assets/apresentacoes/gestao-pos-vendas/caminho-produtividade.jpg'
 import telaProdutividade from '../../../../assets/apresentacoes/gestao-pos-vendas/tela-produtividade.jpg'
+import caminhoSintonia from '../../../../assets/apresentacoes/gestao-pos-vendas/caminho-sintonia.jpg'
+import caminhoComissoes from '../../../../assets/apresentacoes/gestao-pos-vendas-motos/caminho-comissoes.jpg'
 import logoBizneo from '../../../../assets/apresentacoes/gestao-pos-vendas/logo-bizneo.png'
 // logos das marcas (os mesmos do componente LogosMarca do sistema)
 import logoMarcaDaf from '../../../../assets/logo-daf.png'
@@ -69,6 +71,8 @@ const IMERSAO_MODULOS = [
   [FileSearch, 'Auditoria de O.S. em Aberto', 'O.S. sem veículo, veículos parados há mais de 30 dias e veículos sem O.S.'],
   [Wallet, 'Contas a Receber HONDA', 'Garantias, revisões gratuitas e seguradoras em aberto'],
   [Gauge, 'Indicadores de Produtividade e Eficiência', 'Produtividade e eficiência da oficina'],
+  [Activity, 'Possibilidades - Sintonia do Dia', 'Real × Meta do dia: peças, serviços, margem e ticket'],
+  [BadgeDollarSign, 'Comissões Pós-Vendas', 'Onde acessar, políticas e regras de comissionamento'],
 ]
 
 function Imersao() {
@@ -1361,6 +1365,350 @@ function ProdutividadeParaQueServe() {
   )
 }
 
+// ─── Capa de seção: Possibilidades - Sintonia do Dia ───────────────────────
+function CapaSintonia() {
+  return (
+    <SlideFachada semLogo>
+      <div style={{ ...DESTAQUE, position: 'absolute', left: 190, top: 130, width: 900, height: 460, borderRadius: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+        <div style={{ width: 104, height: 104, borderRadius: '50%', background: 'rgba(255,255,255,.12)', border: `2px solid ${COR.bege}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Activity size={52} color="#fff" strokeWidth={1.6} />
+        </div>
+        <div style={{ marginTop: 26, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 16, letterSpacing: 5 }}>PÓS-VENDAS</div>
+        <div style={{ marginTop: 10, color: '#fff', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 44, lineHeight: 1.1, letterSpacing: 1 }}>POSSIBILIDADES<br />SINTONIA DO DIA</div>
+        <div style={{ marginTop: 20, width: 140, height: 4, background: COR.bege }} />
+        <LogoCaiobaCentro width={150} marginTop={30} />
+      </div>
+    </SlideFachada>
+  )
+}
+
+// ─── Possibilidades - Sintonia do Dia: onde acessar ────────────────────────
+function SintoniaCaminho() {
+  const passos = ['BI - Dashboard', 'Pós-Vendas', 'Possibilidades - Sintonia do Dia']
+  return (
+    <SlideFachada titulo="Sintonia do Dia" linha={300}>
+      <div style={{ position: 'absolute', left: 90, top: 214, width: 600, boxSizing: 'border-box', padding: 6, background: '#fff', borderRadius: 14, boxShadow: '0 18px 40px rgba(0,0,0,.45)', border: `2px solid ${COR.bege}` }}>
+        <div style={{ borderRadius: 9, overflow: 'hidden' }}>
+          <img src={caminhoSintonia} alt="Caminho do Possibilidades - Sintonia do Dia no menu do sistema" style={{ display: 'block', width: '100%', height: 'auto' }} />
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 750, top: 222, width: 450 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+          <Check size={32} color={COR.bege} strokeWidth={2.6} /> Onde acessar?
+        </div>
+        <div style={{ marginTop: 18, width: 90, height: 3, background: COR.bege }} />
+        <div style={{ marginTop: 26, position: 'relative' }}>
+          {/* trilho ligando os passos */}
+          <div style={{ position: 'absolute', left: 21, top: 30, bottom: 30, width: 2, background: COR.bege, opacity: 0.5 }} />
+          {passos.map((p, i) => {
+            const ultimo = i === passos.length - 1
+            return (
+              <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: i ? 22 : 0, position: 'relative' }}>
+                <span style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', border: `2.5px solid ${COR.bege}`, background: ultimo ? COR.bege : 'rgba(0,0,0,.55)', color: ultimo ? '#111' : COR.bege, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 20 }}>{i + 1}</span>
+                <span style={ultimo
+                  ? { ...DESTAQUE, padding: '10px 18px', borderRadius: 10, color: '#fff', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 24 }
+                  : { color: COR.bege, fontFamily: FONTE_TITULO, fontStyle: 'italic', fontSize: 24 }}>{p}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </SlideFachada>
+  )
+}
+
+// ─── Possibilidades - Sintonia do Dia: KPIs ─────────────────────────────────
+function SintoniaKpis() {
+  const grupos = [
+    [DollarSign, 'Faturamento × Meta', ['Real Total', 'Real Peças', 'Real Serviços'], 'Realizado no mês contra a meta publicada.', COR.petroleo],
+    [Percent, 'Margem', ['Margem Peças', 'Margem Serviços'], 'Lucro sobre o faturamento (%).', '#D2691E'],
+    [Truck, 'Passagens', ['Passagens'], 'Veículos atendidos no período.', COR.petroleo],
+    [Receipt, 'Ticket Médio', ['Ticket Total', 'Ticket Peças', 'Ticket Serviços'], 'Faturamento da oficina ÷ passagens.', '#D2691E'],
+  ]
+  return (
+    <SlideFachada titulo="Sintonia do Dia" linha={300}>
+      <div style={{ position: 'absolute', left: 96, top: 116, display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+        <Check size={32} color={COR.bege} strokeWidth={2.6} /> KPIs
+      </div>
+      <div style={{ position: 'absolute', left: 96, top: 168, width: 90, height: 3, background: COR.bege }} />
+      <div style={{ position: 'absolute', left: 210, top: 150, color: TXT_SUAVE, fontSize: 15, fontStyle: 'italic' }}>Key Performance Indicators, ou Indicadores-Chave de Desempenho</div>
+      <div style={{ position: 'absolute', left: 96, top: 205, width: 1088, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 22 }}>
+        {grupos.map(([Icone, titulo, itens, texto, cor]) => (
+          <div key={titulo} style={{ background: '#fff', borderRadius: 10, borderTop: `6px solid ${cor}`, boxShadow: '0 14px 30px rgba(0,0,0,.35)', padding: '18px 20px', boxSizing: 'border-box', minHeight: 190 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ width: 46, height: 46, borderRadius: 12, flexShrink: 0, background: `${cor}1A`, border: `1.5px solid ${cor}55`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Icone size={24} color={cor} strokeWidth={1.9} />
+              </span>
+              <div style={{ color: cor, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 20 }}>{titulo}</div>
+            </div>
+            <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {itens.map(t => <span key={t} style={{ padding: '4px 10px', borderRadius: 999, background: `${cor}14`, color: '#1F2933', fontSize: 13.5, fontWeight: 600 }}>{t}</span>)}
+            </div>
+            <div style={{ marginTop: 12, color: '#475569', fontSize: 14.5, lineHeight: 1.4 }}>{texto}</div>
+          </div>
+        ))}
+      </div>
+    </SlideFachada>
+  )
+}
+
+// ─── Possibilidades - Sintonia do Dia: para que serve ──────────────────────
+function SintoniaParaQueServe() {
+  const laranja = '#D2691E'
+  const cartoes = [
+    [CalendarCheck, 'Sintonia Diária', 'Ver, dia a dia, quanto já foi realizado e quanto falta para a meta.', COR.petroleo],
+    [Target, 'Metas', 'Comparar Real × Meta de peças, serviços e total.', laranja],
+    [Percent, 'Rentabilidade', 'Acompanhar a margem de peças e de serviços.', COR.petroleo],
+    [Receipt, 'Ticket e Passagens', 'Medir o volume de veículos e o ticket médio da oficina.', laranja],
+    [TrendingUp, 'Agir no Mês', 'Corrigir o rumo ainda dentro do mês, pela evolução diária.', COR.petroleo],
+  ]
+
+
+  const Cartao5 = ([Icone, titulo, texto, cor]) => (
+    <div key={titulo} style={{ width: 340, height: 150, boxSizing: 'border-box', background: '#fff', borderRadius: 10, borderTop: `6px solid ${cor}`, boxShadow: '0 14px 30px rgba(0,0,0,.35)', padding: '20px 22px', display: 'flex', alignItems: 'flex-start', gap: 18 }}>
+      <span style={{ width: 58, height: 58, borderRadius: 14, flexShrink: 0, background: `${cor}1A`, border: `1.5px solid ${cor}55`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Icone size={30} color={cor} strokeWidth={1.8} />
+      </span>
+      <div style={{ lineHeight: 1.35 }}>
+        <div style={{ color: cor, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 22 }}>{titulo}</div>
+        <div style={{ marginTop: 6, color: '#2B333B', fontSize: 15.5 }}>{texto}</div>
+      </div>
+    </div>
+  )
+  return (
+    <SlideFachada titulo="Sintonia do Dia" linha={300}>
+      <div style={{ position: 'absolute', left: 96, top: 116, display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+        <Check size={32} color={COR.bege} strokeWidth={2.6} /> Para que serve?
+      </div>
+      <div style={{ position: 'absolute', left: 96, top: 168, width: 90, height: 3, background: COR.bege }} />
+      <p style={{ position: 'absolute', left: 96, top: 186, width: 1088, margin: 0, color: '#fff', fontSize: 21, lineHeight: 1.5 }}>
+        O Possibilidades — Sintonia do Dia mostra, dia a dia, quanto o pós-vendas já realizou frente às metas publicadas e quanto ainda falta — em peças, serviços, margem e ticket — para agir ainda dentro do mês.
+      </p>
+      <div style={{ position: 'absolute', left: 96, top: 314, width: 1088, display: 'flex', justifyContent: 'space-between' }}>
+        {cartoes.slice(0, 3).map(Cartao5)}
+      </div>
+      <div style={{ position: 'absolute', left: 96, top: 488, width: 1088, display: 'flex', justifyContent: 'center', gap: 34 }}>
+        {cartoes.slice(3).map(Cartao5)}
+      </div>
+    </SlideFachada>
+  )
+}
+
+// ─── Comissões Pós-Vendas ───────────────────────────────────────────────────
+// Caminho no menu em passos horizontais (sem print da tela)
+// Menu do Portal desenhado em código (mesmo visual dos prints) — usado onde ainda não há print da tela
+function MenuPortalMock({ modulo, pasta, itens, alvo }) {
+  const f = "'Segoe UI', Montserrat, Arial, sans-serif"
+  const card = { background: '#fff', borderRadius: 10, border: '1px solid #E5E9EF', boxShadow: '0 2px 6px rgba(15,23,42,.06)', overflow: 'hidden' }
+  const ico = (s) => <span style={{ width: s, height: s, borderRadius: s * 0.28, background: 'linear-gradient(135deg,#34D399,#059669)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Calculator size={s * 0.58} color="#fff" strokeWidth={2.2} /></span>
+  const cab = t => <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 10px', background: '#ECFDF5', borderBottom: '1px solid #E5E9EF', fontSize: 9.5, fontWeight: 700, color: '#1E293B' }}>{ico(18)} {t}<span style={{ marginLeft: 'auto', color: '#94A3B8' }}>✕</span></div>
+  return (
+    <div style={{ background: '#F8FAFC', padding: '18px 20px 22px', fontFamily: f, color: '#0F172A' }}>
+      <div style={{ fontSize: 23, fontWeight: 800 }}>Bem-vindo ao Portal de Gestão</div>
+      <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Grupo Caiobá</div>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginTop: 18 }}>
+        <div style={{ ...card, width: 112, border: '2px solid #6EE7B7' }}>
+          <div style={{ height: 86, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9' }}>{ico(44)}</div>
+          <div style={{ padding: '7px 8px', fontSize: 10, fontWeight: 700, background: '#E2E8F0' }}>{modulo}</div>
+        </div>
+        <div style={{ ...card, width: 170, borderLeft: '3px solid #34D399' }}>
+          {cab(modulo)}
+          <div style={{ margin: 8, padding: '8px 10px', borderRadius: 7, background: '#D1FAE5', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Folder size={13} color="#F5B301" fill="#FCD34D" /> {pasta} <span style={{ marginLeft: 'auto', color: '#94A3B8' }}>›</span>
+          </div>
+        </div>
+        <div style={{ ...card, flex: 1, borderLeft: '3px solid #34D399' }}>
+          {cab(pasta)}
+          <div style={{ padding: 7 }}>
+            {itens.map(t => (
+              <div key={t} style={{ marginTop: 4, padding: '7px 8px', borderRadius: 6, background: '#F1F5F9', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, outline: t === alvo ? '2.5px solid #E11D24' : 'none', outlineOffset: 2 }}>
+                <FileText size={12} color="#94A3B8" /> {t}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CaminhoPassos({ passos, top = 300 }) {
+  return (
+    <div style={{ position: 'absolute', left: 96, top, width: 1088, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+      {passos.map((p, i) => {
+        const ultimo = i === passos.length - 1
+        return (
+          <React.Fragment key={p}>
+            {i > 0 && <ArrowRight size={34} color={COR.bege} strokeWidth={2.2} style={{ flexShrink: 0 }} />}
+            <div style={{ ...(ultimo ? DESTAQUE : VIDRO_F), width: 300, minHeight: 150, boxSizing: 'border-box', borderRadius: 14, padding: '20px 22px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', border: ultimo ? `2px solid ${COR.bege}` : undefined }}>
+              <span style={{ width: 46, height: 46, borderRadius: '50%', boxSizing: 'border-box', border: `2.5px solid ${COR.bege}`, background: ultimo ? COR.bege : 'rgba(0,0,0,.45)', color: ultimo ? '#111' : COR.bege, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 20 }}>{i + 1}</span>
+              <div style={{ marginTop: 14, color: '#fff', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 24, lineHeight: 1.2 }}>{p}</div>
+            </div>
+          </React.Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
+function CapaComissoes() {
+  return (
+    <SlideFachada semLogo>
+      <div style={{ ...DESTAQUE, position: 'absolute', left: 190, top: 130, width: 900, height: 460, borderRadius: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+        <div style={{ width: 104, height: 104, borderRadius: '50%', background: 'rgba(255,255,255,.12)', border: `2px solid ${COR.bege}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <BadgeDollarSign size={52} color="#fff" strokeWidth={1.6} />
+        </div>
+        <div style={{ marginTop: 26, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 16, letterSpacing: 5 }}>PÓS-VENDAS</div>
+        <div style={{ marginTop: 10, color: '#fff', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 48, lineHeight: 1.05, letterSpacing: 1 }}>COMISSÕES PÓS-VENDAS</div>
+        <div style={{ marginTop: 20, width: 140, height: 4, background: COR.bege }} />
+        <LogoCaiobaCentro width={150} marginTop={30} />
+      </div>
+    </SlideFachada>
+  )
+}
+
+function ComissoesCaminho() {
+  const passos = ['Comissões', 'Comissões Pós-Vendas', 'Comissões - HONDA']
+  return (
+    <SlideFachada titulo="Comissões Pós-Vendas" linha={300}>
+      <div style={{ position: 'absolute', left: 90, top: 214, width: 600, boxSizing: 'border-box', padding: 6, background: '#fff', borderRadius: 14, boxShadow: '0 18px 40px rgba(0,0,0,.45)', border: `2px solid ${COR.bege}` }}>
+        <div style={{ borderRadius: 9, overflow: 'hidden' }}>
+          <img src={caminhoComissoes} alt="Caminho das Comissões - HONDA no menu do sistema" style={{ display: 'block', width: '100%', height: 'auto' }} />
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 750, top: 222, width: 450 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+          <Check size={32} color={COR.bege} strokeWidth={2.6} /> Onde acessar?
+        </div>
+        <div style={{ marginTop: 18, width: 90, height: 3, background: COR.bege }} />
+        <div style={{ marginTop: 26, position: 'relative' }}>
+          {/* trilho ligando os passos */}
+          <div style={{ position: 'absolute', left: 21, top: 30, bottom: 30, width: 2, background: COR.bege, opacity: 0.5 }} />
+          {passos.map((p, i) => {
+            const ultimo = i === passos.length - 1
+            return (
+              <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: i ? 22 : 0, position: 'relative' }}>
+                <span style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', border: `2.5px solid ${COR.bege}`, background: ultimo ? COR.bege : 'rgba(0,0,0,.55)', color: ultimo ? '#111' : COR.bege, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 20 }}>{i + 1}</span>
+                <span style={ultimo
+                  ? { ...DESTAQUE, padding: '10px 18px', borderRadius: 10, color: '#fff', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 24 }
+                  : { color: COR.bege, fontFamily: FONTE_TITULO, fontStyle: 'italic', fontSize: 24 }}>{p}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </SlideFachada>
+  )
+}
+
+function ComissoesParaQueServe() {
+  const laranja = '#D2691E'
+  const cartoes = [
+    [Calculator, 'Cálculo Automático', 'A comissão é calculada pelo sistema a partir das regras de cada política.', COR.petroleo],
+    [Eye, 'Transparência', 'Mostra a base e o valor de cada colaborador no período.', laranja],
+    [ShieldCheck, 'Conferência', 'O gestor confere os valores antes do pagamento.', COR.petroleo],
+    [History, 'Histórico', 'Consulta das comissões dos meses anteriores.', laranja],
+    [Coins, 'Pagamento Correto', 'Cada colaborador recebe conforme a política vigente.', COR.petroleo],
+  ]
+  const Cartao5 = ([Icone, titulo, texto, cor]) => (
+    <div key={titulo} style={{ width: 340, height: 150, boxSizing: 'border-box', background: '#fff', borderRadius: 10, borderTop: `6px solid ${cor}`, boxShadow: '0 14px 30px rgba(0,0,0,.35)', padding: '20px 22px', display: 'flex', alignItems: 'flex-start', gap: 18 }}>
+      <span style={{ width: 58, height: 58, borderRadius: 14, flexShrink: 0, background: `${cor}1A`, border: `1.5px solid ${cor}55`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Icone size={30} color={cor} strokeWidth={1.8} />
+      </span>
+      <div style={{ lineHeight: 1.35 }}>
+        <div style={{ color: cor, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 21 }}>{titulo}</div>
+        <div style={{ marginTop: 6, color: '#2B333B', fontSize: 15.5 }}>{texto}</div>
+      </div>
+    </div>
+  )
+  return (
+    <SlideFachada titulo="Comissões Pós-Vendas" linha={300}>
+      <div style={{ position: 'absolute', left: 96, top: 116, display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+        <Check size={32} color={COR.bege} strokeWidth={2.6} /> Para que serve?
+      </div>
+      <div style={{ position: 'absolute', left: 96, top: 168, width: 90, height: 3, background: COR.bege }} />
+      <p style={{ position: 'absolute', left: 96, top: 186, width: 1088, margin: 0, color: '#fff', fontSize: 21, lineHeight: 1.5 }}>
+        A tela de Comissões Pós-Vendas calcula e organiza a comissão de cada colaborador do pós-vendas, seguindo as políticas cadastradas no sistema.
+      </p>
+      <div style={{ position: 'absolute', left: 96, top: 300, width: 1088, display: 'flex', justifyContent: 'space-between' }}>
+        {cartoes.slice(0, 3).map(Cartao5)}
+      </div>
+      <div style={{ position: 'absolute', left: 96, top: 478, width: 1088, display: 'flex', justifyContent: 'center', gap: 34 }}>
+        {cartoes.slice(3).map(Cartao5)}
+      </div>
+    </SlideFachada>
+  )
+}
+
+function ComissoesPoliticas() {
+  const passos = ['Comissões', 'Regras de Comissões', 'Política de Comissões']
+  return (
+    <SlideFachada titulo="Comissões Pós-Vendas" linha={300}>
+      <div style={{ position: 'absolute', left: 90, top: 214, width: 600, boxSizing: 'border-box', padding: 6, background: '#fff', borderRadius: 14, boxShadow: '0 18px 40px rgba(0,0,0,.45)', border: `2px solid ${COR.bege}` }}>
+        <div style={{ borderRadius: 9, overflow: 'hidden' }}>
+          <MenuPortalMock modulo="Comissões" pasta="Regras de Comissões" itens={['Política de Comissões', 'Regras']} alvo="Política de Comissões" />
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 750, top: 222, width: 450 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+          <Check size={32} color={COR.bege} strokeWidth={2.6} /> Políticas e regras
+        </div>
+        <div style={{ marginTop: 18, width: 90, height: 3, background: COR.bege }} />
+        <div style={{ marginTop: 26, position: 'relative' }}>
+          {/* trilho ligando os passos */}
+          <div style={{ position: 'absolute', left: 21, top: 30, bottom: 30, width: 2, background: COR.bege, opacity: 0.5 }} />
+          {passos.map((p, i) => {
+            const ultimo = i === passos.length - 1
+            return (
+              <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: i ? 22 : 0, position: 'relative' }}>
+                <span style={{ width: 44, height: 44, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', border: `2.5px solid ${COR.bege}`, background: ultimo ? COR.bege : 'rgba(0,0,0,.55)', color: ultimo ? '#111' : COR.bege, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 20 }}>{i + 1}</span>
+                <span style={ultimo
+                  ? { ...DESTAQUE, padding: '10px 18px', borderRadius: 10, color: '#fff', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 24 }
+                  : { color: COR.bege, fontFamily: FONTE_TITULO, fontStyle: 'italic', fontSize: 24 }}>{p}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </SlideFachada>
+  )
+}
+
+function ComissoesRegras() {
+  const regras = [
+    [FileText, 'Venda', 'Todos que recebem sobre faturamento ou lucro', 'Data de emissão da nota fiscal', COR.petroleo],
+    [Landmark, 'Processos', 'Todos que recebem sobre processos (seguradoras, garantias etc.)', 'Data da baixa realizada pelo financeiro', '#D2691E'],
+  ]
+  return (
+    <SlideFachada titulo="Comissões Pós-Vendas" linha={300}>
+      <div style={{ position: 'absolute', left: 96, top: 116, display: 'flex', alignItems: 'center', gap: 16, color: COR.bege, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 32 }}>
+        <Check size={32} color={COR.bege} strokeWidth={2.6} /> Regras de comissionamento
+      </div>
+      <div style={{ position: 'absolute', left: 96, top: 168, width: 90, height: 3, background: COR.bege }} />
+      <div style={{ position: 'absolute', left: 96, top: 215, width: 1088, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 34 }}>
+        {regras.map(([Icone, titulo, quem, data, cor]) => (
+          <div key={titulo} style={{ background: '#fff', borderRadius: 14, borderTop: `8px solid ${cor}`, boxShadow: '0 18px 40px rgba(0,0,0,.45)', padding: '28px 30px', boxSizing: 'border-box', minHeight: 380, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <span style={{ width: 62, height: 62, borderRadius: 16, flexShrink: 0, background: `${cor}1A`, border: `1.5px solid ${cor}55`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Icone size={32} color={cor} strokeWidth={1.8} />
+              </span>
+              <div style={{ color: cor, fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 28 }}>{titulo}</div>
+            </div>
+            <div style={{ marginTop: 22, color: '#2B333B', fontSize: 20, lineHeight: 1.45 }}>{quem}</div>
+            <div style={{ marginTop: 'auto', borderRadius: 12, background: `${cor}14`, border: `1.5px solid ${cor}55`, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
+              <CalendarCheck size={30} color={cor} strokeWidth={1.9} style={{ flexShrink: 0 }} />
+              <div style={{ lineHeight: 1.3 }}>
+                <div style={{ color: '#64748B', fontSize: 13, fontWeight: 700, letterSpacing: 2 }}>CALCULADO PELA</div>
+                <div style={{ color: '#14181C', fontFamily: FONTE_TITULO, fontWeight: 700, fontSize: 23 }}>{data}</div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </SlideFachada>
+  )
+}
+
 // ─── Indicadores de Produtividade e Eficiência: regras (mínimos) ───────────
 function ProdutividadeRegras() {
   const minimos = [
@@ -1932,5 +2280,14 @@ export default {
     { secao: 'Indicadores de Produtividade e Eficiência', titulo: 'Regras', Componente: ProdutividadeRegras },
     { secao: 'Indicadores de Produtividade e Eficiência', titulo: 'Fluxograma dos Indicadores', Componente: ProdutividadeFluxograma },
     { secao: 'Indicadores de Produtividade e Eficiência', titulo: 'Percurso das Horas', Componente: ProdutividadePercurso },
+    { secao: 'Possibilidades - Sintonia do Dia', titulo: 'Possibilidades - Sintonia do Dia', Componente: CapaSintonia, capa: true },
+    { secao: 'Possibilidades - Sintonia do Dia', titulo: 'Onde acessar?', Componente: SintoniaCaminho },
+    { secao: 'Possibilidades - Sintonia do Dia', titulo: 'KPIs', Componente: SintoniaKpis },
+    { secao: 'Possibilidades - Sintonia do Dia', titulo: 'Para que serve?', Componente: SintoniaParaQueServe },
+    { secao: 'Comissões Pós-Vendas', titulo: 'Comissões Pós-Vendas', Componente: CapaComissoes, capa: true },
+    { secao: 'Comissões Pós-Vendas', titulo: 'Onde acessar?', Componente: ComissoesCaminho },
+    { secao: 'Comissões Pós-Vendas', titulo: 'Para que serve?', Componente: ComissoesParaQueServe },
+    { secao: 'Comissões Pós-Vendas', titulo: 'Políticas e regras', Componente: ComissoesPoliticas },
+    { secao: 'Comissões Pós-Vendas', titulo: 'Regras de comissionamento', Componente: ComissoesRegras },
   ],
 }

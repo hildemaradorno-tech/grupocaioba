@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Plus, Pencil, Trash2, Loader2, Save } from 'lucide-react'
+import { X, Plus, Pencil, Trash2, Loader2, Save, ChevronDown } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { confirmar } from '../../components/AvisoGlobal'
 
@@ -9,7 +9,65 @@ import { confirmar } from '../../components/AvisoGlobal'
 
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
-const novaRegra = () => ({ id: null, ano: new Date().getFullYear(), mes: '', empresa_id: '', dias_limite: 7, meta_pct: 80, atencao_pct: 60, media_meta_dias: 7, media_atencao_dias: 10 })
+// empresa_ids: várias empresas de uma vez (03/12/2026) — grava uma regra igual para cada; vazio = todas as empresas.
+const novaRegra = () => ({ id: null, ano: new Date().getFullYear(), mes: '', empresa_ids: [], dias_limite: 7, meta_pct: 80, atencao_pct: 60, media_meta_dias: 7, media_atencao_dias: 10 })
+const nomeDe = (e) => e.empresa_fantasia || e.nome_empresa_sistema || e.nome_empresa
+
+// Seletor de várias empresas, agrupado por agrupamento (marcar o agrupamento marca todas dele). Nada marcado = Todas.
+function SeletorEmpresasRegra({ empresas, valor, onChange, classe }) {
+  const [aberto, setAberto] = useState(false)
+  const sel = new Set(valor)
+  const grupos = useMemo(() => {
+    const m = new Map()
+    for (const e of empresas) { const g = e.agrupamento_nome || 'Outras'; if (!m.has(g)) m.set(g, []); m.get(g).push(e) }
+    for (const l of m.values()) l.sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'))
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+  }, [empresas])
+  const toggle = (id) => onChange(sel.has(id) ? valor.filter(x => x !== id) : [...valor, id])
+  const toggleGrupo = (lista) => {
+    const ids = lista.map(e => e.id)
+    onChange(ids.every(id => sel.has(id)) ? valor.filter(id => !ids.includes(id)) : [...new Set([...valor, ...ids])])
+  }
+  const resumo = valor.length === 0 ? 'Todas as empresas'
+    : valor.length === 1 ? nomeDe(empresas.find(e => e.id === valor[0]) || {}) || '1 empresa'
+      : `${valor.length} empresas`
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setAberto(a => !a)} className={`${classe} flex items-center justify-between gap-2 bg-white text-left`}>
+        <span className="truncate">{resumo}</span><ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+      </button>
+      {aberto && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setAberto(false)} />
+          <div className="absolute z-20 mt-1 w-full min-w-[260px] max-h-[280px] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg text-xs">
+            <button type="button" onClick={() => onChange([])}
+              className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 font-semibold ${valor.length === 0 ? 'text-[#1a4d8f]' : 'text-slate-600'}`}>
+              Todas as empresas
+            </button>
+            {grupos.map(([g, lista]) => {
+              const marcadas = lista.filter(e => sel.has(e.id)).length
+              return (
+                <div key={g} className="border-t border-slate-100 mt-1 pt-1">
+                  <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer font-bold uppercase text-[11px] text-slate-600">
+                    <input type="checkbox" className="h-3.5 w-3.5 accent-[#1a4d8f]" checked={marcadas === lista.length}
+                      ref={el => { if (el) el.indeterminate = marcadas > 0 && marcadas < lista.length }} onChange={() => toggleGrupo(lista)} />
+                    {g}
+                  </label>
+                  {lista.map(e => (
+                    <label key={e.id} className="flex items-center gap-2 pl-8 pr-3 py-1.5 hover:bg-slate-50 cursor-pointer">
+                      <input type="checkbox" className="h-3.5 w-3.5 accent-[#1a4d8f]" checked={sel.has(e.id)} onChange={() => toggle(e.id)} />
+                      {nomeDe(e)}
+                    </label>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
 
 export default function TempoOficinaRegrasModal({ aberto, onFechar, empresas = [], onSalvo }) {
   const [regras, setRegras] = useState([])
@@ -44,9 +102,24 @@ export default function TempoOficinaRegrasModal({ aberto, onFechar, empresas = [
     const mMeta = Number(f.media_meta_dias), mAtencao = Number(f.media_atencao_dias)
     if (Number.isNaN(mMeta) || Number.isNaN(mAtencao) || mMeta < 0 || mAtencao < 0) return setErro('Informe os dias da Média (verde e amarelo).')
     if (mMeta > mAtencao) return setErro('Na Média, os dias do verde não podem ser maiores que os do amarelo.')
+    // Uma regra por empresa marcada (nenhuma = todas). Já existindo regra no mesmo ano/período/empresa, ela é atualizada.
+    // Na edição, se a empresa original saiu da seleção (ou mudou ano/período), a regra original é removida.
+    const chave = (ano, mes, emp) => `${Number(ano)}|${mes ? Number(mes) : ''}|${emp || ''}`
+    const alvos = (f.empresa_ids || []).length ? f.empresa_ids : [null]
+    const chavesAlvo = new Set(alvos.map(emp => chave(f.ano, f.mes, emp)))
+    const original = f.id ? regras.find(r => r.id === f.id) : null
+    const chaveOriginal = original ? chave(original.ano, original.mes, original.empresa_id) : null
+    const existentes = alvos.map(emp => regras.find(r => r.id !== f.id && chave(r.ano, r.mes, r.empresa_id) === chave(f.ano, f.mes, emp)) || null)
+    const sobrescritas = existentes.filter(Boolean)
+    if (sobrescritas.length && !await confirmar(`Já existe regra para ${sobrescritas.map(r => nomeEmpresa(r.empresa_id)).join(', ')} nesse ano/período. Substituir pelos valores desta?`)) return
     setSalvando(true); setErro(null)
     try {
-      await apiService.salvarTempoOficinaRegra(f)
+      for (let i = 0; i < alvos.length; i++) {
+        const emp = alvos[i]
+        const id = original && chaveOriginal === chave(f.ano, f.mes, emp) ? original.id : (existentes[i]?.id || null)
+        await apiService.salvarTempoOficinaRegra({ ...f, id, empresa_id: emp })
+      }
+      if (original && !chavesAlvo.has(chaveOriginal)) await apiService.excluirTempoOficinaRegra(original.id)
       setForm(null)
       carregar()
       onSalvo?.()
@@ -76,7 +149,8 @@ export default function TempoOficinaRegrasModal({ aberto, onFechar, empresas = [
 
         <div className="p-4 space-y-3">
           <p className="text-[11px] text-slate-500">
-            A regra do mês tem prioridade sobre a anual. Regra de uma empresa vale quando só ela está selecionada; senão vale a de todas as empresas.
+            A regra do mês tem prioridade sobre a anual. Marcando várias empresas, a mesma regra é gravada para cada uma.
+            No BI vale a regra das empresas selecionadas (quando todas têm a mesma); senão vale a de todas as empresas.
             O mês usado é o da data final do filtro.
           </p>
 
@@ -97,11 +171,9 @@ export default function TempoOficinaRegrasModal({ aberto, onFechar, empresas = [
                   </select>
                 </div>
                 <div>
-                  <label className={rotulo}>Empresa</label>
-                  <select value={form.empresa_id || ''} onChange={e => setForm(f => ({ ...f, empresa_id: e.target.value }))} className={campo}>
-                    <option value="">Todas as empresas</option>
-                    {empresas.map(e => <option key={e.id} value={e.id}>{e.empresa_fantasia || e.nome_empresa_sistema || e.nome_empresa}</option>)}
-                  </select>
+                  <label className={rotulo}>Empresas</label>
+                  <SeletorEmpresasRegra empresas={empresas} valor={form.empresa_ids || []} classe={campo}
+                    onChange={ids => setForm(f => ({ ...f, empresa_ids: ids }))} />
                 </div>
                 <div>
                   <label className={rotulo}>Saída em até (dias)</label>
@@ -182,7 +254,7 @@ export default function TempoOficinaRegrasModal({ aberto, onFechar, empresas = [
                     <td className="p-2 text-center text-[#0ca30c] font-semibold">{r.media_meta_dias != null ? `${Number(r.media_meta_dias)}d` : '—'}</td>
                     <td className="p-2 text-center text-[#c98a00] font-semibold">{r.media_atencao_dias != null ? `${Number(r.media_atencao_dias)}d` : '—'}</td>
                     <td className="p-2 text-right whitespace-nowrap">
-                      <button type="button" title="Editar" onClick={() => { setErro(null); setForm({ ...r, mes: r.mes || '', empresa_id: r.empresa_id || '' }) }}
+                      <button type="button" title="Editar" onClick={() => { setErro(null); setForm({ ...r, mes: r.mes || '', empresa_ids: r.empresa_id ? [r.empresa_id] : [] }) }}
                         className="p-1 text-slate-500 hover:text-[#1a4d8f]"><Pencil className="h-3.5 w-3.5" /></button>
                       <button type="button" title="Excluir" onClick={() => excluir(r)}
                         className="p-1 text-slate-500 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
