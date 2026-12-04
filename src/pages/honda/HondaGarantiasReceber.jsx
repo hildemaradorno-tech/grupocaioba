@@ -3,6 +3,7 @@ import { Bike, RefreshCw, AlertTriangle, ShieldCheck, Wrench, Building2, X, Info
 import HondaResumoGarantias from './HondaResumoGarantias'
 import { supabase, apiService } from '../../services/supabaseClient'
 import { useAuth } from '../../context/AuthContext'
+import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
 import { confirmar } from '../../components/AvisoGlobal'
 
 // Permissões (Grupos de Acesso): a tela, cada aba (…/garantias|revisoes|seguradoras) e as ações em acoesMenu.js.
@@ -405,6 +406,8 @@ export default function HondaGarantiasReceber() {
   const podeAtualizar = true // botão Atualizar liberado para todos que acessam a tela — não fica no Grupo de Acessos
   const podeGerenciarStatus = hasActionOrDefault(PERM_TELA, 'gerenciar_status')
   const podeExcluirStatus = hasActionOrDefault(PERM_TELA, 'excluir_status')
+  // Empresas liberadas no cadastro do Usuário (Liberar Acessos) — o backend aplica o mesmo corte.
+  const { restrito, permiteNome, carregado: empresasCarregadas } = useEmpresasPermitidas()
 
   // A última consulta fica no Supabase (igual para todos): carregada ao abrir a tela, renovada sozinha às 5h
   // e pelo botão "Atualizar".
@@ -536,19 +539,33 @@ export default function HondaGarantiasReceber() {
   }, [chamarApi, aplicarConsulta, carregarAnotacoes])
 
   // Só Garantias, Revisões Gratuitas e Seguradoras — o restante é descartado.
-  // E só das abas liberadas ao grupo do usuário — dados de aba sem permissão nunca chegam à tela.
-  const listaCompleta = useMemo(() => {
+  // E só das abas liberadas ao grupo e das empresas liberadas ao usuário — o resto nunca chega à tela.
+  const listaPermitida = useMemo(() => {
     const bruta = extrairLista(dados)
-    if (!bruta) return null
+    if (!bruta || (restrito && !empresasCarregadas)) return null
     const liberadas = new Set(chaveAbasVisiveis ? chaveAbasVisiveis.split(',') : [])
-    return bruta.filter(row => liberadas.has(categoriaDoRegistro(row)))
-  }, [dados, chaveAbasVisiveis])
+    return bruta.filter(row => liberadas.has(categoriaDoRegistro(row)) && permiteNome(dadosChave(row).empresa))
+  }, [dados, chaveAbasVisiveis, restrito, empresasCarregadas, permiteNome])
+
+  // Opções do seletor de Empresa (cabeçalho), que vale para a tela inteira: todas as abas, cards e Resumo.
+  const opcoesEmpresa = useMemo(() => {
+    const set = new Set((listaPermitida || []).map(row => dadosChave(row).empresa).filter(Boolean))
+    return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }))
+  }, [listaPermitida])
+  useEffect(() => {
+    if (listaPermitida && filtroEmpresa && !opcoesEmpresa.includes(filtroEmpresa)) setFiltroEmpresa('')
+  }, [listaPermitida, opcoesEmpresa, filtroEmpresa])
+
+  const listaCompleta = useMemo(
+    () => (listaPermitida && filtroEmpresa ? listaPermitida.filter(row => dadosChave(row).empresa === filtroEmpresa) : listaPermitida),
+    [listaPermitida, filtroEmpresa]
+  )
 
   // Se a aba ativa não está liberada (ex: padrão "garantias" sem permissão), vai para a primeira liberada.
   useEffect(() => {
     if (abasVisiveis.length > 0 && !abasVisiveis.some(a => a.key === filtroCategoria)) setFiltroCategoria(abasVisiveis[0].key)
   }, [chaveAbasVisiveis, filtroCategoria]) // eslint-disable-line react-hooks/exhaustive-deps
-  const colunas = listaCompleta && listaCompleta.length > 0 ? Object.keys(listaCompleta[0]) : []
+  const colunas = listaPermitida && listaPermitida.length > 0 ? Object.keys(listaPermitida[0]) : []
 
   const colunaVencimento = colunas.find(c => COLUNA_VENCIMENTO_RE.test(c)) || null
   // Soma pela coluna "Aberto" (saldo em aberto) — cai para qualquer coluna de valor se não existir.
@@ -598,24 +615,11 @@ export default function HondaGarantiasReceber() {
 
   // A engrenagem da linha fica na primeira coluna da tabela (antes da Empresa).
   const colunaAntesEngrenagem = colunasTabela[0] || null
-  const filtroAvancadoAtivo = !!(filtroEmpresa.trim() || filtroStatus || filtroBusca.trim())
+  const filtroAvancadoAtivo = !!(filtroStatus || filtroBusca.trim())
   const limparFiltroAvancado = () => {
-    setFiltroEmpresa('')
     setFiltroStatus('')
     setFiltroBusca('')
   }
-
-  // Empresas presentes na aba ativa — alimentam o seletor do filtro Empresa.
-  const opcoesEmpresa = useMemo(() => {
-    if (!listaCompleta || !colunaEmpresa) return []
-    const set = new Set()
-    for (const row of listaCompleta) {
-      if (categoriaDoRegistro(row) !== filtroCategoria) continue
-      const v = String(row[colunaEmpresa] ?? '').trim()
-      if (v) set.add(v)
-    }
-    return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }))
-  }, [listaCompleta, colunaEmpresa, filtroCategoria])
 
   // Status presentes nos títulos da aba ativa.
   const opcoesStatus = useMemo(() => {
@@ -632,8 +636,8 @@ export default function HondaGarantiasReceber() {
     return { ids: ordenados, temSem }
   }, [listaCompleta, filtroCategoria, anotacoes, statusPorId])
 
-  // Ao trocar de aba, a empresa/status escolhidos podem não existir nela.
-  useEffect(() => { setFiltroEmpresa(''); setFiltroStatus('') }, [filtroCategoria])
+  // Ao trocar de aba ou de empresa, o status escolhido pode não existir.
+  useEffect(() => { setFiltroStatus('') }, [filtroCategoria, filtroEmpresa])
 
   const categorias = useMemo(() => {
     const grupos = { garantias: { qtd: 0 }, revisoes: { qtd: 0 }, seguradoras: { qtd: 0 } }
@@ -673,9 +677,6 @@ export default function HondaGarantiasReceber() {
   const lista = useMemo(() => {
     if (!listaCompleta) return listaCompleta
     let filtrada = listaCompleta.filter(row => categoriaDoRegistro(row) === filtroCategoria)
-    if (filtroEmpresa.trim() && colunaEmpresa) {
-      filtrada = filtrada.filter(row => String(row[colunaEmpresa] ?? '').trim() === filtroEmpresa)
-    }
     if (filtroStatus) {
       filtrada = filtrada.filter(row => {
         const id = anotacoes[chaveDoRegistro(row)]?.status_id
@@ -694,7 +695,7 @@ export default function HondaGarantiasReceber() {
       })
     }
     return filtrada
-  }, [listaCompleta, filtroCategoria, filtroEmpresa, colunaEmpresa, filtroStatus, anotacoes, statusPorId, filtroBusca, chaveColunasBusca, filtroPrazo, colunaVencimento])
+  }, [listaCompleta, filtroCategoria, filtroStatus, anotacoes, statusPorId, filtroBusca, chaveColunasBusca, filtroPrazo, colunaVencimento])
 
   // Qualquer mudança de filtro/aba/ordenação volta para a primeira página.
   useEffect(() => { setPaginasVisiveis(1) }, [lista, sortCol, sortDir])
@@ -759,7 +760,8 @@ export default function HondaGarantiasReceber() {
             Consulta ao relatório de garantias a receber.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex items-center gap-3">
           {ultimaConsulta && (
             <span className="text-[10px] text-slate-400">
               Última consulta: <strong className="text-slate-500">{new Date(ultimaConsulta).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</strong>
@@ -785,6 +787,20 @@ export default function HondaGarantiasReceber() {
             >
               <Settings className="h-4 w-4" />
             </button>
+          )}
+          </div>
+          {opcoesEmpresa.length > 0 && (
+            <label className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Empresa</span>
+              <select
+                value={filtroEmpresa}
+                onChange={(e) => setFiltroEmpresa(e.target.value)}
+                className="w-64 text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-300"
+              >
+                <option value="">Todas</option>
+                {opcoesEmpresa.map(e => <option key={e} value={e}>{e}</option>)}
+              </select>
+            </label>
           )}
         </div>
       </div>
@@ -867,18 +883,7 @@ export default function HondaGarantiasReceber() {
       {!emResumo && listaCompleta && listaCompleta.length > 0 && (
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
           <div className="px-4 py-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1 block">Empresa</label>
-                  <select
-                    value={filtroEmpresa}
-                    onChange={(e) => setFiltroEmpresa(e.target.value)}
-                    className="w-full text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-300"
-                  >
-                    <option value="">Todas</option>
-                    {opcoesEmpresa.map(e => <option key={e} value={e}>{e}</option>)}
-                  </select>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div>
                   <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1 block">Status</label>
                   <select
@@ -915,13 +920,19 @@ export default function HondaGarantiasReceber() {
         </div>
       )}
 
-      {dados === null ? (
+      {restrito && empresasCarregadas && listaPermitida && listaPermitida.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-xs font-semibold text-amber-700">
+          Não há títulos das empresas liberadas para o seu usuário. Peça ao administrador para conferir em Usuários › Liberar Acessos.
+        </div>
+      )}
+
+      {dados === null || (restrito && !empresasCarregadas) ? (
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-16 flex flex-col items-center gap-3">
           <div className="p-3 bg-slate-100 rounded-full">
             <Bike className="h-6 w-6 text-slate-400" />
           </div>
-          <p className="text-sm font-semibold text-slate-500">{carregandoInicial ? 'Carregando a última consulta...' : 'Nenhuma consulta gravada ainda'}</p>
-          {!carregandoInicial && (
+          <p className="text-sm font-semibold text-slate-500">{carregandoInicial || dados !== null ? 'Carregando a última consulta...' : 'Nenhuma consulta gravada ainda'}</p>
+          {!carregandoInicial && dados === null && (
             <p className="text-xs text-slate-400">
               A atualização automática roda todo dia às 5h.{' '}
               {podeAtualizar ? 'Para buscar agora, clique em "Atualizar".' : 'Para buscar agora, peça a quem tem permissão para atualizar.'}
