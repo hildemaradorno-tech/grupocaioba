@@ -5,6 +5,16 @@ import { useAuth } from '../context/AuthContext'
 import PermissionActionButtons from '../components/PermissionActionButtons'
 import { apiService } from '../services/api'
 
+// Fontes lidas pelo BI Pós-Vendas › Indicadores de Produtividade (IDs fixos em backend/services/produtividadeSync.js,
+// DL_FONTES_IDS). Pode editar pasta/prefixo; não pode excluir (o BI voltaria aos valores antigos do código).
+const FONTES_PRODUTIVIDADE = new Set([
+  '7a1c3e10-5b2d-4f6a-9c02-000000000096',
+  '7a1c3e10-5b2d-4f6a-9c02-000000000036',
+  '7a1c3e10-5b2d-4f6a-9c02-000000000001',
+  '7a1c3e10-5b2d-4f6a-9c02-000000000042',
+  '7a1c3e10-5b2d-4f6a-9c02-000000000101',
+])
+
 const FORM_VAZIO = {
   nome: '', codigo: '', descricao: '',
   pasta_sharepoint: '', prefixo_arquivo: '', usa_subpasta_ano: false, subpasta_padrao: '', linha_cabecalho: 0,
@@ -282,6 +292,10 @@ export default function FontesCalculo({ embutido = false } = {}) {
                   <div className="flex items-center gap-2">
                     <Database className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                     {item.nome}
+                    {FONTES_PRODUTIVIDADE.has(item.id) && (
+                      <span title="Lida pelo BI Pós-Vendas › Indicadores de Produtividade (pasta e prefixo do arquivo). Pode editar; não pode excluir."
+                        className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-bold">Indicadores de Produtividade</span>
+                    )}
                   </div>
                 </td>
                 <td className="p-3">
@@ -302,7 +316,7 @@ export default function FontesCalculo({ embutido = false } = {}) {
                       menuPath="fontes-calculo"
                       onView={() => abrirVisualizar(item)}
                       onEdit={() => abrirEditar(item)}
-                      onDelete={() => abrirExcluir(item)}
+                      onDelete={FONTES_PRODUTIVIDADE.has(item.id) ? undefined : () => abrirExcluir(item)}
                     />
                     {canEdit && (
                       <button

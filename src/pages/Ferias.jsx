@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react'
-import { Palmtree, Loader2, AlertTriangle, CheckCircle2, DownloadCloud, RefreshCw, ArrowUp, ArrowDown, ArrowUpDown, ChevronDown, ChevronRight, X } from 'lucide-react'
+import { Palmtree, Loader2, AlertTriangle, CheckCircle2, DownloadCloud, RefreshCw, ArrowUp, ArrowDown, ArrowUpDown, X } from 'lucide-react'
 import { apiService } from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import { useEmpresasPermitidas } from '../hooks/useEmpresasPermitidas'
 import { buscaComCoringa } from '../utils/buscaTexto'
 
 const LBL = 'text-[11px] font-bold text-slate-500 uppercase tracking-wide'
@@ -21,6 +22,8 @@ const soDigitos = (v) => String(v || '').replace(/\D/g, '')
 export default function Ferias() {
   const { user, userNome, userNomeCompleto, hasActionOrDefault } = useAuth()
   const canEdit = hasActionOrDefault('ferias', 'editar')
+  // Só as empresas liberadas no cadastro do Usuário (aba Liberar Acessos); administrador vê todas.
+  const { restrito, permitidas } = useEmpresasPermitidas()
   // Quem fez a ação (calculou/conferiu/processou/importou): nome do usuário; e-mail só se não tiver nome.
   const usuarioLabel = userNomeCompleto || userNome || user?.email || 'desconhecido'
 
@@ -38,7 +41,6 @@ export default function Ferias() {
   const [filtroCcustos, setFiltroCcustos] = useState('')
   const [filtroFantasia, setFiltroFantasia] = useState('')
   const [filtroMes, setFiltroMes] = useState('') // 'AAAA-MM' — quem está de férias nesse mês
-  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const [ordenacao, setOrdenacao] = useState({ coluna: 'inicio', direcao: 'desc' })
 
   const jaImportado = dados.length > 0
@@ -118,6 +120,14 @@ export default function Ferias() {
 
   const nomeFantasia = (item) => fantasiaPorCnpj[soDigitos(item.cnpj_empresa)] || null
 
+  // Férias casadas com a empresa pelo CNPJ: usuário restrito só vê as das empresas liberadas
+  // (registro sem CNPJ de empresa liberada fica de fora).
+  const cnpjsPermitidos = useMemo(() => new Set(permitidas.map(e => soDigitos(e.cnpj)).filter(Boolean)), [permitidas])
+  const dadosPermitidos = useMemo(
+    () => (restrito ? dados.filter(d => cnpjsPermitidos.has(soDigitos(d.cnpj_empresa))) : dados),
+    [dados, restrito, cnpjsPermitidos]
+  )
+
   // Filtros dinâmicos (facetados) — as opções de cada seletor consideram os OUTROS filtros
   // ativos, menos o dele mesmo: mesmo padrão do Cálculo de Comissões.
   // "De férias no mês": o período de gozo cruza o mês escolhido — começou antes do fim do mês
@@ -131,14 +141,14 @@ export default function Ferias() {
     return d.inicio_gozo <= mesFim && d.fim_gozo >= mesIni
   }
 
-  const filtrarDados = useMemo(() => (ignorar) => dados.filter(d => {
+  const filtrarDados = useMemo(() => (ignorar) => dadosPermitidos.filter(d => {
     if (ignorar !== 'nome' && filtroNome && !buscaComCoringa(d.nome, filtroNome)) return false
     if (ignorar !== 'cargo' && filtroCargo && (d.nome_cargo || '') !== filtroCargo) return false
     if (ignorar !== 'ccustos' && filtroCcustos && (d.nome_ccustos || '') !== filtroCcustos) return false
     if (ignorar !== 'fantasia' && filtroFantasia && (nomeFantasia(d) || '') !== filtroFantasia) return false
     if (ignorar !== 'mes' && filtroMes && !estaDeFeriasNoMes(d, filtroMes)) return false
     return true
-  }), [dados, filtroNome, filtroCargo, filtroCcustos, filtroFantasia, filtroMes, fantasiaPorCnpj])
+  }), [dadosPermitidos, filtroNome, filtroCargo, filtroCcustos, filtroFantasia, filtroMes, fantasiaPorCnpj])
 
   const juntaUnicos = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   const cargosUnicos = useMemo(() => juntaUnicos(filtrarDados('cargo').map(d => d.nome_cargo)), [filtrarDados])
@@ -183,22 +193,31 @@ export default function Ferias() {
             Férias
           </h1>
           <p className="text-xs text-slate-500">
-            Férias calculadas importadas do arquivo do RH no SharePoint. A importação vale pra todos os gerentes — feita uma vez, não precisa repetir.
+            Consulte quem está ou vai sair de férias e o período de gozo de cada funcionário. Essas datas também são usadas no cálculo das comissões.
           </p>
         </div>
+        <div className="flex items-center gap-3">
+        {ultimaImportacao && (
+          <span className="text-[11px] text-slate-500 whitespace-nowrap">
+            Última atualização: <strong className="text-slate-700">{fmtDataHora(ultimaImportacao.data_hora)}</strong>
+          </span>
+        )}
         {canEdit && (
           <button
             onClick={() => handleSincronizar(jaImportado ? 'REPROCESSAR' : 'IMPORTAR')}
             disabled={importando}
+            aria-label={jaImportado ? 'Reprocessar' : 'Importar'}
             title={jaImportado
-              ? 'Relê o arquivo do SharePoint: adiciona registros novos e remove os que não existem mais no arquivo'
+              ? 'Reprocessar — relê o arquivo do SharePoint: adiciona registros novos e remove os que não existem mais no arquivo'
               : 'Lê o arquivo do SharePoint e salva tudo no banco de dados'}
             className={`flex items-center gap-2 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${jaImportado ? 'bg-slate-600 hover:bg-slate-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
           >
             {importando ? <Loader2 className="h-4 w-4 animate-spin" /> : jaImportado ? <RefreshCw className="h-4 w-4" /> : <DownloadCloud className="h-4 w-4" />}
-            {importando ? 'Lendo arquivo...' : jaImportado ? 'Reprocessar' : 'Importar'}
+            {/* Reprocessar fica só com o ícone (o title explica); Importar, da primeira vez, mantém o texto. */}
+            {!jaImportado && (importando ? 'Lendo arquivo...' : 'Importar')}
           </button>
         )}
+        </div>
       </div>
 
       {erro && (
@@ -219,24 +238,6 @@ export default function Ferias() {
         </div>
       )}
 
-      {/* AVISO: banco já importado — outro gerente não precisa refazer (só quando está em dia;
-          desatualizado mostra o alerta amarelo acima em vez deste) */}
-      {jaImportado && !bancoDesatualizado && (
-        <div className="flex items-start gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-emerald-800 text-xs leading-relaxed">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-          <span>
-            <strong>Banco já importado</strong> — {dados.length} registro(s) de férias no sistema.
-            {ultimaImportacao && (
-              <> Última {ultimaImportacao.acao === 'REPROCESSAR' ? 'reprocessamento' : 'importação'} por <strong>{ultimaImportacao.usuario}</strong> em {fmtDataHora(ultimaImportacao.data_hora)}.</>
-            )}
-            {infoArquivo?.dataModificacao && (
-              <> Arquivo do RH modificado em <strong>{fmtDataHora(infoArquivo.dataModificacao)}</strong>.</>
-            )}
-            {' '}Não é preciso importar de novo — use Reprocessar só se o arquivo do RH mudou.
-          </span>
-        </div>
-      )}
-
       {/* Resultado da última sincronização feita agora */}
       {resultadoSync && (
         <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-md px-3 py-2 text-blue-800 text-xs leading-relaxed">
@@ -249,59 +250,41 @@ export default function Ferias() {
         </div>
       )}
 
-      {/* FILTROS AVANÇADOS — retrátil, começa fechado; seletores dinâmicos entre si */}
-      <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setFiltrosAbertos(v => !v)}
-          className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-50 transition-colors"
-        >
-          {filtrosAbertos ? <ChevronDown className="h-3.5 w-3.5 text-slate-400" /> : <ChevronRight className="h-3.5 w-3.5 text-slate-400" />}
-          <span className={LBL}>Filtros Avançados</span>
-          {temFiltroAtivo && <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">ativo</span>}
-          <span className="ml-auto text-[11px] text-slate-400">{dadosExibidos.length} de {dados.length} registro(s)</span>
-        </button>
-        {filtrosAbertos && (
-          <div className="flex flex-col gap-2 px-4 pb-4 border-t border-slate-100 pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <select value={filtroFantasia} onChange={e => setFiltroFantasia(e.target.value)} className={SEL}>
-                <option value="">Todas as Empresas</option>
-                {fantasiasUnicas.map(f => <option key={f} value={f}>{f}</option>)}
-              </select>
-              <select value={filtroCargo} onChange={e => setFiltroCargo(e.target.value)} className={SEL}>
-                <option value="">Todos os Cargos</option>
-                {cargosUnicos.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <select value={filtroCcustos} onChange={e => setFiltroCcustos(e.target.value)} className={SEL}>
-                <option value="">Todos os Centros de Custo</option>
-                {ccustosUnicos.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <div className="flex items-center gap-1.5">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">De férias em</label>
-                <input
-                  type="month"
-                  value={filtroMes}
-                  onChange={e => setFiltroMes(e.target.value)}
-                  title="Mostra quem está de férias (total ou parcialmente) dentro do mês escolhido"
-                  className="text-xs p-2 border border-slate-200 rounded-md bg-white font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                />
-              </div>
-              {temFiltroAtivo && (
-                <button onClick={limparFiltros} className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-red-600 transition-colors">
-                  <X className="h-3 w-3" /> Limpar filtros
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={filtroNome}
-                onChange={e => setFiltroNome(e.target.value)}
-                placeholder="Buscar funcionário..."
-                className="text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-w-[200px]"
-              />
-            </div>
-          </div>
+      {/* FILTROS — sempre à vista (antes ficavam em "Filtros Avançados" retrátil); seletores dinâmicos entre si */}
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm px-4 py-3 flex flex-wrap items-center gap-2">
+        <select value={filtroFantasia} onChange={e => setFiltroFantasia(e.target.value)} className={SEL}>
+          <option value="">Todas as Empresas</option>
+          {fantasiasUnicas.map(f => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <select value={filtroCargo} onChange={e => setFiltroCargo(e.target.value)} className={SEL}>
+          <option value="">Todos os Cargos</option>
+          {cargosUnicos.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select value={filtroCcustos} onChange={e => setFiltroCcustos(e.target.value)} className={SEL}>
+          <option value="">Todos os Centros de Custo</option>
+          {ccustosUnicos.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <div className="flex items-center gap-1.5">
+          <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">De férias em</label>
+          <input
+            type="month"
+            value={filtroMes}
+            onChange={e => setFiltroMes(e.target.value)}
+            title="Mostra quem está de férias (total ou parcialmente) dentro do mês escolhido"
+            className="text-xs p-2 border border-slate-200 rounded-md bg-white font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+          />
+        </div>
+        <input
+          type="text"
+          value={filtroNome}
+          onChange={e => setFiltroNome(e.target.value)}
+          placeholder="Buscar funcionário..."
+          className="text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-w-[200px]"
+        />
+        {temFiltroAtivo && (
+          <button onClick={limparFiltros} className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-red-600 transition-colors">
+            <X className="h-3 w-3" /> Limpar filtros
+          </button>
         )}
       </div>
 

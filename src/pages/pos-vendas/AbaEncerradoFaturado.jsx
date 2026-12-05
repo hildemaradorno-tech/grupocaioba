@@ -17,11 +17,11 @@
  */
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, ChevronDown, ChevronRight, Clock, List, Receipt, Info, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, List, Info, Search, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../../services/supabaseClient'
 import AbaNaoCobrado from './AbaNaoCobrado'
-import { botaoBi, rotuloBi } from './estiloBi'
+import { seletorBi, opcaoBi, rotuloBi } from './estiloBi'
 import { semAcento, fmtH, fmtPct, fmtR$ } from './produtividadeCalculos'
 
 const NAO_PESSOA = /produtivo\s+n[aã]o\s+associado|^\s*sem\s+t[eé]cnico\s*$/i
@@ -139,8 +139,12 @@ function Info2({ children }) {
   )
 }
 
-export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slotSentido, recarga }) {
-  const [sentido, setSentido] = useState('enc') // enc = Encerrado → Faturamento | fat = Faturado → Origem
+export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slotSentido, recarga, vis = 'enc', setVis, naoCobradas = false, setNaoCobradas }) {
+  // Tipo de Horas é o MESMO da página (pedido do usuário 05/12/2026): trocar aqui troca em todas as abas e vice-versa.
+  // Horas Aplicadas (que esta aba não tem) aparece aqui como Tempo Encerrado; "Horas Não Cobradas" só existe aqui
+  // (fica guardado na página, para voltar nele ao reabrir a aba).
+  const sentido = naoCobradas ? 'nc' : vis === 'fat' ? 'fat' : 'enc' // enc = Encerrado → Faturamento | fat = Faturado → Origem
+  const setSentido = (v) => { if (v === 'nc') { setNaoCobradas?.(true) } else { setNaoCobradas?.(false); setVis?.(v) } }
   const [linhas, setLinhas] = useState([])
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState('')
@@ -391,18 +395,21 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
   // Janela com as O.S. de um tipo interno (ícone na tabela por tipo; pedido do usuário 23/11/2026): O.S., mecânico,
   // tipo de O.S. e TMOs. tipoJanela = nome do tipo interno, '__todos' = linha Total, '' = fechada.
   const [tipoJanela, setTipoJanela] = useState('')
+  // Mesma janela por mecânico (ícone na tabela de mecânicos, no lugar de abrir a linha; pedido do usuário 05/12/2026)
+  const [mecJanela, setMecJanela] = useState('')
   const raizRef = useRef(null) // a janela abre só sobre a área da tela (não cobre o menu lateral)
   const osDaJanela = useMemo(() => {
-    if (!tipoJanela) return []
+    if (!tipoJanela && !mecJanela) return []
     const out = []
     for (const p of pessoas) for (const x of p.listaOs) {
+      if (mecJanela && p.nome !== mecJanela) continue
       const t = tipoDe(x.o)
-      if (tipoJanela !== '__todos' && t.interno !== tipoJanela) continue
+      if (tipoJanela && tipoJanela !== '__todos' && t.interno !== tipoJanela) continue
       out.push({ ...x, pessoa: p.nome, tipoNome: t.nome, interno: t.interno, catVal: catsDaOs(x, sentido, catsVis) })
     }
     return out.sort((a, b) => String(a.o.os).localeCompare(String(b.o.os), 'pt-BR', { numeric: true }) || a.pessoa.localeCompare(b.pessoa, 'pt-BR'))
-  }, [tipoJanela, pessoas, tipoDe, sentido, catsVis])
-  useEffect(() => { setTipoJanela('') }, [sentido])
+  }, [tipoJanela, mecJanela, pessoas, tipoDe, sentido, catsVis])
+  useEffect(() => { setTipoJanela(''); setMecJanela('') }, [sentido])
 
   const alternar = (nome) => setAberto(s => { const n = new Set(s); n.has(nome) ? n.delete(nome) : n.add(nome); return n })
 
@@ -433,16 +440,16 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
 
   // Mesmo modelo do "Modo Visualização" do Resumo: rótulo em cima + botões com ícone (pedido do usuário 18/11/2026).
   const botoesSentido = (
-      <div className="flex items-center gap-1">
-        <label className={`${rotuloBi} mr-1`}>Modo Visualização</label>
-        <div className="flex items-center gap-1">
-          {[['enc', 'Encerrado', Clock], ['fat', 'Faturado', Receipt], ['nc', 'Não cobrado', Ban]].map(([v, r, Ic]) => (
-            <button key={v} type="button" onClick={() => { setSentido(v); setAberto(new Set()); setFiltro(''); setFiltroTipo(''); setFiltroMes('') }}
-              className={botaoBi(sentido === v)}>
-              <Ic className="h-3.5 w-3.5" />{r}
-            </button>
+      // Seletor "Tipo de Horas" no lugar dos botões Encerrado | Faturado | Não cobrado (pedido do usuário 05/12/2026):
+      // mesmo seletor das outras abas, sem Horas Aplicadas e com Horas Não Cobradas.
+      <div className="flex items-center gap-2">
+        <label className={rotuloBi}>Tipo de Horas</label>
+        <select value={sentido} aria-label="Tipo de Horas" className={`w-[330px] ${seletorBi}`}
+          onChange={e => { setSentido(e.target.value); setAberto(new Set()); setFiltro(''); setFiltroTipo(''); setFiltroMes('') }}>
+          {[['enc', 'Horas Vendidas (Tempo Encerrado Mecânico)'], ['fat', 'Horas Vendidas (Nota Fiscal Emitida)'], ['nc', 'Horas Não Cobradas']].map(([v, r]) => (
+            <option key={v} value={v} className={opcaoBi}>{r}</option>
           ))}
-        </div>
+        </select>
       </div>
   )
 
@@ -564,63 +571,7 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
         </div>
       )}
 
-      {/* Faturado → Origem: de que mês vieram as horas faturadas — gráfico (era tabela; pedido do usuário 18/11/2026).
-          Meses em ordem cronológica + "Sem tempo encerrado" no fim (vermelho); rótulo = medida do botão Horas | Valor;
-          balão com horas, valor e %. */}
-      {sentido === 'fat' && origemMeses.size > 0 && (() => {
-        const dados = [...origemMeses.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([m, g]) => ({ m, nome: nomeMes(m), h: g.h, vl: g.vl, sem: false }))
-        if (total.cat.sem.h > 0) dados.push({ m: 'sem', nome: 'Sem tempo encerrado', h: total.cat.sem.h, vl: total.cat.sem.vl, sem: true })
-        for (const d of dados) { d.y = graficoEm === 'h' ? d.h : d.vl; d.pct = total.h ? d.h / total.h : 0; d.rot = `${graficoEm === 'h' ? rotH(d.h) : rotVl(d.vl)}|${fmtPct(d.pct)}` }
-        dados.sort((x, y) => y.y - x.y) // do maior para o menor, pela medida do botão (pedido do usuário 18/11/2026)
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
-            <div className="flex items-center justify-between mb-1">
-              <div className="flex items-center gap-2">
-                <p className="text-[11px] font-bold text-slate-600">Faturado no período por mês do encerramento</p>
-                {filtroMes && (
-                  <button type="button" onClick={() => setFiltroMes('')} title="Tirar o filtro do mês"
-                    className="px-2 py-0.5 rounded-full bg-slate-600 text-white text-[10px] font-semibold hover:bg-slate-700">
-                    Filtro: {filtroMes === 'sem' ? 'Sem tempo encerrado' : nomeMes(filtroMes)} ✕
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5">
-                {[['h', 'Horas'], ['vl', 'Valor']].map(([v, r]) => (
-                  <button key={v} type="button" onClick={() => setGraficoEm(v)}
-                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${graficoEm === v ? 'bg-slate-600 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>{r}</button>
-                ))}
-              </div>
-            </div>
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={dados} margin={{ top: 22, right: 10, left: 10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="nome" tick={{ fontSize: 11 }} interval={0} />
-                <YAxis hide />
-                <Tooltip cursor={{ fill: '#f1f5f9' }} contentStyle={{ fontSize: 11 }}
-                  formatter={(v, n, item) => { const d = item?.payload || {}; return [`${fmtH(d.h)} h · ${fmtR$(d.vl)} · ${fmtPct(d.pct)}`, 'Faturado'] }} />
-                {/* clique na barra = filtra a tela toda por esse mês de encerramento (clicar de novo tira) */}
-                <Bar dataKey="y" radius={[3, 3, 0, 0]} maxBarSize={70} cursor="pointer"
-                  onClick={(d) => { const m = d?.payload?.m ?? d?.m; if (m) setFiltroMes(f => (f === m ? '' : m)) }}>
-                  {dados.map(d => <Cell key={d.nome} fill={d.sem ? '#ef4444' : '#6366f1'} />)}
-                  <LabelList dataKey="rot" content={(pr) => {
-                    const vb = pr.viewBox || {}, x = pr.x ?? vb.x, y = pr.y ?? vb.y, w = pr.width ?? vb.width
-                    if (!pr.value || x == null || y == null) return null
-                    const [l1, l2] = String(pr.value).split('|')
-                    const cx = Number(x) + Number(w || 0) / 2
-                    return (
-                      <text x={cx} y={Number(y) - 14} textAnchor="middle" fontSize={10} fill="#334155">
-                        <tspan x={cx} dy={0} fontWeight={700}>{l1}</tspan>
-                        <tspan x={cx} dy={11} fill="#64748b">{l2}</tspan>
-                      </text>
-                    )
-                  }} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )
-      })()}
+      {/* Gráfico "Faturado no período por mês do encerramento" retirado (pedido do usuário 05/12/2026). */}
 
       {/* Por mecânico (abre as O.S.) */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
@@ -640,27 +591,28 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
           <tbody>
             {pessoas.map(p => (
               <Fragment key={p.nome}>
-                <tr className="border-b border-slate-100 hover:bg-sky-50/40 cursor-pointer" onClick={() => alternar(p.nome)}>
+                <tr className="border-b border-slate-100 hover:bg-sky-50/40">
                   <td className="py-1 pl-2 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1">
-                      {aberto.has(p.nome) ? <ChevronDown className="h-3.5 w-3.5 text-slate-400" /> : <ChevronRight className="h-3.5 w-3.5 text-slate-400" />}{p.nome}
+                    <span className="inline-flex items-center gap-1.5">
+                      <button type="button" onClick={() => setMecJanela(p.nome)} title="Ver as O.S. do mecânico (tipo de O.S. e TMO)"
+                        className="p-0.5 rounded text-sky-600 hover:bg-sky-100"><List className="h-3.5 w-3.5" /></button>
+                      {p.nome}
                     </span>
                   </td>
                   {comTotal && celula(p)}
                   {catsVis.map(([k]) => <Fragment key={k}>{celula(p.cat[k])}{comTotal && celPct(p.cat[k].h, p.h)}</Fragment>)}
                 </tr>
-                {aberto.has(p.nome) && (
-                  <tr className="bg-slate-50/70">
-                    <td colSpan={1 + (comTotal ? 2 + catsVis.length * 3 : catsVis.length * 2)} className="px-6 py-2">
-                      <DetalheOs sentido={sentido} lista={p.listaOs} tipoDe={tipoDe} cats={catsVis} comTotal={comTotal} pessoa={p.nome} abrirTudo={!!buscaOs} />
-                    </td>
-                  </tr>
-                )}
               </Fragment>
             ))}
             {pessoas.length > 0 && (
               <tr className="font-bold bg-slate-50">
-                <td className="py-1 pl-2">Total</td>
+                <td className="py-1 pl-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <button type="button" onClick={() => setTipoJanela('__todos')} title="Ver todas as O.S. (mecânico, tipo de O.S. e TMO)"
+                      className="p-0.5 rounded text-sky-600 hover:bg-sky-100"><List className="h-3.5 w-3.5" /></button>
+                    Total
+                  </span>
+                </td>
                 {comTotal && celula(totalTab)}
                 {catsVis.map(([k]) => <Fragment key={k}>{celula(totalTab.cat[k])}{comTotal && celPct(totalTab.cat[k].h, totalTab.h)}</Fragment>)}
               </tr>
@@ -669,9 +621,9 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
           </tbody>
         </table>
       </div>
-      {tipoJanela && (
-        <JanelaOsTipo titulo={tipoJanela === '__todos' ? 'Todos os tipos' : tipoJanela} lista={osDaJanela} sentido={sentido} esquerda={Math.max(0, raizRef.current?.getBoundingClientRect().left ?? 0)}
-          cats={catsVis} comTotal={comTotal} onFechar={() => setTipoJanela('')} />
+      {(tipoJanela || mecJanela) && (
+        <JanelaOsTipo titulo={mecJanela || (tipoJanela === '__todos' ? 'Todos os tipos' : tipoJanela)} lista={osDaJanela} sentido={sentido} esquerda={Math.max(0, raizRef.current?.getBoundingClientRect().left ?? 0)}
+          cats={catsVis} comTotal={comTotal} onFechar={() => { setTipoJanela(''); setMecJanela('') }} />
       )}
       </>)}
     </div>
@@ -816,10 +768,9 @@ function useTmos(o, pessoa) {
     Promise.all([
       supabase.from('pv_prod_os').select('data, tmo, hr_vend_enc, hr_vend_fat, vl_servicos')
         .eq('marca', o.marca).eq('empresa', o.empresa).eq('os', o.os).eq('papel', 'mecanico').eq('pessoa', filtroPessoa).order('data'),
-      o.marca === 'TRUCKS'
-        ? supabase.from('pv_prod_nao_cobrado').select('data, servico, horas, valor_total')
-          .eq('marca', o.marca).eq('empresa', o.empresa).eq('os', o.os).eq('pessoa', filtroPessoa)
-        : Promise.resolve({ data: [] }),
+      // Não cobrado: Trucks (ROF101) e Motos (API - TMO CORTESIA, desde 05/12/2026)
+      supabase.from('pv_prod_nao_cobrado').select('data, servico, horas, valor_total')
+        .eq('marca', o.marca).eq('empresa', o.empresa).eq('os', o.os).eq('pessoa', filtroPessoa),
     ]).then(([a, b]) => {
       if (!vivo) return
       if (a.error || b.error) { setErro((a.error || b.error).message); return }

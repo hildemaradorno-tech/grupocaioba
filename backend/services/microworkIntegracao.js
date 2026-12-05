@@ -72,7 +72,13 @@ export async function buscarRelatorioMicrowork({
   if (!token) throw new Error('MICROWORK_API_TOKEN não configurado no ambiente')
 
   const { inicio, fim } = primeiroUltimoDiaMes(Number(ano), Number(mes))
-  const filtrosBase = (filtrosFixos || '').trim().replace(/;+$/, '')
+  // Tira dos filtros cadastrados o período que vier colado junto (ex.: filtros copiados do MicroWork com
+  // "Periodoinicial=2026-12-01;Periodofinal=2026-12-04"): o período é sempre o do mês consultado, acrescentado
+  // abaixo — repetido, a API recusa com 400 "An item with the same key has already been added" (05/12/2026).
+  const camposPeriodo = new Set([campoPeriodoInicio, campoPeriodoFim].map(c => String(c).trim().toLowerCase()))
+  const filtrosBase = (filtrosFixos || '').split(';').map(f => f.trim()).filter(Boolean)
+    .filter(f => !camposPeriodo.has(f.split('=')[0].trim().toLowerCase()))
+    .join(';')
   const filtros = `${filtrosBase}${filtrosBase ? ';' : ''}${campoPeriodoInicio}=${inicio};${campoPeriodoFim}=${fim}`
 
   const payload = {

@@ -583,7 +583,7 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
 
   const handleExcluir = async () => {
     try { await apiService.deleteMetasMecanicoColab(colabExcluir.colaborador_id, colabExcluir.empresa_id, filtroAno); setModalExcluirAberto(false); await loadDados() }
-    catch (err) { setError(err.message || String(err)); setModalExcluirAberto(false) }
+    catch (err) { setError(err?.message || err?.details || err?.hint || (err?.code ? `Erro do banco (código ${err.code}).` : 'Não foi possível excluir.')); setModalExcluirAberto(false) }
   }
 
   // ── EDITAR POR MÊS: abre todos os mecânicos de um Setor num único mês pra editar de uma vez,
@@ -1435,7 +1435,7 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
                     )}
                     {canDelete && (
                       <button
-                        onClick={() => { setModalAberto(false); setColabExcluir({ colaborador_id: form.colaborador_id, empresa_id: form.empresa_id, nome: form.colaborador_nome }); setModalExcluirAberto(true) }}
+                        onClick={() => { setModalAberto(false); setColabExcluir({ colaborador_id: form.colaborador_id === 'PROD_NAO_ASSOC_FUN' ? PROD_NAO_ASSOC_ID : form.colaborador_id, empresa_id: form.empresa_id, nome: form.colaborador_nome }); setModalExcluirAberto(true) }}
                         className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors">
                         <Trash2 size={14}/> Excluir
                       </button>

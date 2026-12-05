@@ -11,6 +11,8 @@ import {
   INDICADORES, VISUALIZACOES, somar, indicadores, corKpi, corFaixa, limitesDe, coresArcos, semAcento, fmtH, fmtPct, fmtR$,
 } from './produtividadeCalculos'
 import RegrasCoresModal from './RegrasCoresModal'
+import FonteDadosModal from './FonteDadosModal'
+import { Database, Palette } from 'lucide-react'
 import AplicadasPorTipo from './AplicadasPorTipo'
 import EvolucaoConsultores from './EvolucaoConsultores'
 import { FUNDO_BI, abaBi, botaoBi, seletorBi, opcaoBi, rotuloBi } from './estiloBi'
@@ -30,6 +32,10 @@ const ABAS = [
 const SEM_BOX = '(Em branco)'
 // Nomes que não são pessoas (mesma regra do backend): "Produtivo Não Associado" (Dealer.net) e "Sem Técnico" (MicroWork).
 const NAO_PESSOA = /produtivo\s+n[aã]o\s+associado|^\s*sem\s+t[eé]cnico\s*$/i
+// Horas Aplicadas sem mecânico (backend grava como "SEM MECÂNICO"): aparecem só no Tipo de Horas = Horas Aplicadas
+// (pedido do usuário 05/12/2026) e passam pela regra estrita de mecânicos.
+const SEM_MECANICO = 'SEM MECÂNICO'
+const ehSemMec = (nome) => semAcento(nome || '') === semAcento(SEM_MECANICO)
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -262,6 +268,16 @@ export default function IndicadoresProdutividade() {
   const podeRegras = hasAction(PERM, 'regras_cores')
   const [regrasCor, setRegrasCor] = useState([]) // pv_prod_regras_cor (todos os anos)
   const [abrirRegras, setAbrirRegras] = useState(false)
+  // Engrenagem virou menu (05/12/2026): Regras de cores (ação regras_cores) | Fonte de dados (todos)
+  const [menuEngrenagem, setMenuEngrenagem] = useState(false)
+  const [abrirFontes, setAbrirFontes] = useState(false)
+  const engrenagemRef = useRef(null)
+  useEffect(() => {
+    if (!menuEngrenagem) return
+    const fora = (e) => { if (engrenagemRef.current && !engrenagemRef.current.contains(e.target)) setMenuEngrenagem(false) }
+    document.addEventListener('mousedown', fora)
+    return () => document.removeEventListener('mousedown', fora)
+  }, [menuEngrenagem])
 
   // ?aba=consultores (ex.: botão de origem da Matriz de KPIs) abre direto nessa aba.
   const [aba, setAba] = useState(() => {
@@ -277,6 +293,7 @@ export default function IndicadoresProdutividade() {
   const [periodo, setPeriodo] = useState(periodoPadrao)
   const [empresasSel, setEmpresasSel] = useState([]) // nomes das filiais; vazio = Todos
   const [vis, setVis] = useState('enc')
+  const [naoCobradas, setNaoCobradas] = useState(false) // Análise de Horas › Tipo de Horas = Horas Não Cobradas
 
   const [diario, setDiario] = useState([])
   const [mensal, setMensal] = useState([])
@@ -316,7 +333,7 @@ export default function IndicadoresProdutividade() {
       // Mecânicos: só departamento OFICINA + setor Mecânica do cadastro de Funcionários (pedido do usuário 18/11/2026).
       // Backend antigo (sem a lista) = regra antiga, só a exclusão.
       const permitidos = Array.isArray(mt.mecanicosPermitidos) ? new Set(mt.mecanicosPermitidos.map(semAcento)) : null
-      const mecFora = (nome) => fora.has(semAcento(nome)) || (permitidos != null && !permitidos.has(semAcento(nome)))
+      const mecFora = (nome) => !ehSemMec(nome) && (fora.has(semAcento(nome)) || (permitidos != null && !permitidos.has(semAcento(nome))))
       const dentro = (r) => !NAO_PESSOA.test(r.pessoa || '') && (r.papel === 'mecanico' ? !mecFora(r.pessoa) : !fora.has(semAcento(r.pessoa)))
       setExcluidos(fora)
       setExcluidosMec({ has: (k) => mecFora(k) })
@@ -442,8 +459,8 @@ export default function IndicadoresProdutividade() {
   // Grupo de acesso primeiro (Todos = todas as empresas liberadas ao usuário), depois a seleção da tela.
   const noEscopo = useCallback((empresa) => permiteNome(empresa) && (empresasSel.length === 0 || empresasSel.includes(empresa)), [empresasSel, permiteNome])
 
-  const diarioEsc = useMemo(() => diario.filter(r => noEscopo(r.empresa, r.marca)), [diario, noEscopo])
-  const mensalEsc = useMemo(() => mensal.filter(r => noEscopo(r.empresa, r.marca)), [mensal, noEscopo])
+  const diarioEsc = useMemo(() => diario.filter(r => noEscopo(r.empresa, r.marca) && (vis === 'aplic' || !ehSemMec(r.pessoa))), [diario, noEscopo, vis])
+  const mensalEsc = useMemo(() => mensal.filter(r => noEscopo(r.empresa, r.marca) && (vis === 'aplic' || !ehSemMec(r.pessoa))), [mensal, noEscopo, vis])
   // Metas só dos meses do período.
   const metasEsc = useMemo(() => {
     const ok = new Set(meses.map(m => `${m.ano}-${m.mes}`))
@@ -524,13 +541,29 @@ export default function IndicadoresProdutividade() {
                   <RefreshCw className={`h-4 w-4 ${atualizando ? 'animate-spin' : ''}`} />
                 </button>
               )}
-              {podeRegras && (
-                <button type="button" onClick={() => setAbrirRegras(true)}
-                  title="Regras de cores dos indicadores (Eficiência, Eficácia e Produtividade, mês a mês)" aria-label="Regras de cores dos indicadores"
+              <div className="relative" ref={engrenagemRef}>
+                <button type="button" onClick={() => setMenuEngrenagem(v => !v)}
+                  title="Configurações" aria-label="Configurações" aria-expanded={menuEngrenagem}
                   className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 transition-colors">
                   <Settings className="h-4 w-4" />
                 </button>
-              )}
+                {menuEngrenagem && (
+                  <div className="absolute right-0 top-full mt-1 z-30 w-52 bg-white border border-slate-200 rounded-md shadow-lg py-1 text-[11px]">
+                    {podeRegras && (
+                      <button type="button" onClick={() => { setMenuEngrenagem(false); setAbrirRegras(true) }}
+                        title="Regras de cores dos indicadores (Eficiência, Eficácia e Produtividade, mês a mês)"
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50">
+                        <Palette className="h-3.5 w-3.5 text-slate-500" /> Regras de cores
+                      </button>
+                    )}
+                    <button type="button" onClick={() => { setMenuEngrenagem(false); setAbrirFontes(true) }}
+                      title="Relatórios, APIs e cadastros usados no BI"
+                      className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50">
+                      <Database className="h-3.5 w-3.5 text-slate-500" /> Fonte de dados
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="flex items-end justify-end gap-3">
               <div className="flex flex-col gap-1 w-[240px]">
@@ -593,7 +626,7 @@ export default function IndicadoresProdutividade() {
             </div>
           )}
           {/* Consultores: só existe Horas Vendidas (Nota Fiscal Emitida) — seletor travado nela */}
-          <Seletor label="Tipo de Horas" value={travaFat ? 'fat' : vis} onChange={setVis} largura="w-[330px]"
+          <Seletor label="Tipo de Horas" value={travaFat ? 'fat' : vis} onChange={v => { setVis(v); setNaoCobradas(false) }} largura="w-[330px]"
             disabled={travaFat} title={travaFat ? 'Para consultores as horas são sempre as da Nota Fiscal Emitida' : undefined}
             opcoes={VISUALIZACOES.map(v => ({ value: v.id, label: v.label }))} />
           {/* Busca por O.S. das abas Mecânicos e Consultores (a aba desenha aqui) */}
@@ -612,7 +645,9 @@ export default function IndicadoresProdutividade() {
         <AbaDiaMes mecDiario={mecDiario} mensalEsc={mensalEsc} boxDe={boxDe} vis={vis} periodo={periodo} slot={slotBuscaOs}
           metasAno={metas.filter(m => noEscopo(m.empresa))} modoPessoa={modoEvolucao} diarioEsc={diarioEsc} />
       )}
-      {aba === 'encfat' && <AbaEncerradoFaturado periodo={periodo} noEscopo={noEscopo} excluidos={excluidosMec} slotSentido={slotAbaDireita} recarga={syncs} />}
+      {aba === 'encfat' && <AbaEncerradoFaturado periodo={periodo} noEscopo={noEscopo} excluidos={excluidosMec} slotSentido={slotAbaDireita} recarga={syncs}
+        vis={vis} setVis={setVis} naoCobradas={naoCobradas} setNaoCobradas={setNaoCobradas} />}
+      {abrirFontes && <FonteDadosModal syncs={syncs} periodo={periodo} onClose={() => setAbrirFontes(false)} />}
       {abrirRegras && (
         <RegrasCoresModal regras={regrasCor} anoInicial={Number(periodo.fim?.slice(0, 4)) || new Date().getFullYear()}
           usuario={user?.email || null} onClose={() => setAbrirRegras(false)} onSalvo={carregarRegras} />

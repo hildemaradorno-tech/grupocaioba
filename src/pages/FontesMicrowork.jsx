@@ -10,6 +10,15 @@ import { apiService } from '../services/api'
 const filtrosParaLinhas = (txt) => (txt || '').split(/[;\n]+/).map(f => f.trim()).filter(Boolean).map(f => `${f};`).join('\n')
 const linhasParaFiltros = (txt) => (txt || '').split(/[;\n]+/).map(f => f.trim()).filter(Boolean).join(';')
 
+// Fontes lidas pelo BI Pós-Vendas › Indicadores de Produtividade (IDs fixos em backend/services/produtividadeSync.js,
+// MW_FONTES_IDS). Pode editar IDs/filtros/empresas; não pode excluir (o BI voltaria aos valores antigos do código).
+const FONTES_PRODUTIVIDADE = new Set([
+  '7a1c3e10-5b2d-4f6a-9c01-000000000342',
+  '7a1c3e10-5b2d-4f6a-9c01-000000000190',
+  '7a1c3e10-5b2d-4f6a-9c01-000000000188',
+  '7a1c3e10-5b2d-4f6a-9c01-000000001010',
+])
+
 const FORM_VAZIO = {
   nome: '', descricao: '',
   idrelatorioconfiguracao: '', idrelatorioconsulta: '', idrelatorioconfiguracaoleiaute: '', idrelatoriousuarioleiaute: '',
@@ -415,6 +424,10 @@ export default function FontesMicrowork({ embutido = false } = {}) {
                   <div className="flex items-center gap-2">
                     <Radio className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                     {item.nome}
+                    {FONTES_PRODUTIVIDADE.has(item.id) && (
+                      <span title="Lida pelo BI Pós-Vendas › Indicadores de Produtividade. Pode editar; não pode excluir."
+                        className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-bold">Indicadores de Produtividade</span>
+                    )}
                   </div>
                 </td>
                 <td className="p-3 text-slate-600 font-mono text-[11px]">#{item.idrelatorioconfiguracao}</td>
@@ -435,7 +448,7 @@ export default function FontesMicrowork({ embutido = false } = {}) {
                       menuPath="fontes-microwork"
                       onView={() => abrirVisualizar(item)}
                       onEdit={canEdit ? () => abrirEditar(item) : undefined}
-                      onDelete={canDelete ? () => abrirExcluir(item) : undefined}
+                      onDelete={canDelete && !FONTES_PRODUTIVIDADE.has(item.id) ? () => abrirExcluir(item) : undefined}
                     />
                     {canEdit && (
                       <button

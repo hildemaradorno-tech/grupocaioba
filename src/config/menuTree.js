@@ -557,6 +557,21 @@ export const MENU_TREE = [
       { key: 'treinamentos/central', label: 'Central de Treinamentos', href: 'https://centraldetreinamentos.netlify.app/' },
     ],
   },
+  {
+    // Suporte (04/12/2026): material de apoio montado no portal. Grupo Manuais › Manual Sistema Dealer.net
+    // (tópicos com passos, prints e vídeos — tabelas sup_manual_*, bucket suporte-manuais). Editar = ação "editar".
+    key: '_suporte',
+    label: 'Suporte',
+    children: [
+      {
+        key: '_suporte.manuais',
+        label: 'Manuais',
+        children: [
+          { key: 'suporte/manual-dealernet', label: 'Manual Sistema Dealer.net' },
+        ],
+      },
+    ],
+  },
 ]
 
 // Returns all leaf keys (route paths) under a node

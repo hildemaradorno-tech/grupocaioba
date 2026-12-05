@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   ClipboardCheck, AlertTriangle, ChevronRight, KeyRound,
   Settings, Target, ClipboardList, FolderKanban, Calculator, BookOpen,
-  Folder, FileText, X, PieChart, GraduationCap, ExternalLink, Wrench, ShieldCheck, Landmark,
+  Folder, FileText, X, PieChart, GraduationCap, ExternalLink, Wrench, ShieldCheck, Landmark, LifeBuoy,
 } from 'lucide-react'
 import { apiService } from '../services/api'
 import { useAuth } from '../context/AuthContext'
@@ -22,6 +22,7 @@ const GRUPO_ICONES = {
   '_documentacoes': ShieldCheck,
   '_bi': PieChart,
   '_treinamentos': GraduationCap,
+  '_suporte': LifeBuoy,
 }
 
 const COR_PADRAO = {
@@ -40,6 +41,7 @@ const GRUPO_CORES = {
   '_documentacoes':       { grad: 'from-orange-400 to-orange-600',  ring: 'border-orange-400 ring-orange-200',  accent: 'border-l-orange-400',  headerBg: 'bg-orange-50',  headerBorder: 'border-orange-100',  pill: 'bg-orange-100 text-orange-700',  chevron: 'text-orange-300' },
   '_bi':                  { grad: 'from-teal-400 to-teal-600',      ring: 'border-teal-400 ring-teal-200',      accent: 'border-l-teal-400',    headerBg: 'bg-teal-50',    headerBorder: 'border-teal-100',    pill: 'bg-teal-100 text-teal-700',      chevron: 'text-teal-300' },
   '_treinamentos':        { grad: 'from-violet-400 to-violet-600',  ring: 'border-violet-400 ring-violet-200',  accent: 'border-l-violet-400',  headerBg: 'bg-violet-50',  headerBorder: 'border-violet-100',  pill: 'bg-violet-100 text-violet-700',  chevron: 'text-violet-300' },
+  '_suporte':             { grad: 'from-rose-400 to-rose-600',      ring: 'border-rose-400 ring-rose-200',      accent: 'border-l-rose-400',    headerBg: 'bg-rose-50',    headerBorder: 'border-rose-100',    pill: 'bg-rose-100 text-rose-700',      chevron: 'text-rose-300' },
 }
 
 function nodeVisivel(n, hasPermission) {

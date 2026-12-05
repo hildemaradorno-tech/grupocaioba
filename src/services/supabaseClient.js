@@ -2404,6 +2404,22 @@ export const apiService = {
     return todas
   },
 
+  // Aba Evolução › tabela por vendedor/consultor: soma por MÊS × Medida × Tipo de OS × funcionário (04/12/2026). Paginado.
+  getBiMedidasMensalFuncionario: async ({ dataInicio, dataFim, empresasNorm, medidaIds }) => {
+    const PAGE = 1000
+    const todas = []
+    for (let de = 0; ; de += PAGE) {
+      const { data, error } = await supabase.rpc('bi_medidas_mensal_funcionario', {
+        p_inicio: dataInicio, p_fim: dataFim, p_empresas_norm: empresasNorm?.length ? empresasNorm : null,
+        p_medida_ids: medidaIds?.length ? medidaIds : null,
+      }).order('medida_id').order('ano').order('mes').order('tipo_os').order('funcionario').range(de, de + PAGE - 1)
+      if (error) throw error
+      todas.push(...(data || []))
+      if (!data || data.length < PAGE) break
+    }
+    return todas
+  },
+
   // Botão "Atualizar agora": backend relê o SharePoint no período e regrava fato_bi_medidas_diario.
   sincronizarBiMedidas: async ({ dataInicio, dataFim }) => {
     const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'

@@ -1,4 +1,4 @@
 // Versão exibida no rodapé do menu lateral e na tela de login.
 // Atualizar ambos os valores sempre que for solicitada uma atualização de versão do sistema.
-export const APP_VERSION = '1.1.00'
-export const APP_BUILD_DATE = '04/12/2026'
+export const APP_VERSION = '1.1.01'
+export const APP_BUILD_DATE = '05/12/2026'

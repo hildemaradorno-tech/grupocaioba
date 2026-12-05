@@ -273,9 +273,12 @@ function SeletorEmpresas({ empresas, selecionadas, onChange }) {
                 Limpar
               </button>
             </div>
-            <div className="mx-3 mb-1 px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800 leading-snug">
-              Segure <b>Ctrl</b> e clique para marcar mais de uma empresa.
-            </div>
+            {/* Lembrete do Ctrl só quando o usuário tem mais de uma empresa liberada (a lista já vem filtrada pelo acesso). */}
+            {empresas.length > 1 && (
+              <div className="mx-3 mb-1 px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800 leading-snug">
+                Segure <b>Ctrl</b> e clique para marcar mais de uma empresa.
+              </div>
+            )}
             {grupos.map(([grupo, lista]) => {
               const marcadas = lista.filter(e => sel.has(e.id)).length
               return (
@@ -405,7 +408,7 @@ const COLUNAS_MARGEM = ['Departamentos', 'Margem Peças', '% Mrg Peças', 'Marge
 
 // Aba Evolução: indicadores do "Tipo de Venda" (mesma lista do Power BI). Margem = % sobre o Real;
 // Lucro = margem em R$; Ticket = Real ÷ Passagens (no "Todos", sem o Balcão, que não tem passagem);
-// Coef. Peças = Peças ÷ Serviços; Coef. Serviços = Real Serviços ÷ Horas Vendidas (ROF042).
+// Coef. Peças = Peças ÷ Serviços, só da Oficina; Coef. Serviços = Real Serviços ÷ Horas Vendidas (ROF042).
 const INDICADORES_EVOLUCAO = [
   { key: 'realTotal', label: 'Real Total', fmt: 'moeda', calc: v => v.realPecas + v.realServicos, meta: mt => mt.total },
   { key: 'realPecas', label: 'Real Peças', fmt: 'moeda', calc: v => v.realPecas, meta: mt => mt.pecas },
@@ -417,8 +420,11 @@ const INDICADORES_EVOLUCAO = [
   { key: 'ticketServicos', label: 'Ticket Serviços', soOficina: true, tabela: v => [['Faturamento Serviços (Oficina)', v.ticketServicosBase], ['Passagens (Oficina)', v.passOficina, 'int']], fmt: 'moeda', meta: mt => mt.ticketServicos, calc: v => (v.passOficina > 0 ? v.ticketServicosBase / v.passOficina : 0), detalhe: v => [['Real Serviços (Oficina)', 'moeda', v.ticketServicosBase], ['Passagens (Oficina)', 'int', v.passOficina]] },
   { key: 'ticketTotal', label: 'Ticket Total', soOficina: true, tabela: v => [['Faturamento Total (Oficina)', v.ticketPecasBase + v.ticketServicosBase], ['Passagens (Oficina)', v.passOficina, 'int']], fmt: 'moeda', meta: mt => mt.ticketTotal, calc: v => (v.passOficina > 0 ? (v.ticketPecasBase + v.ticketServicosBase) / v.passOficina : 0), detalhe: v => [['Real Total (Oficina)', 'moeda', v.ticketPecasBase + v.ticketServicosBase], ['Passagens (Oficina)', 'int', v.passOficina]] },
   { key: 'coefServicos', label: 'Coef.Serviços', fmt: 'moeda', tabela: v => [['Faturamento Serviços', v.realServicos], ['Horas Vendidas', v.horas, 'dec']], calc: v => (v.horas > 0 ? v.realServicos / v.horas : 0), detalhe: v => [['Real Serviços', 'moeda', v.realServicos], ['Horas Vendidas', 'dec', v.horas]] },
-  { key: 'coefPecas', label: 'Coef.Peças', fmt: 'dec', tabela: v => [['Faturamento Peças', v.realPecas], ['Faturamento Serviços', v.realServicos]], calc: v => (v.realServicos > 0 ? v.realPecas / v.realServicos : 0), detalhe: v => [['Real Peças', 'moeda', v.realPecas], ['Real Serviços', 'moeda', v.realServicos]] },
+  // Coef. Peças: só Oficina (peças da oficina ÷ serviços da oficina; o Balcão não entra — pedido do usuário, 04/12/2026).
+  { key: 'coefPecas', label: 'Coef.Peças', soOficina: true, fmt: 'dec', tabela: v => [['Faturamento Peças (Oficina)', v.ticketPecasBase], ['Faturamento Serviços (Oficina)', v.ticketServicosBase]], calc: v => (v.ticketServicosBase > 0 ? v.ticketPecasBase / v.ticketServicosBase : 0), detalhe: v => [['Real Peças (Oficina)', 'moeda', v.ticketPecasBase], ['Real Serviços (Oficina)', 'moeda', v.ticketServicosBase]] },
 ]
+// Indicadores de Realizado que ganham, com departamento escolhido, a tabela por vendedor/consultor.
+const EVO_INDICADORES_PESSOAS = ['realTotal', 'realPecas', 'realServicos']
 const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const fmtIndicador = (fmt, v) => {
   const n = Number(v || 0)
@@ -465,7 +471,7 @@ function resumoMetaPlanejada(consultor = [], pecas = []) {
 }
 
 // metasPorMes: 'ano-mes' -> metas cheias do mês (Planejamento publicado). Indicador com `meta` ganha a linha de meta.
-function EvolucaoVendas({ meses, indicador, depto, departamentosOpcoes, carregando, metasPorMes = new Map() }) {
+function EvolucaoVendas({ meses, indicador, depto, departamentosOpcoes, carregando, metasPorMes = new Map(), pessoas = null }) {
   const ind = INDICADORES_EVOLUCAO.find(i => i.key === indicador) || INDICADORES_EVOLUCAO[0]
   const dados = meses.map(m => {
     const mt = metasPorMes.get(`${m.ano}-${m.mes}`)
@@ -621,6 +627,45 @@ function EvolucaoVendas({ meses, indicador, depto, departamentosOpcoes, carregan
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {/* Realizado com departamento escolhido: valor por mês de cada vendedor (Balcão) / consultor (Oficina) — 04/12/2026 */}
+        {pessoas && !carregando && dados.length > 0 && (
+          <div className="overflow-x-auto custom-scrollbar-light border-t border-slate-100 pt-3">
+            {pessoas.carregando ? (
+              <div className="py-4 flex items-center justify-center text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin mr-2" /> Carregando {pessoas.titulo.toLowerCase()}...</div>
+            ) : pessoas.linhas.length === 0 ? (
+              <div className="py-4 text-center text-xs text-slate-400">Sem {pessoas.titulo.toLowerCase()} com valor no período.</div>
+            ) : (
+              <table className="w-full text-[11px]">
+                <thead>
+                  <tr className="bg-slate-800 text-white">
+                    <th className="px-2 py-1.5 text-left font-semibold uppercase whitespace-nowrap">{pessoas.titulo}</th>
+                    {dados.map(d => <th key={d.rotulo} className="px-2 py-1.5 text-right font-semibold whitespace-nowrap capitalize">{d.mesNome}{variosAnos ? `/${d.ano}` : ''}</th>)}
+                    <th className="px-2 py-1.5 text-right font-semibold uppercase whitespace-nowrap">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pessoas.linhas.map(p => (
+                    <tr key={p.nome} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="px-2 py-1.5 font-semibold text-slate-700 whitespace-nowrap">{p.nome}</td>
+                      {dados.map(d => {
+                        const v = p.meses.get(d.rotulo) || 0
+                        return <td key={d.rotulo} className="px-2 py-1.5 text-right text-slate-700 whitespace-nowrap">{v ? fmtMoedaInteiro(v) : '–'}</td>
+                      })}
+                      <td className="px-2 py-1.5 text-right font-bold text-slate-900 whitespace-nowrap">{fmtMoedaInteiro(p.total)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-100 font-bold text-slate-900">
+                    <td className="px-2 py-1.5 whitespace-nowrap">Total</td>
+                    {dados.map(d => (
+                      <td key={d.rotulo} className="px-2 py-1.5 text-right whitespace-nowrap">{fmtMoedaInteiro(pessoas.linhas.reduce((a, p) => a + (p.meses.get(d.rotulo) || 0), 0))}</td>
+                    ))}
+                    <td className="px-2 py-1.5 text-right whitespace-nowrap">{fmtMoedaInteiro(pessoas.linhas.reduce((a, p) => a + p.total, 0))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
           </div>
         )}
       </div>
@@ -998,6 +1043,48 @@ export default function BiPossibilidades() {
   const evoDeptosOpcoes = [...new Set([DEPTO_BALCAO_PECAS, DEPTO_OFICINA, ...evoMeses.deptos])]
     .map(id => ({ id, nome: departamentos.find(d => d.id === id)?.nome_departamento || (id === DEPTO_BALCAO_PECAS ? 'BALCÃO PEÇAS' : id === DEPTO_OFICINA ? 'OFICINA' : '') }))
     .filter(d => d.nome)
+
+  // Aba Evolução › Realizado (Real Total/Peças/Serviços) com um departamento escolhido: tabela por mês de cada
+  // vendedor (Balcão Peças) ou consultor (Oficina e demais) — pedido do usuário, 04/12/2026. O departamento da
+  // linha vem do Tipo de OS, como no gráfico; o acesso (departamento/setor do usuário) vale igual.
+  const evoPessoasAtivo = ehEvolucao && !!evoDepto && EVO_INDICADORES_PESSOAS.includes(evoIndicador)
+  const [evoFuncLinhas, setEvoFuncLinhas] = useState([])
+  const [carregandoEvoFunc, setCarregandoEvoFunc] = useState(false)
+  const idsMedidasReal = useMemo(() => medidasBi.filter(m => m.ativo && ['realPecas', 'realServicos'].includes(m.slot_faturamento)), [medidasBi])
+  useEffect(() => {
+    if (!evoPessoasAtivo || !idsMedidasReal.length) { setEvoFuncLinhas([]); return }
+    let cancelado = false
+    setCarregandoEvoFunc(true)
+    apiService.getBiMedidasMensalFuncionario({ dataInicio: periodo.inicio, dataFim: periodo.fim, empresasNorm: empresasNormSelecionadas, medidaIds: idsMedidasReal.map(m => m.id) })
+      .then(linhas => { if (!cancelado) setEvoFuncLinhas(linhas || []) })
+      .catch(() => { if (!cancelado) setEvoFuncLinhas([]) })
+      .finally(() => { if (!cancelado) setCarregandoEvoFunc(false) })
+    return () => { cancelado = true }
+  }, [evoPessoasAtivo, periodo, chaveEmpresas, recarga, idsMedidasReal]) // eslint-disable-line react-hooks/exhaustive-deps
+  const evoPessoas = useMemo(() => {
+    if (!evoPessoasAtivo) return null
+    const slotDaMedida = new Map(idsMedidasReal.map(m => [m.id, m.slot_faturamento]))
+    const resolver = criarResolvedorTipoOs({ tiposOS, setores })
+    const porPessoa = new Map()
+    for (const l of evoFuncLinhas) {
+      const slot = slotDaMedida.get(l.medida_id)
+      if (!slot) continue
+      if (evoIndicador === 'realPecas' && slot !== 'realPecas') continue
+      if (evoIndicador === 'realServicos' && slot !== 'realServicos') continue
+      const { deptId, setorId } = resolver(l.tipo_os)
+      if (deptId !== evoDepto || (filtroAcesso && !filtroAcesso(deptId, setorId))) continue
+      const nome = String(l.funcionario || '').trim() || '(Sem vendedor)'
+      const chave = normalizaBusca(nome)
+      if (!porPessoa.has(chave)) porPessoa.set(chave, { nome, meses: new Map(), total: 0 })
+      const p = porPessoa.get(chave)
+      const mes = `${l.ano}-${l.mes}`
+      const v = Number(l.soma || 0)
+      p.meses.set(mes, (p.meses.get(mes) || 0) + v)
+      p.total += v
+    }
+    const linhas = [...porPessoa.values()].filter(p => Math.abs(p.total) >= 0.5).sort((a, b) => b.total - a.total)
+    return { titulo: evoDepto === DEPTO_BALCAO_PECAS ? 'Vendedores' : 'Consultores', linhas, carregando: carregandoEvoFunc }
+  }, [evoPessoasAtivo, evoFuncLinhas, idsMedidasReal, tiposOS, setores, evoDepto, evoIndicador, filtroAcesso, carregandoEvoFunc])
 
   const valorSlot = (chave) => valoresSlot.get(chave) || 0
   // Aba Oficina › Total › Produtivo: departamento/setor pelo cadastro do funcionário, não pelo Tipo de OS.
@@ -1782,7 +1869,7 @@ export default function BiPossibilidades() {
         />
       ) : ehEvolucao ? (
         <EvolucaoVendas meses={evoMeses.meses} departamentosOpcoes={evoDeptosOpcoes}
-          indicador={evoIndicador} depto={evoDepto} carregando={carregandoEvo} metasPorMes={evoMetasPorMes} />
+          indicador={evoIndicador} depto={evoDepto} carregando={carregandoEvo} metasPorMes={evoMetasPorMes} pessoas={evoPessoas} />
       ) : ehMargem ? (
         loading ? (
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-16 text-center text-slate-400 text-xs">Carregando...</div>

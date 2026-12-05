@@ -14,7 +14,8 @@
  *                                               a coluna Consultor dá as Hr. Faturadas dos consultores
  *   Serviços executados Não Cobrados/ROF101… → serviços executados e não cobrados (aba Análise de Horas), gravados à
  *                                               parte em pv_prod_nao_cobrado (ano/mês do arquivo) — 18/11/2026
- * MOTOS (MicroWork — API, filtros em produtividadeFiltrosMicrowork.js):
+ * MOTOS (MicroWork — API; relatórios do cadastro Fonte de Dados › MicroWork, ver MW_FONTES_IDS; reserva em
+ *        produtividadeFiltrosMicrowork.js):
  *   Apontamentos        → disponível (tempodisponivel), real (temporeal), vendido e gasto do apontamento
  *   Relatório Geral OS  → Hr. Aplicadas (tmoservico, por data de emissão da O.S.)
  *   Vendas Serviços TMO → NF emitida (tmoservico, tempogasto, totalservico + totalrevisao, por data de baixa);
@@ -31,6 +32,13 @@ const BASE = '/Banco de Dados - DAF - Pós-Vendas/'
 // "Produtivo Não Associado" (Dealer.net) e "Sem Técnico" (MicroWork).
 const NAO_ASSOCIADO = /produtivo\s+n[aã]o\s+associado|^\s*sem\s+t[eé]cnico\s*$/i
 const LOTE = 1000
+// Horas Aplicadas sem mecânico ("Sem Técnico" MicroWork / "Produtivo Não Associado" ou vazio no Relatório Geral OS)
+// entram como "SEM MECÂNICO" — só nas Horas Aplicadas, para o total bater com o relatório (pedido do usuário 05/12/2026).
+// Nos demais relatórios a regra antiga continua (ficam fora).
+export const SEM_MECANICO = 'SEM MECÂNICO'
+// Não cobradas Motos: revisões de 1.000 km e 6.000 km saem (são faturadas depois em lote; pedido do usuário 05/12/2026)
+const REVISAO_LOTE = /^(\S*\d\S*\s+)*REVIS[AÃ]O\s+(1|6)\.?000\s*KM\s*$/i
+const mecAplic = (nome) => { const p = normPessoa(nome); return !p || NAO_ASSOCIADO.test(p) ? SEM_MECANICO : p }
 // TMO de SERVIÇO DE TERCEIRO (código começando com T + número: T092, T099, T016…) não entra no BI, em nenhum
 // relatório (pedido do usuário 18/11/2026). Ex.: "T092 SERVIÇO TERCEIRO DE TESTE VAZAMENTO E CARGA DE GAS AR COND".
 const TMO_TERCEIRO = /^\s*T\d+\b/i
@@ -73,7 +81,9 @@ function dataIso(v) {
 async function listar(pasta) {
   const drive = process.env.SHAREPOINT_DRIVE_ID
   if (!drive) throw new Error('SHAREPOINT_DRIVE_ID não configurado')
-  let r = await graphGet(`/drives/${drive}/root:${encodeURI(BASE + pasta)}:/children?$top=999`)
+  // caminho completo (começa com "/", vindo do cadastro Fonte de Dados) ou relativo à pasta do Pós-Vendas
+  const caminho = pasta.startsWith('/') ? pasta : BASE + pasta
+  let r = await graphGet(`/drives/${drive}/root:${encodeURI(caminho)}:/children?$top=999`)
   const itens = [...(r.value || [])]
   while (r['@odata.nextLink']) {
     r = await graphGet(r['@odata.nextLink'].replace('https://graph.microsoft.com/v1.0', ''))
@@ -141,13 +151,51 @@ async function mapaEmpresas(admin) {
 }
 
 // ── TRUCKS ──────────────────────────────────────────────────────────────────
+// Pasta e prefixo dos 5 relatórios vêm do cadastro Comissões › Fonte de Dados › Dealer.net (dim_fontes_calculo),
+// editável pela tela (pedido do usuário 05/12/2026), pelos IDs fixos abaixo (migration pv_prod_fontes_dealer.sql).
+// As colunas lidas continuam aqui no código. Linha que não existir = valores de DL_PADRAO; inativa = erro.
+export const DL_FONTES_IDS = {
+  rof096: '7a1c3e10-5b2d-4f6a-9c02-000000000096',
+  rof036: '7a1c3e10-5b2d-4f6a-9c02-000000000036',
+  relatorioGeralOs: '7a1c3e10-5b2d-4f6a-9c02-000000000001',
+  rof042: '7a1c3e10-5b2d-4f6a-9c02-000000000042',
+  rof101: '7a1c3e10-5b2d-4f6a-9c02-000000000101',
+}
+const DL_PADRAO = {
+  rof096: { pasta: BASE + 'Fechamento Cartão Produção', subpasta: '{ano}', prefixo: 'ROF096' },
+  rof036: { pasta: BASE + 'Cartão Tarefa', subpasta: null, prefixo: 'ROF036' },
+  relatorioGeralOs: { pasta: BASE + 'Relatório Geral OS', subpasta: null, prefixo: 'RELATORIOGERALOS' },
+  rof042: { pasta: BASE + 'Vendas Mecânicos', subpasta: null, prefixo: 'ROF042' },
+  rof101: { pasta: BASE + 'Serviços executados Não Cobrados', subpasta: null, prefixo: 'ROF101' },
+}
+let _fontesDl = null // carregado a cada atualização em sincronizarProdutividadeMes
+async function carregarFontesDealer(admin) {
+  const { data, error } = await admin.from('dim_fontes_calculo').select('*').in('id', Object.values(DL_FONTES_IDS))
+  if (error) throw error
+  const out = {}
+  for (const [k, id] of Object.entries(DL_FONTES_IDS)) {
+    const f = (data || []).find(x => x.id === id)
+    if (f && !f.ativo) throw new Error(`Fonte Dealer.net "${f.nome}" está inativa (Comissões › Fonte de Dados › Dealer.net).`)
+    out[k] = f && f.pasta_sharepoint && f.prefixo_arquivo
+      ? { pasta: f.pasta_sharepoint.replace(/\/+$/, ''), subpasta: f.usa_subpasta_ano ? (f.subpasta_padrao || '{ano}') : null, prefixo: f.prefixo_arquivo.trim() }
+      : DL_PADRAO[k]
+  }
+  return out
+}
+// Pasta do relatório no ano (com a subpasta do ano, quando houver) e prefixo do arquivo.
+function fonteDl(chave, ano) {
+  const f = _fontesDl?.[chave] || DL_PADRAO[chave]
+  return { pasta: f.subpasta ? `${f.pasta}/${f.subpasta.replace(/\{ano\}/g, ano)}` : f.pasta, prefixo: f.prefixo }
+}
+
 async function lerTrucks(ano, mes, empresa, acc) {
   const doMes = (d) => d && d.startsWith(`${ano}-${pad(mes)}`)
   const det = {}
   const M = 'TRUCKS'
 
   // ROF096 — Fechamento Cartão Produção (subpasta do ano)
-  const f096 = arquivosDoMes(await listar(`Fechamento Cartão Produção/${ano}`), 'ROF096', ano, mes)
+  const s096 = fonteDl('rof096', ano)
+  const f096 = arquivosDoMes(await listar(s096.pasta), s096.prefixo, ano, mes)
   det.rof096 = f096.map(f => f.name)
   for (const f of f096) {
     const { dados, col } = cabecalho(await lerAoA(f), ['Empresa_Nome', 'Data', 'Usuario_Nome', 'normais', 'disponiveis'], f.name)
@@ -160,7 +208,8 @@ async function lerTrucks(ano, mes, empresa, acc) {
   }
 
   // ROF036 — Cartão Tarefa
-  const f036 = arquivosDoMes(await listar('Cartão Tarefa'), 'ROF036', ano, mes)
+  const s036 = fonteDl('rof036', ano)
+  const f036 = arquivosDoMes(await listar(s036.pasta), s036.prefixo, ano, mes)
   det.rof036 = f036.map(f => f.name)
   for (const f of f036) {
     const { dados, col } = cabecalho(await lerAoA(f), ['Empresa', 'OS Número', 'Tipo', 'Data', 'Gasto', 'Produtivo', 'Tempo Vendido', 'TMO'], f.name)
@@ -173,8 +222,10 @@ async function lerTrucks(ano, mes, empresa, acc) {
   }
 
   // RELATORIOGERALOS — Relatório Geral OS (anual)
-  const itensOs = await listar('Relatório Geral OS')
-  const fOs = itensOs.filter(i => new RegExp(`^RELATORIOGERALOS.*${ano}`, 'i').test(i.name))
+  const sOs = fonteDl('relatorioGeralOs', ano)
+  const itensOs = await listar(sOs.pasta)
+  const prefOs = sOs.prefixo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const fOs = itensOs.filter(i => new RegExp(`^${prefOs}.*${ano}`, 'i').test(i.name))
   det.relatorioGeralOs = fOs.map(f => f.name)
   for (const f of fOs) {
     const { dados, col } = cabecalho(await lerAoA(f),
@@ -191,13 +242,14 @@ async function lerTrucks(ano, mes, empresa, acc) {
       const chave = `${emp}|${os}|${txt(r[col['TMO Referencia']])}`
       if (vistos.has(chave)) continue
       vistos.add(chave)
-      acc.add(d, M, empresa(emp), 'mecanico', normPessoa(r[col['Produtivo Nome']]), os, sigla, { hr_aplic: num(r[col['Tempo Vendido']]) },
+      acc.add(d, M, empresa(emp), 'mecanico', mecAplic(r[col['Produtivo Nome']]), os, sigla, { hr_aplic: num(r[col['Tempo Vendido']]) },
         tmoTxt(r[col['TMO Referencia']], r[col['TMO Descricao']]))
     }
   }
 
   // ROF101 — Serviços executados Não Cobrados (aba Análise de Horas). Arquivo mensal; mês sem arquivo = nada.
-  const f101 = arquivosDoMes(await listar('Serviços executados Não Cobrados'), 'ROF101', ano, mes)
+  const s101 = fonteDl('rof101', ano)
+  const f101 = arquivosDoMes(await listar(s101.pasta), s101.prefixo, ano, mes)
   det.rof101 = f101.map(f => f.name)
   for (const f of f101) {
     const { dados, col } = cabecalho(await lerAoA(f),
@@ -216,7 +268,8 @@ async function lerTrucks(ano, mes, empresa, acc) {
   }
 
   // ROF042 — Vendas Mecânicos (NF emitida)
-  const f042 = arquivosDoMes(await listar('Vendas Mecânicos'), 'ROF042', ano, mes)
+  const s042 = fonteDl('rof042', ano)
+  const f042 = arquivosDoMes(await listar(s042.pasta), s042.prefixo, ano, mes)
   det.rof042 = f042.map(f => f.name)
   for (const f of f042) {
     const { dados, col } = cabecalho(await lerAoA(f),
@@ -240,9 +293,38 @@ async function lerTrucks(ano, mes, empresa, acc) {
 }
 
 // ── MOTOS ───────────────────────────────────────────────────────────────────
-async function relatorioMw(rel, ano, mes) {
+// Os 3 relatórios vêm do cadastro Comissões › Fonte de Dados › MicroWork (dim_fontes_microwork), editável pela tela
+// (pedido do usuário 05/12/2026), pelos IDs fixos abaixo (migration pv_prod_fontes_microwork.sql). Linha que não
+// existir = valores de produtividadeFiltrosMicrowork.js (reserva). Linha inativa = erro (não lê às escondidas).
+export const MW_FONTES_IDS = {
+  apontamentos: '7a1c3e10-5b2d-4f6a-9c01-000000000342',
+  relatorioGeralOs: '7a1c3e10-5b2d-4f6a-9c01-000000000190',
+  vendasServicos: '7a1c3e10-5b2d-4f6a-9c01-000000000188',
+  naoCobradas: '7a1c3e10-5b2d-4f6a-9c01-000000001010', // API - TMO CORTESIA (Horas Não Cobradas Motos, 05/12/2026)
+}
+let _fontesMw = null // carregado a cada atualização em sincronizarProdutividadeMes
+async function carregarFontesMw(admin) {
+  const { data, error } = await admin.from('dim_fontes_microwork').select('*').in('id', Object.values(MW_FONTES_IDS))
+  if (error) throw error
+  const out = {}
+  for (const [k, id] of Object.entries(MW_FONTES_IDS)) {
+    const f = (data || []).find(x => x.id === id)
+    if (f && !f.ativo) throw new Error(`Fonte MicroWork "${f.nome}" está inativa (Comissões › Fonte de Dados › MicroWork).`)
+    const r = MW_RELATORIOS[k]
+    out[k] = f ? {
+      ids: { idrelatorioconfiguracao: f.idrelatorioconfiguracao, idrelatorioconsulta: f.idrelatorioconsulta,
+        idrelatorioconfiguracaoleiaute: f.idrelatorioconfiguracaoleiaute, idrelatoriousuarioleiaute: f.idrelatoriousuarioleiaute },
+      ididioma: f.ididioma ?? 1, empresas: Array.isArray(f.listaempresas) && f.listaempresas.length ? f.listaempresas : (r.empresas || MW_EMPRESAS),
+      filtros: f.filtros_fixos || '', campoInicio: f.campo_periodo_inicio || r.campoInicio, campoFim: f.campo_periodo_fim || r.campoFim,
+    } : { ...r, ididioma: 1, empresas: r.empresas || MW_EMPRESAS }
+  }
+  return out
+}
+
+async function relatorioMw(chave, ano, mes) {
+  const rel = _fontesMw?.[chave] || { ...MW_RELATORIOS[chave], ididioma: 1, empresas: MW_RELATORIOS[chave].empresas || MW_EMPRESAS }
   const data = await buscarRelatorioMicrowork({
-    ...rel.ids, ididioma: 1, listaempresas: MW_EMPRESAS, filtrosFixos: rel.filtros,
+    ...rel.ids, ididioma: rel.ididioma, listaempresas: rel.empresas, filtrosFixos: rel.filtros,
     campoPeriodoInicio: rel.campoInicio, campoPeriodoFim: rel.campoFim, ano, mes,
   })
   if (Array.isArray(data)) return data
@@ -256,25 +338,27 @@ async function lerMotos(ano, mes, empresa, acc) {
   const M = 'MOTOS'
   const osTxt = (n) => (n == null || n === 0 || n === '0' ? '' : txt(n))
 
-  const apont = await relatorioMw(MW_RELATORIOS.apontamentos, ano, mes)
+  const apont = await relatorioMw('apontamentos', ano, mes)
   for (const a of apont) {
     const d = dataIso(a.datainicialapontamento)
     if (!doMes(d)) continue
     const sigla = txt(a.descricaoreduzida).toUpperCase()
     acc.add(d, M, empresa(SIGLA_MOTOS[sigla] || sigla), 'mecanico', normPessoa(a.pessoatecnico), osTxt(a.numero), txt(a.ostipo), {
       hr_disp: num(a.tempodisponivelcentesimal), hr_disp_reais: num(a.temporealcentesimal),
-      hr_vend_enc: num(a.tempo_vendido_centesimal), hr_gasto_enc: num(a.tempogastocentesimal),
+      // Hr. Vendidas = "Tempo Serviço Centesimal" do API_APONTAMENTOS (pedido do usuário 05/12/2026); layout
+      // antigo trazia tempo_vendido_centesimal — fica de reserva se a coluna nova não vier.
+      hr_vend_enc: num(a.temposervicocentesimal ?? a.tempo_vendido_centesimal), hr_gasto_enc: num(a.tempogastocentesimal),
     }, osTxt(a.numero) ? tmoTxt(a.servico) : '')
   }
 
-  const relOs = await relatorioMw(MW_RELATORIOS.relatorioGeralOs, ano, mes)
+  const relOs = await relatorioMw('relatorioGeralOs', ano, mes)
   for (const r of relOs) {
     const d = dataIso(r.datahoraemissao)
     if (!doMes(d)) continue
-    acc.add(d, M, empresa(r.fantasiaempresa), 'mecanico', normPessoa(r.tecniconome), osTxt(r.numero), txt(r.ostipo), { hr_aplic: num(r.tmoservicocentesimal) }, tmoTxt(r.servicomercadoria))
+    acc.add(d, M, empresa(r.fantasiaempresa), 'mecanico', mecAplic(r.tecniconome), osTxt(r.numero), txt(r.ostipo), { hr_aplic: num(r.tmoservicocentesimal) }, tmoTxt(r.servicomercadoria))
   }
 
-  const vendas = await relatorioMw(MW_RELATORIOS.vendasServicos, ano, mes)
+  const vendas = await relatorioMw('vendasServicos', ano, mes)
   for (const v of vendas) {
     const d = dataIso(v.datahorabaixa)
     if (!doMes(d)) continue
@@ -286,7 +370,31 @@ async function lerMotos(ano, mes, empresa, acc) {
     acc.add(d, M, emp, 'mecanico', normPessoa(v.tecniconome), os, tipo, { hr_vend_fat: vend, hr_gasto_fat: num(v.tempogastocentesimal), vl_servicos: vl }, tmo)
     acc.add(d, M, emp, 'consultor', normPessoa(v.pessoaconsultor), os, tipo, { hr_vend_fat: vend, vl_servicos: vl }, tmo)
   }
-  return { apontamentos: apont.length, relatorioGeralOs: relOs.length, vendasServicos: vendas.length }
+  // Horas Não Cobradas (API - TMO CORTESIA) → pv_prod_nao_cobrado, como o ROF101 da Trucks. Data = data da baixa
+  // (o relatório é filtrado pelo período de conclusão). Se esta leitura falhar, o resto de Motos grava normalmente e
+  // as não cobradas que já estavam gravadas ficam como estavam (acc.naoCobradoOk = false).
+  let naoCobradas = null
+  try {
+    const nc = await relatorioMw('naoCobradas', ano, mes)
+    for (const c of nc) {
+      const d = dataIso(c.databaixa || c.datahorabaixa)
+      if (!doMes(d) || !osTxt(c.numero)) continue
+      const pessoa = normPessoa(c.tecniconome), servico = txt(c.servicomercadoria)
+      if (NAO_ASSOCIADO.test(pessoa) || TMO_TERCEIRO.test(servico) || REVISAO_LOTE.test(servico)) continue
+      const sigla = txt(c.empresa || c.descricaoreduzida).toUpperCase()
+      acc.naoCobrado.push({
+        ano, mes, data: d, marca: M, empresa: empresa(SIGLA_MOTOS[sigla] || c.fantasiaempresa || sigla), consultor: normPessoa(c.pessoaconsultor),
+        pessoa, os: osTxt(c.numero), tipo_os: txt(c.ostipo), servico,
+        horas: num(c.tmoservicocentesimal), valor_custo: 0, valor_total: num(c.totalcortesia ?? c.valortotal),
+      })
+    }
+    naoCobradas = nc.length
+  } catch (err) {
+    console.error(`[Produtividade] MOTOS não cobradas ${ano}-${mes}:`, err.message)
+    acc.naoCobradoOk = false
+    naoCobradas = `erro: ${err.message}`
+  }
+  return { apontamentos: apont.length, relatorioGeralOs: relOs.length, vendasServicos: vendas.length, naoCobradas }
 }
 
 // ── Gravação ────────────────────────────────────────────────────────────────
@@ -317,8 +425,8 @@ async function gravar(admin, ano, mes, marca, linhas, detalhes) {
 }
 
 // ROF101 (não cobrado): apaga o mês do arquivo e grava de novo.
-async function gravarNaoCobrado(admin, ano, mes, linhas) {
-  const { error: delErr } = await admin.from('pv_prod_nao_cobrado').delete().eq('ano', ano).eq('mes', mes).eq('marca', 'TRUCKS')
+async function gravarNaoCobrado(admin, ano, mes, linhas, marca = 'TRUCKS') {
+  const { error: delErr } = await admin.from('pv_prod_nao_cobrado').delete().eq('ano', ano).eq('mes', mes).eq('marca', marca)
   if (delErr) throw delErr
   const agora = new Date().toISOString()
   for (let i = 0; i < linhas.length; i += LOTE) {
@@ -344,9 +452,12 @@ export async function sincronizarProdutividadeMes(admin, ano, mes) {
     for (const [marca, ler] of [['TRUCKS', lerTrucks], ['MOTOS', lerMotos]]) {
       try {
         const acc = novoAcumulador()
+        if (marca === 'MOTOS') _fontesMw = await carregarFontesMw(admin)
+        if (marca === 'TRUCKS') _fontesDl = await carregarFontesDealer(admin)
         const detalhes = await ler(ano, mes, empresa, acc)
         const linhas = await gravar(admin, ano, mes, marca, [...acc.mapa.values()], detalhes)
-        if (marca === 'TRUCKS') detalhes.naoCobrado = await gravarNaoCobrado(admin, ano, mes, acc.naoCobrado)
+        // Não cobrado: Trucks = ROF101; Motos = API - TMO CORTESIA (só regrava se a leitura deu certo)
+        if (acc.naoCobradoOk !== false) detalhes.naoCobrado = await gravarNaoCobrado(admin, ano, mes, acc.naoCobrado, marca)
         resultado[marca] = { ok: true, linhas, detalhes }
       } catch (err) {
         console.error(`[Produtividade] ${marca} ${ano}-${mes}:`, err.message)

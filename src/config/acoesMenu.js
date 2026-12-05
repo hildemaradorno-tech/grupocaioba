@@ -32,6 +32,13 @@ export const ACOES_POR_MENU = [
       { value: 'gerenciar_participantes',  label: 'Gerenciar Participantes (Adicionar / Remover)' },
     ],
   },
+  // Suporte › Manuais › Manual Sistema Dealer.net (04/12/2026): sem a ação, só lê o manual
+  {
+    menuPath: 'suporte/manual-dealernet',
+    acoes: [
+      { value: 'editar', label: 'Criar / Editar / Excluir Tópicos (textos, prints e vídeos)' },
+    ],
+  },
   // Custos de Projetos: a tela já conferia esta ação, mas não estava cadastrada (só o admin
   // conseguia lançar). Incluída na varredura do Grupo de Acessos (09/11/2026).
   {
