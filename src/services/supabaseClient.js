@@ -7036,14 +7036,22 @@ export const apiService = {
   // ==================== GESTÃO › DRE GERENCIAL ====================
   // (getCtbRealizado / getCtbOrcamentoPeriodo em páginas de 1.000 foram retirados em 02/12/2026: estouravam o tempo do
   // banco. Use getCtbDreDados, que traz realizado + orçado + plano numa chamada só.)
-  // DRE Gerencial: realizado + orçado + plano de contas do período numa chamada só (função ctb_dre_dados, listas compactas).
-  getCtbDreDados: async (empresaIds, de, ate) => {
-    const { data, error } = await supabase.rpc('ctb_dre_dados', { p_empresas: empresaIds, p_de: de, p_ate: ate })
+  // DRE Gerencial: realizado + orçado + plano de contas do período numa chamada só. Função ctb_dre_dados_compacto
+  // (07/12/2026): cada conta/centro vem uma vez, com os meses em listas (~1/3 do tamanho); aqui volta a uma linha por mês.
+  // soRealizado = true (Planejamento): não traz orçado nem plano de contas.
+  getCtbDreDados: async (empresaIds, de, ate, { soRealizado = false } = {}) => {
+    const { data, error } = await supabase.rpc('ctb_dre_dados_compacto', { p_empresas: empresaIds, p_de: de, p_ate: ate, p_so_realizado: soRealizado })
     if (error) throw error
+    const empresaDe = (pos) => empresaIds[pos - 1] // posição começa em 1
+    const competenciaDe = (m) => `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}-01` // m = ano*12 + (mês-1)
     return {
-      realizado: (data?.realizado || []).map(([empresa_id, competencia, conta_digitos, centro_texto, valor]) => ({ empresa_id, competencia, conta_digitos, centro_texto, valor })),
-      orcado: (data?.orcado || []).map(([empresa_id, competencia, conta_id, cr_visual_id, valor]) => ({ competencia, valor, ctb_orcamento_linhas: { empresa_id, conta_id, cr_visual_id } })),
-      contas: (data?.contas || []).map(([id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id, demonstrativo]) => ({ id, empresa_id, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id, demonstrativo })),
+      realizado: (data?.realizado || []).flatMap(([e, conta_digitos, centro_texto, meses, valores]) =>
+        meses.map((m, i) => ({ empresa_id: empresaDe(e), competencia: competenciaDe(m), conta_digitos, centro_texto, valor: valores[i] }))),
+      orcado: (data?.orcado || []).flatMap(([e, conta_id, cr_visual_id, meses, valores]) => {
+        const linha = { empresa_id: empresaDe(e), conta_id, cr_visual_id }
+        return meses.map((m, i) => ({ competencia: competenciaDe(m), valor: valores[i], ctb_orcamento_linhas: linha }))
+      }),
+      contas: (data?.contas || []).map(([id, e, codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id, demonstrativo]) => ({ id, empresa_id: empresaDe(e), codigo, descricao, tipo, conta_pai_id, linha_dre_id, cr_visual_id, demonstrativo })),
     }
   },
   // Código da conta como veio no Razão (com pontos), para o aviso de contas fora do Plano de Contas na DRE.

@@ -81,7 +81,7 @@ export default function DreGerencial() {
 
   const idsEfetivos = useMemo(() => empresaIds.length ? empresaIds : empresas.filter(e => !e.empresa_visual).map(e => e.id), [empresaIds, empresas])
 
-  // Uma chamada só ao banco (ctb_dre_dados) + memória por empresas/período: voltar a um filtro já aberto não busca de novo.
+  // Uma chamada só ao banco (ctb_dre_dados_compacto) + memória por empresas/período: voltar a um filtro já aberto não busca de novo.
   const carregar = async (forcar = false) => {
     if (!base || !idsEfetivos.length || de > ate) return
     const deAH = mesAnterior(de) // um mês antes para o AH do primeiro mês

@@ -105,6 +105,14 @@
  "ctb_cr_visuais": [
   "src/services/supabaseClient.js"
  ],
+ "ctb_dre_dados": [
+  "src/pages/gestao/Orcamentos.jsx",
+  "src/pages/gestao/dre/DreGerencial.jsx"
+ ],
+ "ctb_dre_dados_compacto": [
+  "src/pages/gestao/Orcamentos.jsx",
+  "src/pages/gestao/dre/DreGerencial.jsx"
+ ],
  "ctb_dre_linhas": [
   "src/services/supabaseClient.js"
  ],

@@ -103,8 +103,8 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     try {
       const [res, real] = await Promise.all([
         Promise.all(empresaIds.map(id => Promise.all([apiService.getCtbOrcamentoLinhas(id, ano), apiService.getCtbPlanoContas(id)]))),
-        // realizado do ano anterior numa chamada só (função ctb_dre_dados) — em páginas de 1.000 estourava o tempo do banco
-        apiService.getCtbDreDados(empresaIds, `${ano - 1}-01-01`, `${ano - 1}-12-01`).then(d => d.realizado),
+        // realizado do ano anterior numa chamada só (função ctb_dre_dados_compacto) — em páginas de 1.000 estourava o tempo do banco
+        apiService.getCtbDreDados(empresaIds, `${ano - 1}-01-01`, `${ano - 1}-12-01`, { soRealizado: true }).then(d => d.realizado),
       ])
       setLinhas(res.flatMap(r => r[0]))
       setContas(res.flatMap(r => r[1]))

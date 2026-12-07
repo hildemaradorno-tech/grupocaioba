@@ -205,9 +205,10 @@ function SeletorEmpresas({ grupos, selecionadas, onChange }) {
   }
   // Resumo: "Todos", o nome do agrupamento quando ele está inteiro e sozinho, a filial, ou "N empresas".
   const grupoInteiro = grupos.find(([, l]) => l.length === selecionadas.length && l.every(n => selecionadas.includes(n)))
+  // Uma filial só mostra o nome dela, mesmo quando é a única do agrupamento (05/12/2026)
   const resumo = selecionadas.length === 0 ? 'Todos'
-    : grupoInteiro ? grupoInteiro[0]
     : selecionadas.length === 1 ? selecionadas[0]
+    : grupoInteiro ? grupoInteiro[0]
     : `${selecionadas.length} empresas`
   const abrir = () => {
     if (ref.current) {
@@ -455,6 +456,15 @@ export default function IndicadoresProdutividade() {
     const sel = todas.filter(e => n(e).includes('TRUCKS') && (n(alvo) === 'TRUCKS' || n(e).includes(n(alvo))))
     if (sel.length) setEmpresasSel(sel)
     empresaDoLink.current = null
+  }, [gruposEmpresa])
+  // Usuário com um só agrupamento (ex.: só Caiobá Motos) ou uma só filial: já abre com ele marcado, em vez de "Todos"
+  // (05/12/2026). Só na primeira vez que a lista chega e se o link não trouxe empresa; depois o usuário muda à vontade.
+  const preSelecionou = useRef(false)
+  useEffect(() => {
+    if (preSelecionou.current || !gruposEmpresa.length) return
+    preSelecionou.current = true
+    if (empresaDoLink.current || gruposEmpresa.length !== 1) return
+    setEmpresasSel(sel => (sel.length ? sel : [...gruposEmpresa[0][1]]))
   }, [gruposEmpresa])
   // Grupo de acesso primeiro (Todos = todas as empresas liberadas ao usuário), depois a seleção da tela.
   const noEscopo = useCallback((empresa) => permiteNome(empresa) && (empresasSel.length === 0 || empresasSel.includes(empresa)), [empresasSel, permiteNome])
