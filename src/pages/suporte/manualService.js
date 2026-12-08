@@ -147,10 +147,14 @@ export async function salvarTopico({ manual, topico, passos, pathsOriginais = []
 
 export async function excluirTopico(topicoId) {
   const passos = await carregarPassos(topicoId)
+  // Arquivos primeiro: a permissão no bucket depende do tópico ainda existir (sup_manual_dattos.sql).
+  const paths = passos.map(p => p.path).filter(Boolean)
+  if (paths.length) {
+    const { error: eArq } = await supabase.storage.from(BUCKET).remove(paths)
+    if (eArq) throw eArq
+  }
   const { error } = await supabase.from('sup_manual_topicos').delete().eq('id', topicoId)
   if (error) throw error
-  const paths = passos.map(p => p.path).filter(Boolean)
-  if (paths.length) await supabase.storage.from(BUCKET).remove(paths)
 }
 
 // Link de vídeo: YouTube e Vimeo viram player embutido; o resto abre em nova aba.

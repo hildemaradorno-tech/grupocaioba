@@ -304,6 +304,19 @@ export const MENU_TREE = [
           { key: 'truckpag/titulos', label: 'Títulos a Receber' },
         ],
       },
+      // Controle de Frota (08/12/2026): a key da tela (frota) dá o acesso (o RLS usa ela); cada aba é uma permissão
+      // própria e os botões são ações em acoesMenu.js. Precisa da tela e de pelo menos 1 aba.
+      {
+        key: '_frota',
+        label: 'Controle de Frota',
+        navTo: 'frota',
+        children: [
+          { key: 'frota', label: 'Tela Controle de Frota' },
+          { key: 'frota/veiculos', label: 'Aba Veículos (cadastro e condutores)' },
+          { key: 'frota/km', label: 'Aba KM' },
+          { key: 'frota/licenciamento', label: 'Aba Licenciamento' },
+        ],
+      },
       // Extrato de Pagamento DAF (19/11/2026) — planilha do SAP (Account-303920.xlsx) lida do SharePoint
       {
         key: '_garantia.extrato-daf',
@@ -568,6 +581,7 @@ export const MENU_TREE = [
         label: 'Manuais',
         children: [
           { key: 'suporte/manual-dealernet', label: 'Manual Sistema Dealer.net' },
+          { key: 'suporte/manual-dattos', label: 'Orientações Sistema Dattos' },
         ],
       },
     ],

@@ -7,6 +7,7 @@ import ProjetosNav from './ProjetosNav'
 import { textoPlano } from './textoFormatado'
 import { SearchCombobox } from '../../components/SearchCombobox'
 import { confirmar } from '../../components/AvisoGlobal'
+import { perguntarAvisoTarefaConcluida } from './avisoAcompanhantes'
 
 export const CATEGORIAS_CUSTO = [
   'Desenvolvimento',
@@ -51,9 +52,12 @@ const FORM_VAZIO = { data: hoje(), descricao: '', categoria: '', tipo: '', valor
 
 // Custo Concluído + Data da Entrega + tarefa vinculada → conclui a tarefa
 // (mesmo padrão do "Concluir tarefa": status concluído, 100%, término = data da entrega).
+// Devolve true se a tarefa ainda não estava concluída (aí pergunta se avisa quem acompanha).
 async function concluirTarefaVinculada(tarefaId, dataEntrega) {
-  if (!tarefaId || !dataEntrega) return
+  if (!tarefaId || !dataEntrega) return false
+  const antes = await apiService.getTarefaById(tarefaId)
   await apiService.updateTarefa(tarefaId, { status_kanban: 'concluido', progresso_pct: 100, data_fim: dataEntrega })
+  return antes?.status_kanban !== 'concluido'
 }
 
 export default function CustosProjetos() {
@@ -171,12 +175,14 @@ export default function CustosProjetos() {
       }
       if (editingId) await apiService.updateProjCusto(editingId, payload)
       else await apiService.createProjCusto({ ...payload, criado_por: userNomeCompleto || userNome || null })
+      let tarefaConcluida = false
       if (payload.status === 'concluido' && payload.tarefa_id && payload.data_entrega) {
-        try { await concluirTarefaVinculada(payload.tarefa_id, payload.data_entrega) }
+        try { tarefaConcluida = await concluirTarefaVinculada(payload.tarefa_id, payload.data_entrega) }
         catch (err) { alert('Custo salvo, mas não foi possível concluir a tarefa vinculada: ' + (err.message || String(err))) }
       }
       await loadDados(true)
       setModalAberto(false)
+      if (tarefaConcluida) await perguntarAvisoTarefaConcluida(payload.tarefa_id)
     } catch (err) {
       alert('Erro ao salvar custo: ' + (err.message || String(err)))
     } finally {
@@ -196,8 +202,9 @@ export default function CustosProjetos() {
     try {
       await apiService.updateProjCustoStatus(item.id, novo, novo === 'concluido' ? dataEntrega : null)
       if (novo === 'concluido' && item.tarefa_id) {
-        await concluirTarefaVinculada(item.tarefa_id, dataEntrega)
+        const tarefaConcluida = await concluirTarefaVinculada(item.tarefa_id, dataEntrega)
         await loadDados(true)
+        if (tarefaConcluida) await perguntarAvisoTarefaConcluida(item.tarefa_id)
       }
     } catch (err) {
       await loadDados(true)

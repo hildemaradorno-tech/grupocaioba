@@ -21,7 +21,7 @@ function destinoSaude(id) {
   if (DESTINO_INT[id]) return { aba: 'integracoes', alvo: `integ-${DESTINO_INT[id]}` }
   if (id.startsWith('rot-aud')) return { aba: 'rotinas', alvo: 'rotina-auditoria' }
   if (id.startsWith('rot-kpi')) return { aba: 'rotinas', alvo: 'rotina-kpi-sync' }
-  const mapa = { 'rot-prod': 'produtividade', 'rot-aquec': 'aquecimento-kpi', 'rot-manifestacao': 'manifestacao', 'rot-projetos-tarefas': 'projetos-tarefas' }
+  const mapa = { 'rot-prod': 'produtividade', 'rot-aquec': 'aquecimento-kpi', 'rot-manifestacao': 'manifestacao', 'rot-projetos-tarefas': 'projetos-tarefas', 'rot-frota-licenciamento': 'frota-licenciamento' }
   if (mapa[id]) return { aba: 'rotinas', alvo: `rotina-${mapa[id]}` }
   return { aba: id.startsWith('int-') ? 'integracoes' : 'rotinas', alvo: null }
 }
@@ -79,14 +79,17 @@ export async function getRotinas() {
   // 2) e 3) E-mails da Gestão de Projetos (proj_email_config)
   let cfg = null
   if (sb) { const { data } = await sb.from('proj_email_config').select('*').eq('id', 1).maybeSingle(); cfg = data }
-  const horario = String(cfg?.horario_envio || '08:00').slice(0, 5)
-  for (const [id, nome, campo, ativo, onde] of [
-    ['manifestacao', 'Avisos do Período de Manifestação', 'ultima_exec_manif', !!(cfg?.manif_lembrete_ativo || cfg?.manif_encerrar_auto), 'Gestão de Projetos › Configurar E-mails'],
-    ['projetos-tarefas', 'Avisos de tarefas de Projetos', 'ultima_exec_tarefas', !!(cfg?.tarefa_antes_ativo || cfg?.tarefa_no_dia_ativo || cfg?.tarefa_atraso_ativo), 'Gestão de Projetos › Configurar E-mails'],
+  // Alerta de licenciamento do Controle de Frota (frota_config): mesma regra, com horário e última execução próprios
+  let cfgFrota = null
+  if (sb) { const { data } = await sb.from('frota_config').select('*').eq('id', 1).maybeSingle(); cfgFrota = data }
+  for (const [id, nome, ultimaData, ativo, onde, hor] of [
+    ['manifestacao', 'Avisos do Período de Manifestação', cfg?.ultima_exec_manif || null, !!(cfg?.manif_lembrete_ativo || cfg?.manif_encerrar_auto), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
+    ['projetos-tarefas', 'Avisos de tarefas de Projetos', cfg?.ultima_exec_tarefas || null, !!(cfg?.tarefa_antes_ativo || cfg?.tarefa_no_dia_ativo || cfg?.tarefa_atraso_ativo), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
+    ['frota-licenciamento', 'Alerta de licenciamento da frota', cfgFrota?.ultima_exec || null, !!(cfgFrota?.email_ativo && cfgFrota?.destinatarios_ids?.length), 'Controle de Frota › Alerta por e-mail', cfgFrota?.horario_envio],
   ]) {
     const bt = batida(id)
     const m = mem[id]
-    const ultimaData = cfg?.[campo] || null
+    const horario = String(hor || '08:00').slice(0, 5)
     const atrasada = ativo && hora >= horario && ultimaData !== hoje
     let nivel = !ativo ? 'info' : bt.nivel === 'critico' ? 'critico' : (m?.ultimo_ok === false) ? 'atencao' : atrasada ? 'atencao' : bt.nivel
     rotinas.push({ id, nome, onde, frequencia: `1 vez por dia às ${horario}`, scheduler: bt, ativo,

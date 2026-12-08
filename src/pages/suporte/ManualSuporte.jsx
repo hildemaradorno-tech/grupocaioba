@@ -156,13 +156,13 @@ function VisualizarTopico({ topico, podeEditar, onEditar, onExcluir }) {
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg">
-      <div className="flex items-start gap-3 p-5 border-b border-slate-100">
+      <div className="flex items-start gap-3 p-5 bg-slate-100 border-b border-slate-200 rounded-t-lg">
         <div className="flex-1 min-w-0">
           {topico.categoria && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{topico.categoria}</span>}
           <h2 className="text-lg font-bold text-slate-900 mt-1.5">{topico.titulo}</h2>
           {topico.descricao && <p className="text-sm text-slate-600 mt-1 whitespace-pre-line">{topico.descricao}</p>}
           {topico.atualizado_em && (
-            <p className="text-[11px] text-slate-400 mt-2">
+            <p className="text-[11px] text-slate-500 mt-2">
               Atualizado em {new Date(topico.atualizado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
               {topico.atualizado_por ? ` por ${topico.atualizado_por}` : ''}
             </p>
@@ -170,8 +170,8 @@ function VisualizarTopico({ topico, podeEditar, onEditar, onExcluir }) {
         </div>
         {podeEditar && (
           <div className="flex gap-1.5 shrink-0">
-            <button onClick={onEditar} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50"><Pencil className="h-3.5 w-3.5" /> Editar</button>
-            <button onClick={onExcluir} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-red-200 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /> Excluir</button>
+            <button onClick={onEditar} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"><Pencil className="h-3.5 w-3.5" /> Editar</button>
+            <button onClick={onExcluir} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-white border border-red-200 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /> Excluir</button>
           </div>
         )}
       </div>
@@ -183,7 +183,8 @@ function VisualizarTopico({ topico, podeEditar, onEditar, onExcluir }) {
           <div className="text-xs text-slate-400">Este tópico ainda não tem passos.</div>
         ) : passos.map((p, i) => (
           <div key={p.id} className="flex gap-4">
-            <div className="h-7 w-7 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{i + 1}</div>
+            {/* Um passo só (pergunta e resposta) não precisa de número */}
+            {passos.length > 1 && <div className="h-7 w-7 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{i + 1}</div>}
             <div className="flex-1 min-w-0 space-y-2">
               {p.titulo && <div className="text-sm font-bold text-slate-800 pt-1">{p.titulo}</div>}
               {p.texto && <div className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">{p.texto}</div>}

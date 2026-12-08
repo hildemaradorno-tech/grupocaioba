@@ -41,6 +41,7 @@ function getActiveSectionKey(pathname) {
   if (pathname.startsWith('/governanca/monitor-cloudflare')) return '_documentacoes'
   if (pathname.startsWith('/auditoria') || pathname.startsWith('/garantia') || pathname.startsWith('/honda') || pathname.startsWith('/truckpag') || pathname.startsWith('/bpm')) return '_controle-processos'
   if (pathname.startsWith('/projetos') || pathname.startsWith('/auditoria-externa') || pathname.startsWith('/bi/projetos')) return '_gestao-projetos'
+  if (pathname.startsWith('/frota')) return '_controle-processos'
   if (pathname.startsWith('/calculadoras')) return '_controle-processos'
   if (pathname.startsWith('/bi') || pathname.startsWith('/kpi')) return '_bi'
   if (pathname.startsWith('/documentacoes') || pathname.startsWith('/rpa') || pathname.startsWith('/ecossistema')) return '_documentacoes'
@@ -590,13 +591,14 @@ export default function SidebarLayout() {
       case '_controle-processos':
         return (
           <>
-            {(canView('bpm/nfe-cancelamento-devolucao') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
+            {(canView('bpm/nfe-cancelamento-devolucao') || canView('frota') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
               <FlyGroup label="Controle de Processos" />
             )}
             {canView('bpm/nfe-cancelamento-devolucao') && <FlyItem to="/bpm/nfe-cancelamento-devolucao" icon={Workflow} onClose={closeFlyout}>Cancelamento/Devolução NF-e</FlyItem>}
       {(canView('truckpag/titulos') || canView('truckpag/conciliacao')) && (
         <FlyItem to={canView('truckpag/conciliacao') ? "/truckpag/conciliacao" : "/truckpag/titulos"} icon={Truck} onClose={closeFlyout}>TruckPag a Receber</FlyItem>
       )}
+            {canView('frota') && <FlyItem to="/frota" icon={Car} onClose={closeFlyout}>Controle de Frota</FlyItem>}
             {canView('garantia/extrato-pagamento-daf') && <FlyItem to="/garantia/extrato-pagamento-daf" icon={Receipt} onClose={closeFlyout}>Extrato de Pagamento DAF</FlyItem>}
             {(canViewSection('_pecas') || canViewSection('_pecas-motos')) && <FlyGroup label="Gestor de Peças 2.0" />}
             {canViewSection('_pecas') && <FlyDrill icon={Package} onClick={() => setActiveSection('_pecas')}>Peças — Trucks</FlyDrill>}
@@ -692,6 +694,7 @@ export default function SidebarLayout() {
           <>
             {canViewSection('_suporte.manuais') && <FlyGroup label="Manuais" />}
             {canView('suporte/manual-dealernet') && <FlyItem to="/suporte/manual-dealernet" icon={BookMarked} onClose={closeFlyout}>Manual Sistema Dealer.net</FlyItem>}
+            {canView('suporte/manual-dattos') && <FlyItem to="/suporte/manual-dattos" icon={BookMarked} onClose={closeFlyout}>Orientações Sistema Dattos</FlyItem>}
           </>
         )
 

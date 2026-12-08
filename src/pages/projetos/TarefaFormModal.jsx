@@ -5,7 +5,7 @@ import CalendarioPicker from './CalendarioPicker'
 import EditorTextoRico, { textoPlano } from './textoFormatado'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
 import { confirmar } from '../../components/AvisoGlobal'
-import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
+import { perguntarAvisoDeliberacao } from './avisoAcompanhantes'
 
 const hoje = new Date().toISOString().slice(0, 10)
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'

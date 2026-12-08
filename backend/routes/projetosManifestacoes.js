@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { authMiddleware, requireMenu } from '../middleware/authMiddleware.js'
 import { enviarAvisosAgora } from '../services/projetosTaskScheduler.js'
-import { opcoesAcompanhar, avisarAcompanhantes } from '../services/projetosAcompanhantes.js'
+import { opcoesAcompanhar, avisarAcompanhantes, avisarProjetoConcluido } from '../services/projetosAcompanhantes.js'
 import { encerrarPeriodoManifestacao } from '../services/manifestacaoService.js'
 import { enviarEmail } from '../services/emailService.js'
 
@@ -22,18 +22,24 @@ router.get('/acompanhar/opcoes', wrap(async (req, res) => {
   res.json(await opcoesAcompanhar())
 }))
 
-// POST /api/projetos/tarefas/:id/avisar-acompanhantes  body: { alteracoes: [{campo,de,para}], nova, deliberacao: {data,texto}, acompanhantes_ids, simular }
+// POST /api/projetos/tarefas/:id/avisar-acompanhantes  body: { alteracoes: [{campo,de,para}], nova, deliberacao: {data,texto}, conclusao, acompanhantes_ids, simular }
 // Disparado pela tela depois de salvar a tarefa ou incluir uma deliberação, quando o usuário confirma o envio na janela.
 router.post('/tarefas/:id/avisar-acompanhantes', wrap(async (req, res) => {
-  const { alteracoes, nova, deliberacao, acompanhantes_ids, simular } = req.body || {}
+  const { alteracoes, nova, deliberacao, conclusao, acompanhantes_ids, simular } = req.body || {}
   const texto = String(deliberacao?.texto || '').trim()
   if (deliberacao && !texto) return res.status(400).json({ error: 'Deliberação sem texto.' })
   res.json(await avisarAcompanhantes({
     tarefaId: req.params.id, alteracoes: Array.isArray(alteracoes) ? alteracoes : [], nova: !!nova,
     deliberacao: deliberacao ? { data: deliberacao.data, texto } : null,
+    conclusao: !!conclusao,
     acompanhantesIds: Array.isArray(acompanhantes_ids) ? acompanhantes_ids : null,
     simular: !!simular, usuarioEmail: req.user?.email,
   }))
+}))
+
+// POST /api/projetos/:id/avisar-conclusao  body: { simular } — projeto concluído: e-mail a quem acompanha as tarefas dele
+router.post('/:id/avisar-conclusao', wrap(async (req, res) => {
+  res.json(await avisarProjetoConcluido({ projetoId: req.params.id, simular: !!req.body?.simular, usuarioEmail: req.user?.email }))
 }))
 
 // POST /api/projetos/:id/encerrar-manifestacao — encerramento manual do Período

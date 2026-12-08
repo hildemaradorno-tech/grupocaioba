@@ -102,7 +102,9 @@ import SaudeSistema from './pages/governanca/SaudeSistema'
 import GradeTreinamentos from './pages/treinamentos/GradeTreinamentos'
 import Apresentacoes from './pages/treinamentos/apresentacoes/Apresentacoes'
 import ApresentacaoPlayer from './pages/treinamentos/apresentacoes/ApresentacaoPlayer'
+import ControleFrota from './pages/frota/ControleFrota'
 import ManualDealernet from './pages/suporte/ManualDealernet'
+import ManualDattos from './pages/suporte/ManualDattos'
 import GrupoAcessos from './pages/governanca/GrupoAcessos'
 import PerfisAcesso from './pages/governanca/PerfisAcesso'
 import Ecossistema from './pages/Ecossistema'
@@ -346,6 +348,7 @@ export default function App() {
           { path: '/kpi/matriz', element: <KpiMatriz />, menuPath: KPI_MATRIZ_PERMS },
           // Manual de operação da Matriz (23/11/2026): livre para todos (manuais não entram no grupo de acesso).
           { path: '/kpi/matriz/manual', element: <KpiMatrizManual /> },
+          { path: '/frota', element: <ControleFrota />, menuPath: 'frota' },
           { path: '/calculadoras/venda-servico', element: <CalcVendaServico />, menuPath: 'calculadoras/venda-servico' },
           { path: '/documentacoes', element: <Documentacoes />, menuPath: 'documentacoes' },
           { path: '/governanca/monitor-railway', element: <MonitorRailway />, menuPath: 'governanca/monitor-railway' },
@@ -358,6 +361,7 @@ export default function App() {
           { path: '/treinamentos/apresentacoes', element: <Apresentacoes />, menuPath: 'treinamentos/apresentacoes' },
           { path: '/treinamentos/apresentacoes/:slug', element: <ApresentacaoPlayer />, menuPath: 'treinamentos/apresentacoes' },
           { path: '/suporte/manual-dealernet', element: <ManualDealernet />, menuPath: 'suporte/manual-dealernet' },
+          { path: '/suporte/manual-dattos', element: <ManualDattos />, menuPath: 'suporte/manual-dattos' },
           { path: '/governanca/grupo-acessos', element: <GrupoAcessos />, menuPath: 'governanca/grupo-acessos' },
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },
           { path: '/ecossistema', element: <Ecossistema />, menuPath: 'ecossistema' },

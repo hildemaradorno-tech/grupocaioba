@@ -32,7 +32,42 @@ export const ACOES_POR_MENU = [
       { value: 'gerenciar_participantes',  label: 'Gerenciar Participantes (Adicionar / Remover)' },
     ],
   },
+  // Controle de Frota (08/12/2026): sem as ações, só consulta. Conferidas também no banco (frota.sql)
+  {
+    menuPath: 'frota',
+    acoes: [
+      { value: 'configurar', label: 'Configurar Prazos de Licenciamento e Alerta por E-mail' },
+    ],
+  },
+  {
+    menuPath: 'frota/veiculos',
+    acoes: [
+      { value: 'criar',           label: 'Incluir Veículo' },
+      { value: 'editar',          label: 'Editar Veículo' },
+      { value: 'excluir',         label: 'Excluir Veículo' },
+      { value: 'trocar_condutor', label: 'Trocar Condutor / Corrigir Histórico de Condutor' },
+    ],
+  },
+  {
+    menuPath: 'frota/km',
+    acoes: [
+      { value: 'lancar', label: 'Lançar / Excluir Leituras de KM' },
+    ],
+  },
+  {
+    menuPath: 'frota/licenciamento',
+    acoes: [
+      { value: 'anexar',   label: 'Anexar CRLV-e' },
+      { value: 'conferir', label: 'Conferir CRLV-e (Conferido / Recusar) — nunca o que a própria pessoa anexou, exceto administrador' },
+    ],
+  },
   // Suporte › Manuais › Manual Sistema Dealer.net (04/12/2026): sem a ação, só lê o manual
+  {
+    menuPath: 'suporte/manual-dattos',
+    acoes: [
+      { value: 'editar', label: 'Criar / Editar / Excluir Tópicos (textos, prints e links de vídeo)' },
+    ],
+  },
   {
     menuPath: 'suporte/manual-dealernet',
     acoes: [

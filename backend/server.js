@@ -43,6 +43,8 @@ import { iniciarSchedulerManifestacao } from './services/manifestacaoScheduler.j
 import { iniciarSchedulerAuditoria } from './services/auditoriaAgendamento.js'
 import { iniciarSchedulerProjetosTarefas } from './services/projetosTaskScheduler.js'
 import { iniciarSchedulerHondaContasReceber } from './services/hondaContasReceber.js'
+import frotaRoutes from './routes/frota.js'
+import { iniciarSchedulerFrota } from './services/frotaAlertas.js'
 
 const app = express()
 app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Visualizar-Como'] }))
@@ -89,6 +91,9 @@ app.use('/api/gestor-pecas', authMiddleware, requireMenuLike('pecas/', 'pecas-mo
 
 // ── Rotas BI Controle de Execuções RPA (SharePoint — Banco de Dados - Log RPA) ─
 app.use('/api/rpa-log', authMiddleware, requireMenu('bi/rpa-execucoes'), rpaLogRoutes)
+
+// ── Rotas Controle de Frota (CRLV-e: anexar, abrir e conferir) ─
+app.use('/api/frota', authMiddleware, requireMenu('frota'), frotaRoutes)
 
 // ── Rotas Extrato de Pagamento DAF (SharePoint — Banco de Dados - DAF - Extrato de Pagamentos) ─
 app.use('/api/extrato-daf', authMiddleware, requireMenu('garantia/extrato-pagamento-daf'), extratoDafRoutes)
@@ -545,6 +550,7 @@ async function start() {
   iniciarSchedulerProjetosTarefas()
   iniciarSchedulerHondaContasReceber()
   iniciarSchedulerRazao()
+  iniciarSchedulerFrota()
 }
 
 start().catch(console.error)

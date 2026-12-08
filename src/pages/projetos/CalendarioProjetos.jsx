@@ -22,6 +22,8 @@ function tarefaPassaFiltroData(t, ini, fim, tipo) {
 import { useNavigate } from 'react-router-dom'
 import { CalendarDays, FileDown, FolderOpen, Users, CheckCircle2, PlayCircle, Activity, CheckCircle, AlertTriangle, Layers, Eye, PartyPopper } from 'lucide-react'
 import ProjetosNav from './ProjetosNav'
+import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
+import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import { apiService } from '../../services/api'
@@ -88,7 +90,7 @@ const fmtDiaSemana = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T
 // Lista de Tarefas (a aba Agenda foi excluída em 16/11/2026)
 export default function CalendarioProjetos() {
   const navigate = useNavigate()
-  const { isAdmin, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, hasActionOrDefault } = useAuth()
+  const { isAdmin, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, hasActionOrDefault, user } = useAuth()
   const ctx = useProjetosFiltros()
   const { modoVerTodos, setModoVerTodos } = ctx
   const canVerTodos       = !isAdmin && hasActionOrDefault('projetos', 'ver_todos_projetos')
@@ -166,14 +168,16 @@ export default function CalendarioProjetos() {
   }
 
   const handleConcluirTarefa = async () => {
-    if (!modalConcluir) return
-    const { tarefa, dataFim } = modalConcluir
+    if (!modalConcluir || modalConcluir.salvando) return
+    const { tarefa, dataFim, deliberacao } = modalConcluir
+    setModalConcluir(prev => ({ ...prev, salvando: true }))
     try {
       await apiService.updateTarefa(tarefa.id, {
         status_kanban: 'concluido',
         progresso_pct: 100,
         data_fim: dataFim || null,
       })
+      const delib = await gravarDeliberacaoConclusao(tarefa.id, deliberacao, user?.email)
       setModalConcluir(null)
       // Verifica se todas as tarefas do mesmo projeto estão concluídas
       const tarefasDoProjeto = tarefas.filter(t => t.projeto_id === tarefa.projeto_id)
@@ -184,15 +188,18 @@ export default function CalendarioProjetos() {
         if (proj && proj.status !== 'concluido' && hasActionOrDefault('projetos', 'concluir_projeto')) setModalConcluirProjeto(proj)
       }
       recarregarDados()
-    } catch (err) { alert('Erro ao concluir: ' + (err.message || String(err))) }
+      await perguntarAvisoTarefaConcluida(tarefa.id, delib)
+    } catch (err) { setModalConcluir(prev => prev && { ...prev, salvando: false }); alert('Erro ao concluir: ' + (err.message || String(err))) }
   }
 
   const handleConcluirProjeto = async () => {
     if (!modalConcluirProjeto) return
     try {
       await apiService.updateProjeto(modalConcluirProjeto.id, { status: 'concluido' })
+      const projetoId = modalConcluirProjeto.id
       setModalConcluirProjeto(null)
       recarregarDados()
+      await perguntarAvisoProjetoConcluido(projetoId)
     } catch (err) { alert('Erro ao concluir projeto: ' + (err.message || String(err))) }
   }
 
@@ -700,7 +707,7 @@ export default function CalendarioProjetos() {
       {/* Modal Concluir Tarefa */}
       {modalConcluir && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg border border-slate-200 w-[380px] shadow-xl overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 w-[460px] shadow-xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 bg-teal-50 flex items-center gap-3">
               <div className="p-2 bg-teal-100 text-teal-600 rounded-full shrink-0">
                 <CheckCircle2 className="h-5 w-5" />
@@ -722,11 +729,14 @@ export default function CalendarioProjetos() {
                   className="w-full mt-1 text-sm p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400"
                 />
               </div>
+              {hasActionOrDefault('projetos', 'deliberacao') && (
+                <CampoDeliberacaoConclusao value={modalConcluir.deliberacao} onChange={v => setModalConcluir(prev => ({ ...prev, deliberacao: v }))} />
+              )}
               <p className="text-xs text-slate-400">Status será alterado para <strong className="text-teal-700">Concluído</strong> e progresso definido em <strong>100%</strong>.</p>
             </div>
             <div className="flex items-center justify-end gap-2 p-3 bg-slate-50 border-t border-slate-100">
               <button onClick={() => setModalConcluir(null)} className="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">Cancelar</button>
-              <button onClick={handleConcluirTarefa} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition-colors">Confirmar</button>
+              <button onClick={handleConcluirTarefa} disabled={modalConcluir.salvando} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 shadow-sm transition-colors">Confirmar</button>
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { X, Trash2, Plus, Loader2, Pencil, Check } from 'lucide-react'
 import { apiService } from '../../services/api'
-import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
+import { perguntarAvisoDeliberacao } from './avisoAcompanhantes'
 
 const hoje = new Date().toISOString().slice(0, 10)
 

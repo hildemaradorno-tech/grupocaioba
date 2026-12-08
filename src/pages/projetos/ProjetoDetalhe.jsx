@@ -8,6 +8,8 @@ import { clearProjetosCache } from '../../services/projetosCache'
 import TarefaFormModal from './TarefaFormModal'
 import DependenciaBadge from './DependenciaBadge'
 import DeliberacoesModal from './DeliberacoesModal'
+import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
+import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import ManifestacoesTab from './ManifestacoesTab'
 import IniciarFaseModal from './IniciarFaseModal'
 
@@ -52,7 +54,7 @@ export default function ProjetoDetalhe() {
   const navigate = useNavigate()
   const { state: navState, search } = useLocation()
   const _searchParams = new URLSearchParams(search)
-  const { hasActionOrDefault, usuarioId, isAdmin } = useAuth()
+  const { hasActionOrDefault, usuarioId, isAdmin, user } = useAuth()
   const { modoVerTodos } = useProjetosFiltros()
   const canEditar         = !modoVerTodos && hasActionOrDefault('projetos', 'editar')
   const canCriarTarefa        = !modoVerTodos && hasActionOrDefault('projetos', 'criar_tarefa')
@@ -292,8 +294,9 @@ const abrirModalMover = async (tarefa) => {
   }
 
   const handleConcluirTarefa = async () => {
-    if (!modalConcluir) return
-    const { tarefa, dataFim } = modalConcluir
+    if (!modalConcluir || modalConcluir.salvando) return
+    const { tarefa, dataFim, deliberacao } = modalConcluir
+    setModalConcluir(prev => ({ ...prev, salvando: true }))
     try {
       await apiService.updateTarefa(tarefa.id, {
         nome:             tarefa.nome,
@@ -306,6 +309,7 @@ const abrirModalMover = async (tarefa) => {
         sistema_nome:     tarefa.sistema_nome     || null,
         responsavel_nome: tarefa.responsavel_nome || null,
       })
+      const delib = await gravarDeliberacaoConclusao(tarefa.id, deliberacao, user?.email)
       setModalConcluir(null)
       const todasConcluidas = tarefas.length > 0 &&
         tarefas.every(t => t.id === tarefa.id ? true : t.status_kanban === 'concluido')
@@ -313,7 +317,8 @@ const abrirModalMover = async (tarefa) => {
         setModalConcluirProjeto(true)
       }
       await loadData()
-    } catch (err) { alert('Erro: ' + (err.message || String(err))) }
+      await perguntarAvisoTarefaConcluida(tarefa.id, delib)
+    } catch (err) { setModalConcluir(prev => prev && { ...prev, salvando: false }); alert('Erro: ' + (err.message || String(err))) }
   }
 
   const handleConcluirProjeto = async () => {
@@ -321,6 +326,7 @@ const abrirModalMover = async (tarefa) => {
       await apiService.updateProjeto(id, { status: 'concluido' })
       setModalConcluirProjeto(false)
       await loadData()
+      await perguntarAvisoProjetoConcluido(id)
     } catch (err) { alert('Erro ao concluir projeto: ' + (err.message || String(err))) }
   }
 
@@ -490,11 +496,13 @@ const abrirModalMover = async (tarefa) => {
   }
 
   const salvarStatus = async (id, novoStatus) => {
+    const concluiuAgora = novoStatus === 'concluido' && tarefas.find(x => x.id === id)?.status_kanban !== 'concluido'
     try {
       await apiService.updateTarefa(id, { status_kanban: novoStatus })
       setTarefas(prev => prev.map(x => x.id === id ? { ...x, status_kanban: novoStatus } : x))
-    } catch (err) { alert('Erro ao salvar status: ' + (err.message || String(err))) }
+    } catch (err) { alert('Erro ao salvar status: ' + (err.message || String(err))); return }
     finally { setEditStatus(null) }
+    if (concluiuAgora) await perguntarAvisoTarefaConcluida(id)
   }
 
   const salvarProgresso = async (id, valor) => {
@@ -1257,7 +1265,7 @@ const abrirModalMover = async (tarefa) => {
       {/* MODAL CONCLUIR TAREFA */}
       {modalConcluir && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg border border-slate-200 w-[380px] shadow-xl overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 w-[460px] shadow-xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 bg-teal-50 flex items-center gap-3">
               <div className="p-2 bg-teal-100 text-teal-600 rounded-full shrink-0">
                 <CheckCircle2 className="h-5 w-5" />
@@ -1279,11 +1287,14 @@ const abrirModalMover = async (tarefa) => {
                   className="w-full mt-1 text-sm p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400"
                 />
               </div>
+              {hasActionOrDefault('projetos', 'deliberacao') && (
+                <CampoDeliberacaoConclusao value={modalConcluir.deliberacao} onChange={v => setModalConcluir(prev => ({ ...prev, deliberacao: v }))} />
+              )}
               <p className="text-xs text-slate-400">Status será alterado para <strong className="text-teal-700">Concluído</strong> e conclusão definida em <strong>100%</strong>.</p>
             </div>
             <div className="flex items-center justify-end gap-2 p-3 bg-slate-50 border-t border-slate-100">
               <button onClick={() => setModalConcluir(null)} className="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">Cancelar</button>
-              <button onClick={handleConcluirTarefa} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition-colors">Confirmar</button>
+              <button onClick={handleConcluirTarefa} disabled={modalConcluir.salvando} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 shadow-sm transition-colors">Confirmar</button>
             </div>
           </div>
         </div>

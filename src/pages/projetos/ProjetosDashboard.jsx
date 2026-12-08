@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Edit2, Trash2, FolderKanban, Activity, CheckCircle, AlertTriangle, Layers, ShieldAlert, ChevronRight, ChevronDown, Loader2, X, CheckCircle2, Copy, BarChart2, Download, Eye, Settings, FileSpreadsheet, MessageSquare, Users, CircleDot, FileText, Mail, BellRing } from 'lucide-react'
 import { apiService } from '../../services/api'
 import TarefaFormModal from './TarefaFormModal'
-import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
+import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
+import { perguntarAvisoDeliberacao, perguntarAvisoTarefaConcluida } from './avisoAcompanhantes'
 import DependenciaBadge from './DependenciaBadge'
 import { useAuth } from '../../context/AuthContext'
 import { useProjetosFiltros, aplicarFiltrosGlobais, _projetosSession } from '../../context/ProjetosFiltrosContext'
@@ -924,8 +925,9 @@ export default function ProjetosDashboard() {
   }
 
   const handleConcluirTarefa = async () => {
-    if (!modalConcluir) return
-    const { tarefa, dataFim } = modalConcluir
+    if (!modalConcluir || modalConcluir.salvando) return
+    const { tarefa, dataFim, deliberacao } = modalConcluir
+    setModalConcluir(prev => ({ ...prev, salvando: true }))
     try {
       await apiService.updateTarefa(tarefa.id, {
         nome:             tarefa.nome,
@@ -938,11 +940,17 @@ export default function ProjetosDashboard() {
         sistema_nome:     tarefa.sistema_nome     || null,
         responsavel_nome: tarefa.responsavel_nome || null,
       })
+      const delib = await gravarDeliberacaoConclusao(tarefa.id, deliberacao, user?.email)
+      setModalConcluir(null)
       const tarefasAtualizadas = await apiService.getTarefas(tarefa.projeto_id)
       setTarefasPorProjeto(prev => ({ ...prev, [tarefa.projeto_id]: tarefasAtualizadas }))
-      setModalConcluir(null)
+      if (delib) {
+        const rows = await apiService.getDeliberacoes(tarefa.id)
+        setDeliberacoesPorTarefa(prev => ({ ...prev, [tarefa.id]: rows }))
+      }
       loadData(filtros, true)
-    } catch (err) { alert('Erro: ' + (err.message || String(err))) }
+      await perguntarAvisoTarefaConcluida(tarefa.id, delib)
+    } catch (err) { setModalConcluir(prev => prev && { ...prev, salvando: false }); alert('Erro: ' + (err.message || String(err))) }
   }
 
   const handleUpdateDelib = async () => {
@@ -992,14 +1000,6 @@ export default function ProjetosDashboard() {
                 {modoVerTodos ? 'Meus Projetos' : 'Ver Todos os Projetos'}
               </button>
             )}
-            <button
-              onClick={handleSalvarPDF}
-              disabled={gerandoPDF || dadosFiltrados.length === 0}
-              className="flex items-center gap-2 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-wait text-slate-700 text-xs font-semibold px-3 py-2 rounded-md shadow-sm border border-slate-200 transition-colors"
-            >
-              {gerandoPDF ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              {gerandoPDF ? 'Gerando...' : 'Salvar PDF'}
-            </button>
             {canCriar && (
               <button
                 onClick={() => navigate('/projetos/novo')}
@@ -1008,7 +1008,7 @@ export default function ProjetosDashboard() {
                 <Plus className="h-4 w-4" /> Novo Projeto
               </button>
             )}
-            {(canCriar || cadastrosGear.length > 0 || canEnviarAvisos) && (
+            {/* sempre visível: Salvar PDF é livre para todos */}
               <div className="relative">
                 <button
                   onClick={e => {
@@ -1018,9 +1018,9 @@ export default function ProjetosDashboard() {
                     setMenuGear(true)
                   }}
                   className="flex items-center gap-1 px-2.5 py-2 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-md shadow-sm border border-slate-200 transition-colors"
-                  title="Ações"
+                  title={gerandoPDF ? 'Gerando PDF...' : 'Ações'}
                 >
-                  <Settings className="h-4 w-4" />
+                  {gerandoPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings className="h-4 w-4" />}
                 </button>
                 {menuGear && (
                   <>
@@ -1029,8 +1029,17 @@ export default function ProjetosDashboard() {
                       className="fixed z-50 bg-white border border-slate-200 rounded-lg shadow-xl py-1 w-52"
                       style={{ top: menuGearPos.top, right: menuGearPos.right }}
                     >
+                      <button
+                        onClick={() => { setMenuGear(false); handleSalvarPDF() }}
+                        disabled={gerandoPDF || dadosFiltrados.length === 0}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-red-600 shrink-0" />
+                        {gerandoPDF ? 'Gerando PDF...' : 'Salvar PDF'}
+                      </button>
                       {canCriar && (
                         <>
+                          <div className="my-1 border-t border-slate-100" />
                           <button
                             onClick={() => { baixarModeloExcel(); setMenuGear(false) }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
@@ -1049,7 +1058,7 @@ export default function ProjetosDashboard() {
                       )}
                       {canEnviarAvisos && (
                         <>
-                          {canCriar && <div className="my-1 border-t border-slate-100" />}
+                          <div className="my-1 border-t border-slate-100" />
                           <button
                             onClick={() => { setMenuGear(false); setModalAvisos(true) }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
@@ -1061,7 +1070,7 @@ export default function ProjetosDashboard() {
                       )}
                       {cadastrosGear.length > 0 && (
                         <>
-                          {(canCriar || canEnviarAvisos) && <div className="my-1 border-t border-slate-100" />}
+                          <div className="my-1 border-t border-slate-100" />
                           <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold text-slate-400 uppercase">Cadastros</div>
                           {cadastrosGear.map(c => {
                             const Icone = c.icon
@@ -1082,7 +1091,6 @@ export default function ProjetosDashboard() {
                   </>
                 )}
               </div>
-            )}
           </div>
         </div>
         <div className="flex items-start justify-between gap-3">
@@ -1809,7 +1817,7 @@ export default function ProjetosDashboard() {
       {/* MODAL CONCLUIR TAREFA */}
       {modalConcluir && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg border border-slate-200 w-[380px] shadow-xl overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 w-[460px] shadow-xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 bg-teal-50 flex items-center gap-3">
               <div className="p-2 bg-teal-100 text-teal-600 rounded-full shrink-0">
                 <CheckCircle2 className="h-5 w-5" />
@@ -1831,11 +1839,14 @@ export default function ProjetosDashboard() {
                   className="w-full mt-1 text-sm p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400"
                 />
               </div>
+              {hasActionOrDefault('projetos', 'deliberacao') && (
+                <CampoDeliberacaoConclusao value={modalConcluir.deliberacao} onChange={v => setModalConcluir(prev => ({ ...prev, deliberacao: v }))} />
+              )}
               <p className="text-xs text-slate-400">Status será alterado para <strong className="text-teal-700">Concluído</strong> e conclusão definida em <strong>100%</strong>.</p>
             </div>
             <div className="flex items-center justify-end gap-2 p-3 bg-slate-50 border-t border-slate-100">
               <button onClick={() => setModalConcluir(null)} className="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">Cancelar</button>
-              <button onClick={handleConcluirTarefa} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition-colors">Confirmar</button>
+              <button onClick={handleConcluirTarefa} disabled={modalConcluir.salvando} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 shadow-sm transition-colors">Confirmar</button>
             </div>
           </div>
         </div>

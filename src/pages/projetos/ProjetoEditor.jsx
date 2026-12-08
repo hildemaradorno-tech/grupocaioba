@@ -7,7 +7,8 @@ import { useProjetosFiltros } from '../../context/ProjetosFiltrosContext'
 import { clearProjetosCache } from '../../services/projetosCache'
 import { projLookups as _lookups } from '../../services/projLookups'
 import TarefaFormModal from './TarefaFormModal'
-import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
+import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
+import { perguntarAvisoDeliberacao, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_PROJ = {
@@ -218,11 +219,13 @@ export default function ProjetoEditor() {
         const novo = await apiService.createProjeto(payload, user?.email)
         navigate(`/projetos/detalhe/${novo.id}/editar`, { replace: true })
       } else {
+        const concluiuAgora = payload.status === 'concluido' && (await apiService.getProjetoById(id))?.status !== 'concluido'
         await apiService.updateProjeto(id, payload)
         clearProjetosCache()
         // Salvou → fecha a edição e volta para a tela anterior (sem histórico, cai no Detalhe do Projeto)
         if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
         else navigate(`/projetos/detalhe/${id}`, { replace: true })
+        if (concluiuAgora) perguntarAvisoProjetoConcluido(id)
       }
     } catch (err) { alert('Erro ao salvar projeto: ' + err.message) }
     finally { setSalvandoProj(false) }
@@ -369,18 +372,25 @@ export default function ProjetoEditor() {
   }
 
   const handleConcluirTarefa = async () => {
-    if (!modalConcluir) return
-    const { tarefa, dataFim } = modalConcluir
+    if (!modalConcluir || modalConcluir.salvando) return
+    const { tarefa, dataFim, deliberacao } = modalConcluir
+    setModalConcluir(prev => ({ ...prev, salvando: true }))
     try {
       await apiService.updateTarefa(tarefa.id, { status_kanban: 'concluido', progresso_pct: 100, data_fim: dataFim || null })
       const novasTarefas = tarefas.map(x => x.id === tarefa.id ? { ...x, status_kanban: 'concluido', progresso_pct: 100, data_fim: dataFim || x.data_fim } : x)
       setTarefas(novasTarefas)
+      const delib = await gravarDeliberacaoConclusao(tarefa.id, deliberacao, user?.email)
       setModalConcluir(null)
+      if (delib) {
+        const rows = await apiService.getDeliberacoes(tarefa.id)
+        setDelibsPor(prev => ({ ...prev, [tarefa.id]: rows }))
+      }
       const todasConcluidas = novasTarefas.length > 0 && novasTarefas.every(t => t.status_kanban === 'concluido')
       if (todasConcluidas && proj?.status !== 'concluido' && canConcluirProjeto) {
         setModalConcluirProjeto(true)
       }
-    } catch (err) { alert('Erro ao concluir: ' + (err.message || String(err))) }
+      await perguntarAvisoTarefaConcluida(tarefa.id, delib)
+    } catch (err) { setModalConcluir(prev => prev && { ...prev, salvando: false }); alert('Erro ao concluir: ' + (err.message || String(err))) }
   }
 
   const handleConcluirProjeto = async () => {
@@ -389,6 +399,7 @@ export default function ProjetoEditor() {
       setProj(p => ({ ...p, status: 'concluido' }))
       clearProjetosCache()
       setModalConcluirProjeto(false)
+      await perguntarAvisoProjetoConcluido(id)
     } catch (err) { alert('Erro ao concluir projeto: ' + (err.message || String(err))) }
   }
 
@@ -1164,7 +1175,7 @@ export default function ProjetoEditor() {
       {/* MODAL CONCLUIR TAREFA */}
       {modalConcluir && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg border border-slate-200 w-[380px] shadow-xl overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 w-[460px] shadow-xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 flex items-center gap-3">
               <div className="p-2 bg-teal-50 text-teal-600 rounded-full shrink-0">
                 <CheckCircle2 className="h-5 w-5" />
@@ -1181,14 +1192,17 @@ export default function ProjetoEditor() {
                   onChange={e => setModalConcluir(prev => ({ ...prev, dataFim: e.target.value }))}
                   className="text-sm px-3 py-1.5 border border-slate-200 rounded-md focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400 w-full" />
               </div>
+              {hasActionOrDefault('projetos', 'deliberacao') && (
+                <CampoDeliberacaoConclusao value={modalConcluir.deliberacao} onChange={v => setModalConcluir(prev => ({ ...prev, deliberacao: v }))} />
+              )}
             </div>
             <div className="flex items-center justify-end gap-2 p-3 bg-slate-50 border-t border-slate-100">
               <button onClick={() => setModalConcluir(null)}
                 className="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">
                 Cancelar
               </button>
-              <button onClick={handleConcluirTarefa}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 transition-colors">
+              <button onClick={handleConcluirTarefa} disabled={modalConcluir.salvando}
+                className="disabled:opacity-50 flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 transition-colors">
                 <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
               </button>
             </div>
