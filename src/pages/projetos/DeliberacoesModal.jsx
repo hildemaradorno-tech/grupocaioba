@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { X, Trash2, Plus, Loader2, Pencil, Check } from 'lucide-react'
 import { apiService } from '../../services/api'
+import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
 
 const hoje = new Date().toISOString().slice(0, 10)
 
@@ -20,14 +21,16 @@ export default function DeliberacoesModal({ tarefa, onClose }) {
   }, [tarefa.id])
 
   const salvar = async () => {
-    if (!nova.texto.trim()) return
+    if (!nova.texto.trim() || salvando) return
+    const salva = { data: nova.data || hoje, texto: nova.texto.trim() }
     setSalvando(true)
     try {
-      await apiService.createDeliberacao(tarefa.id, nova.data || hoje, nova.texto.trim(), null)
+      await apiService.createDeliberacao(tarefa.id, salva.data, salva.texto, null)
       const rows = await apiService.getDeliberacoes(tarefa.id)
       setDeliberacoes(rows)
       setNova({ data: hoje, texto: '' })
     } finally { setSalvando(false) }
+    await perguntarAvisoDeliberacao(tarefa.id, salva)
   }
 
   const excluir = async (id) => {
@@ -139,7 +142,7 @@ export default function DeliberacoesModal({ tarefa, onClose }) {
             placeholder="Nova deliberação... (Ctrl+Enter para salvar)"
             className="w-full text-xs p-1.5 border border-slate-200 rounded-md resize-none focus:ring-2 focus:ring-blue-500/20"
           />
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
             <button
               disabled={!nova.texto.trim() || salvando}
               onClick={salvar}
@@ -147,6 +150,14 @@ export default function DeliberacoesModal({ tarefa, onClose }) {
             >
               {salvando ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
               Salvar
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold rounded-md transition-colors flex items-center gap-1"
+            >
+              <X className="h-3 w-3" />
+              Fechar
             </button>
           </div>
         </div>

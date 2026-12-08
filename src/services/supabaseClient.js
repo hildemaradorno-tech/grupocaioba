@@ -2635,6 +2635,32 @@ export const apiService = {
     return data || []
   },
 
+  // Lotes já FECHADOS (conferidos em diante) da empresa que cruzam o período em qualquer dia, com
+  // os funcionários de cada um (funcionarioIds). Trava o setor mesmo trocando as datas (ex: lote
+  // 01/11 a 30/11 visto em 16/11 a 30/11) e diz quem já está pago/conferido.
+  getLotesFechadosNoPeriodo: async (periodoInicio, periodoFim, empresaId) => {
+    if (!empresaId) return []
+    const { data: lotes, error } = await supabase
+      .from('fato_comissoes_lotes')
+      .select('*')
+      .eq('empresa_id', empresaId)
+      .neq('status', 'RASCUNHO')
+      .lte('periodo_inicio', periodoFim)
+      .gte('periodo_fim', periodoInicio)
+      .order('periodo_fim', { ascending: false })
+    if (error) throw error
+    if (!lotes?.length) return []
+    const { data: linhas, error: eLinhas } = await supabase
+      .from('fato_comissoes_calculadas')
+      .select('funcionario_id, lote_id')
+      .in('lote_id', lotes.map(l => l.id))
+    if (eLinhas) throw eLinhas
+    return lotes.map(l => ({
+      ...l,
+      funcionarioIds: [...new Set([l.funcionario_id, ...(linhas || []).filter(r => r.lote_id === l.id).map(r => r.funcionario_id)].filter(Boolean))],
+    }))
+  },
+
   // Lotes individuais (um funcionário só, ex: rescisão) de uma empresa que tocam o período — quem
   // aparece aqui fica de fora do cálculo/gravação do setor.
   getLotesIndividuaisPeriodo: async (periodoInicio, periodoFim, empresaId) => {
@@ -5650,7 +5676,7 @@ export const apiService = {
     return data || []
   },
 
-  createRpaProcesso: async ({ nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, atende, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min }) => {
+  createRpaProcesso: async ({ nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, atende, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min, video_url, sistemas_ids }) => {
     const { data, error } = await supabase
       .from('rpa_processos')
       .insert([{
@@ -5659,6 +5685,8 @@ export const apiService = {
         tempo_humano_min: tempo_humano_min === '' || tempo_humano_min == null || !(Number(tempo_humano_min) >= 0) ? null : Math.round(Number(tempo_humano_min)),
         // Arquivos Extraídos em tabela [{ arquivo, pasta }] (21/11/2026)
         ...(Array.isArray(arquivos_extraidos) ? { arquivos_extraidos } : {}),
+        ...(video_url !== undefined ? { video_url: video_url?.trim() || null } : {}), // link do vídeo (07/12/2026)
+        ...(Array.isArray(sistemas_ids) ? { sistemas_ids } : {}), // sistemas do processo (proj_sistemas, 07/12/2026)
         objetivo: objetivo?.trim().toUpperCase() || null,
         atende: atende?.trim().toUpperCase() || null,
         relatorios_extraidos: relatorios_extraidos?.trim().toUpperCase() || null,
@@ -5678,7 +5706,7 @@ export const apiService = {
 
   // Atualiza o cadastro e propaga nome/setor para os campos denormalizados
   // das rotinas que usam o processo, e o tipo para as execuções agendadas.
-  updateRpaProcesso: async (id, { nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, ativo, atende, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min }) => {
+  updateRpaProcesso: async (id, { nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, ativo, atende, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min, video_url, sistemas_ids }) => {
     const { data, error } = await supabase
       .from('rpa_processos')
       .update({
@@ -5687,6 +5715,8 @@ export const apiService = {
         tempo_humano_min: tempo_humano_min === '' || tempo_humano_min == null || !(Number(tempo_humano_min) >= 0) ? null : Math.round(Number(tempo_humano_min)),
         // Arquivos Extraídos em tabela [{ arquivo, pasta }] (21/11/2026)
         ...(Array.isArray(arquivos_extraidos) ? { arquivos_extraidos } : {}),
+        ...(video_url !== undefined ? { video_url: video_url?.trim() || null } : {}), // link do vídeo (07/12/2026)
+        ...(Array.isArray(sistemas_ids) ? { sistemas_ids } : {}), // sistemas do processo (proj_sistemas, 07/12/2026)
         objetivo: objetivo?.trim().toUpperCase() || null,
         atende: atende?.trim().toUpperCase() || null,
         relatorios_extraidos: relatorios_extraidos?.trim().toUpperCase() || null,

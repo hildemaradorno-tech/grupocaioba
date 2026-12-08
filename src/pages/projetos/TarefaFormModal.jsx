@@ -5,6 +5,7 @@ import CalendarioPicker from './CalendarioPicker'
 import EditorTextoRico, { textoPlano } from './textoFormatado'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
 import { confirmar } from '../../components/AvisoGlobal'
+import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
 
 const hoje = new Date().toISOString().slice(0, 10)
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
@@ -370,7 +371,8 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
       `Enviar e-mail ${nova ? 'da nova tarefa' : 'com a atualização desta tarefa'} para quem acompanha?\n\n` +
       destinatarios.map(u => `• ${u.nome}`).join('\n') +
       (semEmail.length ? `\n\nNão recebem (sem e-mail no cadastro de Responsáveis): ${semEmail.map(u => u.nome).join(', ')}` : '') +
-      (alteracoes.length ? `\n\nAlterações: ${alteracoes.map(a => a.campo).join(', ')}` : '')
+      (alteracoes.length ? `\n\nAlterações: ${alteracoes.map(a => a.campo).join(', ')}` : ''),
+      { textoCancelar: 'Não enviar' }
     )
     if (!ok) return
     try {
@@ -386,6 +388,21 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
     } catch (err) {
       alert('A tarefa foi salva, mas não foi possível enviar o e-mail aos acompanhantes: ' + (err.message || String(err)))
     }
+  }
+
+  const adicionarDeliberacao = async () => {
+    const salva = { data: novaDelib.data || hoje, texto: novaDelib.texto.trim() }
+    if (!salva.texto || adicionandoDelib) return
+    setAdicionandoDelib(true)
+    try {
+      await apiService.createDeliberacao(tarefa.id, salva.data, salva.texto, null)
+      setDeliberacoes(await apiService.getDeliberacoes(tarefa.id))
+      setNovaDelib({ data: hoje, texto: '' })
+    } catch (err) {
+      alert('Erro ao salvar a deliberação: ' + (err.message || String(err)))
+      return
+    } finally { setAdicionandoDelib(false) }
+    await perguntarAvisoDeliberacao(tarefa.id, salva, form.acompanhantes_ids || [])
   }
 
   const handleSalvar = async () => {
@@ -549,7 +566,7 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
                 className={alertSel(!form.fase_id)}>
                 <option value="">Selecione</option>
                 {/* sequência = Ordem do cadastro de Fases (já vem ordenado); número na frente para mostrar a sequência */}
-                {fases?.map(f => <option key={f.id} value={f.id}>{f.ordem != null ? `${f.ordem}. ${f.nome}` : f.nome}</option>)}
+                {[...(fases || [])].sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR')).map(f => <option key={f.id} value={f.id}>{f.nome}</option>)}
               </select>
             </div>
             {/* Área vem sempre do projeto (regra no banco: trg_proj_tarefa_area_do_projeto) */}
@@ -719,31 +736,12 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
                 <input
                   value={novaDelib.texto}
                   onChange={e => setNovaDelib(p => ({ ...p, texto: e.target.value }))}
-                  onKeyDown={async e => {
-                    if (e.key === 'Enter' && novaDelib.texto.trim()) {
-                      setAdicionandoDelib(true)
-                      try {
-                        await apiService.createDeliberacao(tarefa.id, novaDelib.data || hoje, novaDelib.texto.trim(), null)
-                        const rows = await apiService.getDeliberacoes(tarefa.id)
-                        setDeliberacoes(rows)
-                        setNovaDelib({ data: hoje, texto: '' })
-                      } finally { setAdicionandoDelib(false) }
-                    }
-                  }}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); adicionarDeliberacao() } }}
                   placeholder="Nova deliberação... (Enter para salvar)"
                   className="flex-1 text-xs p-1.5 border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500/20" />
                 <button
                   disabled={!novaDelib.texto.trim() || adicionandoDelib}
-                  onClick={async () => {
-                    if (!novaDelib.texto.trim()) return
-                    setAdicionandoDelib(true)
-                    try {
-                      await apiService.createDeliberacao(tarefa.id, novaDelib.data || hoje, novaDelib.texto.trim(), null)
-                      const rows = await apiService.getDeliberacoes(tarefa.id)
-                      setDeliberacoes(rows)
-                      setNovaDelib({ data: hoje, texto: '' })
-                    } finally { setAdicionandoDelib(false) }
-                  }}
+                  onClick={adicionarDeliberacao}
                   className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md transition-colors shrink-0"
                 >
                   Adicionar

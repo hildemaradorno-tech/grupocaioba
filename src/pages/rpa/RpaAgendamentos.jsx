@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSessionState } from '../../hooks/useSessionState'
-import { Settings, ChevronRight, ExternalLink, Download, Pencil, CalendarClock, Trash2, Plus, X, AlertTriangle, CopyPlus, Clock, ClipboardList, RefreshCw, Link2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { PlayCircle, Settings, ChevronRight, ExternalLink, Download, Pencil, CalendarClock, Trash2, Plus, X, AlertTriangle, CopyPlus, Clock, ClipboardList, RefreshCw, Link2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { itensPlanos } from '../../components/monitor/MonitorUI'
 import { useAuth } from '../../context/AuthContext'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
@@ -31,19 +31,40 @@ const TIPOS_PROCESSO = [
   { codigo: 'OPERACIONAL', nome: 'Operacional' },
 ]
 const nomeTipoProcesso = (c) => TIPOS_PROCESSO.find(t => t.codigo === c)?.nome || null
-// Arquivos Extraídos em tabela (21/11/2026): [{ arquivo, pasta }]. Processo antigo sem a lista usa o texto antigo.
+// Arquivos Extraídos em tabela (21/11/2026): [{ sistema_id, menu_dms, arquivo, pasta }]. Processo antigo sem a lista usa o texto antigo.
+// Sistema por linha (07/12/2026, proj_sistemas.id); linha ainda sem o campo usa o sistema do processo, se for um só.
+const sistemaUnico = (p) => (p?.sistemas_ids?.length === 1 ? p.sistemas_ids[0] : '')
 const arquivosDoProcesso = (p) => Array.isArray(p?.arquivos_extraidos) && p.arquivos_extraidos.length
-  ? p.arquivos_extraidos.map(a => ({ arquivo: a.arquivo || '', pasta: a.pasta || '' }))
-  : (p?.relatorios_extraidos ? [{ arquivo: p.relatorios_extraidos, pasta: p.local_fonte || '' }] : [])
+  ? p.arquivos_extraidos.map(a => ({ sistema_id: a.sistema_id ?? sistemaUnico(p), menu_dms: a.menu_dms || a.relatorio_dms || '', arquivo: a.arquivo || '', pasta: a.pasta || '' }))
+  : (p?.relatorios_extraidos ? [{ sistema_id: sistemaUnico(p), menu_dms: '', arquivo: p.relatorios_extraidos, pasta: p.local_fonte || '' }] : [])
 // Linhas preenchidas + textos antigos derivados (lista de nomes e de pastas) para quem ainda lê os campos de texto
 const arquivosParaSalvar = (linhas) => {
-  const ok = (linhas || []).map(l => ({ arquivo: (l.arquivo || '').trim().toUpperCase(), pasta: (l.pasta || '').trim().toUpperCase() }))
-    .filter(l => l.arquivo || l.pasta)
+  const ok = (linhas || []).map(l => ({ sistema_id: l.sistema_id || '', menu_dms: (l.menu_dms || '').trim(), arquivo: (l.arquivo || '').trim(), pasta: (l.pasta || '').trim().toUpperCase() }))
+    .filter(l => l.menu_dms || l.arquivo || l.pasta)
   return {
     arquivos_extraidos: ok,
+    sistemas_ids: ok.length ? [...new Set(ok.map(l => l.sistema_id).filter(Boolean))] : undefined, // sem linhas: não mexe
     relatorios_extraidos: ok.map(l => l.arquivo).filter(Boolean).join('\n'),
     local_fonte: [...new Set(ok.map(l => l.pasta).filter(Boolean))].join('\n'),
   }
+}
+
+// Link do vídeo do processo (07/12/2026): só aceita endereço http/https; sem "https://" na frente, completa sozinho
+const linkVideo = (v) => {
+  const t = String(v || '').trim()
+  if (!t) return ''
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`)
+    return ['http:', 'https:'].includes(u.protocol) && u.hostname.includes('.') ? u.href : null // null = inválido
+  } catch { return null }
+}
+function IconeVideo({ p }) {
+  const url = linkVideo(p?.video_url)
+  if (!url) return null
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" data-export-ocultar title="Assistir ao vídeo do processo" aria-label="Assistir ao vídeo do processo"
+      className="shrink-0 text-red-500 hover:text-red-700"><PlayCircle className="h-4 w-4" /></a>
+  )
 }
 
 const formatHora = (h) => h ? h.slice(0, 5) : '—'
@@ -235,9 +256,9 @@ function BotaoExpandir({ aberto, onClick }) {
     </button>
   )
 }
-// Tabela editável Arquivo × Pasta do cadastro do processo (21/11/2026). Texto em MAIÚSCULAS, como os demais campos.
-function TabelaArquivosExtraidos({ linhas, onChange }) {
-  const alterar = (i, campo, valor) => onChange(linhas.map((l, k) => (k === i ? { ...l, [campo]: valor.toUpperCase() } : l)))
+// Tabela editável Sistema × Menu Sistema × Arquivo × Pasta (Menu Sistema: 07/12/2026) do cadastro do processo (21/11/2026). Só a Pasta vai em MAIÚSCULAS; Menu Sistema e Nome do arquivo ficam como digitados.
+function TabelaArquivosExtraidos({ linhas, onChange, sistemas = [] }) {
+  const alterar = (i, campo, valor) => onChange(linhas.map((l, k) => (k === i ? { ...l, [campo]: campo === 'pasta' ? valor.toUpperCase() : valor } : l)))
   const inp = 'w-full text-xs p-1.5 border border-slate-200 rounded-md font-medium text-slate-800 uppercase placeholder:normal-case focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
   return (
     <div className="space-y-1.5">
@@ -246,7 +267,9 @@ function TabelaArquivosExtraidos({ linhas, onChange }) {
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-[10px] text-slate-500 uppercase tracking-wide">
             <tr>
-              <th className="text-left px-2 py-1.5 font-semibold w-[45%]">Nome do arquivo</th>
+              <th className="text-left px-2 py-1.5 font-semibold w-[17%]">Sistema</th>
+              <th className="text-left px-2 py-1.5 font-semibold w-[29%]">Menu Sistema</th>
+              <th className="text-left px-2 py-1.5 font-semibold w-[25%]">Nome do arquivo</th>
               <th className="text-left px-2 py-1.5 font-semibold">Pasta onde fica</th>
               <th className="w-8" />
             </tr>
@@ -254,7 +277,14 @@ function TabelaArquivosExtraidos({ linhas, onChange }) {
           <tbody>
             {linhas.map((l, i) => (
               <tr key={i} className="border-t border-slate-100">
-                <td className="p-1.5"><input value={l.arquivo} onChange={e => alterar(i, 'arquivo', e.target.value)} placeholder="Ex.: RFS026_RELICMSESTADO" className={inp} /></td>
+                <td className="p-1.5">
+                  <select value={l.sistema_id || ''} onChange={e => alterar(i, 'sistema_id', e.target.value)} className={inp.replace(' uppercase placeholder:normal-case', ' bg-white')}>
+                    <option value="">Selecione...</option>
+                    {sistemas.filter(x => x.ativo !== false || x.id === l.sistema_id).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}
+                  </select>
+                </td>
+                <td className="p-1.5"><input value={l.menu_dms || ''} onChange={e => alterar(i, 'menu_dms', e.target.value)} placeholder="Ex.: Fiscal › Relatórios › Apuração" className={inp.replace(' uppercase placeholder:normal-case', '')} /></td>
+                <td className="p-1.5"><input value={l.arquivo} onChange={e => alterar(i, 'arquivo', e.target.value)} placeholder="Ex.: RFS026_RelIcmsEstado" className={inp.replace(' uppercase placeholder:normal-case', '')} /></td>
                 <td className="p-1.5"><input value={l.pasta} onChange={e => alterar(i, 'pasta', e.target.value)} placeholder="Ex.: SharePoint › Banco de Dados › Contabilidade" className={inp} /></td>
                 <td className="p-1.5 text-center">
                   <button type="button" onClick={() => onChange(linhas.filter((_, k) => k !== i))} title="Remover este arquivo"
@@ -262,11 +292,11 @@ function TabelaArquivosExtraidos({ linhas, onChange }) {
                 </td>
               </tr>
             ))}
-            {!linhas.length && <tr><td colSpan={3} className="px-2 py-2 text-[11px] text-slate-400">Nenhum arquivo informado.</td></tr>}
+            {!linhas.length && <tr><td colSpan={5} className="px-2 py-2 text-[11px] text-slate-400">Nenhum arquivo informado.</td></tr>}
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={() => onChange([...linhas, { arquivo: '', pasta: linhas[linhas.length - 1]?.pasta || '' }])}
+      <button type="button" onClick={() => onChange([...linhas, { sistema_id: linhas[linhas.length - 1]?.sistema_id || '', menu_dms: '', arquivo: '', pasta: linhas[linhas.length - 1]?.pasta || '' }])}
         className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700">
         <Plus className="h-3.5 w-3.5" /> Adicionar arquivo
       </button>
@@ -274,7 +304,7 @@ function TabelaArquivosExtraidos({ linhas, onChange }) {
   )
 }
 
-function LinhaDetalheProcesso({ p, colSpan }) {
+function LinhaDetalheProcesso({ p, colSpan, sistemas = [] }) {
   const campos = [
     ['Objetivo do Processo', p?.objetivo],
     ['Atende', p?.atende],
@@ -284,22 +314,33 @@ function LinhaDetalheProcesso({ p, colSpan }) {
       <td data-export-ocultar />
       <td colSpan={colSpan} className="px-3 pb-3 pt-1">
         {/* Um campo abaixo do outro, fonte menor; fica preso à esquerda para não sumir na rolagem lateral */}
-        <div className="sticky left-3 max-w-[760px] space-y-1.5">
+        <div className="sticky left-3 max-w-[1000px] space-y-1.5">
           {campos.map(([rot, val]) => (
             <div key={rot} className="min-w-0">
               <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wide leading-tight">{rot}</div>
               <div className={`text-[10px] leading-snug whitespace-pre-wrap break-words ${val ? 'text-slate-700 font-medium' : 'text-slate-300'}`}>{val || '—'}</div>
             </div>
           ))}
-          {/* Arquivos Extraídos × Pasta (21/11/2026) */}
+          {linkVideo(p?.video_url) && (
+            <div className="min-w-0">
+              <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wide leading-tight">Vídeo</div>
+              <a href={linkVideo(p.video_url)} target="_blank" rel="noopener noreferrer" title={p.video_url}
+                className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:text-blue-700 hover:underline">
+                <PlayCircle className="h-3.5 w-3.5" /> Assistir ao vídeo
+              </a>
+            </div>
+          )}
+          {/* Arquivos Extraídos: Sistema × Menu Sistema × Arquivo × Pasta */}
           <div className="min-w-0">
             <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wide leading-tight">Arquivos Extraídos</div>
             {arquivosDoProcesso(p).length ? (
               <table className="mt-0.5 text-[10px] border border-slate-200 rounded bg-white">
-                <thead><tr className="bg-slate-50 text-slate-500"><th className="text-left px-2 py-1 font-semibold">Arquivo</th><th className="text-left px-2 py-1 font-semibold">Pasta</th></tr></thead>
+                <thead><tr className="bg-slate-50 text-slate-500"><th className="text-left px-2 py-1 font-semibold">Sistema</th><th className="text-left px-2 py-1 font-semibold">Menu Sistema</th><th className="text-left px-2 py-1 font-semibold">Arquivo</th><th className="text-left px-2 py-1 font-semibold">Pasta</th></tr></thead>
                 <tbody>
                   {arquivosDoProcesso(p).map((a, i) => (
                     <tr key={i} className="border-t border-slate-100 align-top">
+                      <td className="px-2 py-1 text-slate-700 font-medium whitespace-nowrap">{sistemas.find(s => s.id === a.sistema_id)?.nome || '—'}</td>
+                      <td className="px-2 py-1 text-slate-700 font-medium break-words">{a.menu_dms || '—'}</td>
                       <td className="px-2 py-1 text-slate-700 font-medium break-words">{a.arquivo || '—'}</td>
                       <td className="px-2 py-1 text-slate-600 break-words">{a.pasta || '—'}</td>
                     </tr>
@@ -395,6 +436,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
   const [dados, setDados] = useState(() => _cache.dados ?? [])
   const [departamentos, setDepartamentos] = useState(() => _cache.departamentos ?? [])
   const [processos, setProcessos] = useState(() => _cache.processos ?? [])
+  const [sistemasCad, setSistemasCad] = useState([]) // cadastro de Sistemas (Gestão de Projetos), para a coluna Sistema dos Arquivos Extraídos
   const [loading, setLoading] = useState(() => _cache.dados === null)
   const [error, setError] = useState(null)
   const [erroRecarga, setErroRecarga] = useState(null)
@@ -465,7 +507,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     if (s.has(chave)) s.delete(chave); else s.add(chave)
     return s
   })
-  const [docProcesso, setDocProcesso] = useState({ tipo_processo: '', tempo_humano_min: '', objetivo: '', atende: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
+  const [docProcesso, setDocProcesso] = useState({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', atende: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
   const [criandoProcessoHeader, setCriandoProcessoHeader] = useState(false)
   const [procEditId, setProcEditId] = useState(null)
   const [modalExcluirProcAberto, setModalExcluirProcAberto] = useState(false)
@@ -482,6 +524,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
   const canEdit = hasPermission('rpa/agendamentos')
 
   useEffect(() => { loadDados(_cache.dados !== null) }, [])
+  useEffect(() => { apiService.getProjSistemas().then(setSistemasCad).catch(err => setErroRecarga(`Lista de sistemas: ${err.message || err}`)) }, [])
   useEffect(() => { _cache.dados = dados }, [dados])
   useEffect(() => { _cache.departamentos = departamentos }, [departamentos])
   useEffect(() => { _cache.processos = processos }, [processos])
@@ -762,7 +805,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     setNovoProcessoRpaVincIdHeader('')
     setNovoProcessoTempoHeader(15)
     setNovoProcessoAtivoHeader(true)
-    setDocProcesso({ tipo_processo: '', tempo_humano_min: '', objetivo: '', atende: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
+    setDocProcesso({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', atende: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
     setErroProcessoHeader(null)
     setModalNovoProcessoAberto(true)
   }
@@ -775,7 +818,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     setNovoProcessoRpaVincIdHeader(p.rpa_vinculado_id || '')
     setNovoProcessoTempoHeader(p.tempo_atualizacao_min ?? 15)
     setNovoProcessoAtivoHeader(p.ativo)
-    setDocProcesso({ arquivos_extraidos: arquivosDoProcesso(p), tempo_humano_min: p.tempo_humano_min ?? '', tipo_processo: p.tipo_processo || '', objetivo: p.objetivo || '', atende: p.atende || '', relatorios_extraidos: p.relatorios_extraidos || '', local_fonte: p.local_fonte || '' })
+    setDocProcesso({ video_url: p.video_url || '', arquivos_extraidos: arquivosDoProcesso(p), tempo_humano_min: p.tempo_humano_min ?? '', tipo_processo: p.tipo_processo || '', objetivo: p.objetivo || '', atende: p.atende || '', relatorios_extraidos: p.relatorios_extraidos || '', local_fonte: p.local_fonte || '' })
     setErroProcessoHeader(null)
     setModalNovoProcessoAberto(true)
   }
@@ -784,6 +827,8 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     e.preventDefault()
     const nome = novoProcessoNomeHeader.trim()
     if (!nome) return
+    const video = linkVideo(docProcesso.video_url)
+    if (video === null) { setErroProcessoHeader('O link do vídeo não é válido. Cole o endereço completo, começando com https://'); return }
     setCriandoProcessoHeader(true)
     setErroProcessoHeader(null)
     try {
@@ -798,6 +843,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
         rpa_vinculado_nome: rpaVinc?.nome,
         tempo_atualizacao_min: Number(novoProcessoTempoHeader) > 0 ? Number(novoProcessoTempoHeader) : 15,
         ...docProcesso,
+        video_url: video,
         ...arquivosParaSalvar(docProcesso.arquivos_extraidos),
         ativo: novoProcessoAtivoHeader,
       }
@@ -1509,6 +1555,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                   <span className="inline-flex items-center gap-1.5">
                     <BotaoExpandir aberto={aberto} onClick={() => alternarExpandido(chave)} />
                     {linha.rotina.processo || '—'}
+                    <IconeVideo p={proc} />
                     {proc && ehRelatorio(proc.tipo) && proc.rpa_vinculado_id && (
                       <span title={`Vinculado ao RPA: ${proc.rpa_vinculado_nome || processos.find(x => x.id === proc.rpa_vinculado_id)?.nome || '—'}`} className="cursor-help">
                         <Link2 className="h-3.5 w-3.5 text-blue-500 shrink-0" />
@@ -1562,7 +1609,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                   )
                 })}
               </tr>
-              {aberto && <LinhaDetalheProcesso p={proc} colSpan={DIAS_SEMANA.length + (sistema ? 4 : 5)} />}
+              {aberto && <LinhaDetalheProcesso p={proc} sistemas={sistemasCad} colSpan={DIAS_SEMANA.length + (sistema ? 4 : 5)} />}
               </React.Fragment>
               )
             })}
@@ -1584,6 +1631,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                   <span className="inline-flex items-center gap-1.5">
                     <BotaoExpandir aberto={aberto} onClick={() => alternarExpandido(chave)} />
                     {p.nome}
+                    <IconeVideo p={p} />
                     {ehRelatorio(p.tipo) && p.rpa_vinculado_id && (
                       <span title={`Vinculado ao RPA: ${p.rpa_vinculado_nome || processos.find(x => x.id === p.rpa_vinculado_id)?.nome || '—'}`} className="cursor-help">
                         <Link2 className="h-3.5 w-3.5 text-blue-500 shrink-0" />
@@ -1606,7 +1654,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                 <td className="p-3 whitespace-nowrap align-top tabular-nums">{p.tempo_atualizacao_min ?? 15} min</td>
                 <td colSpan={DIAS_SEMANA.length} className="p-3 align-top text-[11px] text-slate-400 italic">Sem rotina agendada</td>
               </tr>
-              {aberto && <LinhaDetalheProcesso p={p} colSpan={DIAS_SEMANA.length + (sistema ? 4 : 5)} />}
+              {aberto && <LinhaDetalheProcesso p={p} sistemas={sistemasCad} colSpan={DIAS_SEMANA.length + (sistema ? 4 : 5)} />}
               </React.Fragment>
               )
             })}
@@ -2174,8 +2222,15 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                     />
                   </div>
                 ))}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Link do Vídeo</label>
+                  <input type="text" inputMode="url" value={docProcesso.video_url || ''} onChange={e => setDocProcesso(d => ({ ...d, video_url: e.target.value }))}
+                    placeholder="Cole aqui o endereço do vídeo (YouTube, SharePoint, Drive...)"
+                    className="w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" />
+                </div>
                 {/* Arquivos Extraídos em tabela: nome do arquivo e pasta lado a lado (21/11/2026) */}
                 <TabelaArquivosExtraidos
+                  sistemas={sistemasCad}
                   linhas={docProcesso.arquivos_extraidos || []}
                   onChange={linhas => setDocProcesso(d => ({ ...d, arquivos_extraidos: linhas }))}
                 />

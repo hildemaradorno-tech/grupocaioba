@@ -17,18 +17,22 @@ router.post('/avisos-agora', requireMenu('projetos/enviar-avisos'), wrap(async (
   res.json(r)
 }))
 
-// GET /api/projetos/acompanhar/opcoes?projeto_id= — usuários que podem acompanhar uma tarefa
-// (seletor "Acompanhar" do formulário) + ids dos responsáveis do projeto (não recebem o e-mail).
+// GET /api/projetos/acompanhar/opcoes — quem pode acompanhar uma tarefa (seletor "Acompanhar" do formulário).
 router.get('/acompanhar/opcoes', wrap(async (req, res) => {
   res.json(await opcoesAcompanhar())
 }))
 
-// POST /api/projetos/tarefas/:id/avisar-acompanhantes  body: { alteracoes: [{campo,de,para}], nova }
-// Disparado pela tela depois de salvar a tarefa, quando o usuário confirma o envio na janela.
+// POST /api/projetos/tarefas/:id/avisar-acompanhantes  body: { alteracoes: [{campo,de,para}], nova, deliberacao: {data,texto}, acompanhantes_ids, simular }
+// Disparado pela tela depois de salvar a tarefa ou incluir uma deliberação, quando o usuário confirma o envio na janela.
 router.post('/tarefas/:id/avisar-acompanhantes', wrap(async (req, res) => {
-  const { alteracoes, nova } = req.body || {}
+  const { alteracoes, nova, deliberacao, acompanhantes_ids, simular } = req.body || {}
+  const texto = String(deliberacao?.texto || '').trim()
+  if (deliberacao && !texto) return res.status(400).json({ error: 'Deliberação sem texto.' })
   res.json(await avisarAcompanhantes({
-    tarefaId: req.params.id, alteracoes: Array.isArray(alteracoes) ? alteracoes : [], nova: !!nova, usuarioEmail: req.user?.email,
+    tarefaId: req.params.id, alteracoes: Array.isArray(alteracoes) ? alteracoes : [], nova: !!nova,
+    deliberacao: deliberacao ? { data: deliberacao.data, texto } : null,
+    acompanhantesIds: Array.isArray(acompanhantes_ids) ? acompanhantes_ids : null,
+    simular: !!simular, usuarioEmail: req.user?.email,
   }))
 }))
 

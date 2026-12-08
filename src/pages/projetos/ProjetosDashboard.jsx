@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Edit2, Trash2, FolderKanban, Activity, CheckCircle, AlertTriangle, Layers, ShieldAlert, ChevronRight, ChevronDown, Loader2, X, CheckCircle2, Copy, BarChart2, Download, Eye, Settings, FileSpreadsheet, MessageSquare, Users, CircleDot, FileText, Mail, BellRing } from 'lucide-react'
 import { apiService } from '../../services/api'
 import TarefaFormModal from './TarefaFormModal'
+import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
 import DependenciaBadge from './DependenciaBadge'
 import { useAuth } from '../../context/AuthContext'
 import { useProjetosFiltros, aplicarFiltrosGlobais, _projetosSession } from '../../context/ProjetosFiltrosContext'
@@ -908,6 +909,7 @@ export default function ProjetosDashboard() {
       const rows = await apiService.getDeliberacoes(tarefaId)
       setDeliberacoesPorTarefa(prev => ({ ...prev, [tarefaId]: rows }))
       setNovaDelib(prev => ({ ...prev, [tarefaId]: { data: hoje2, texto: '' } }))
+      await perguntarAvisoDeliberacao(tarefaId, { data: form.data || hoje2, texto: form.texto.trim() })
     } catch (err) { alert('Erro: ' + (err.message || String(err))) }
   }
 

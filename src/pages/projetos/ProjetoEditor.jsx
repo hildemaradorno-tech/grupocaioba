@@ -7,6 +7,7 @@ import { useProjetosFiltros } from '../../context/ProjetosFiltrosContext'
 import { clearProjetosCache } from '../../services/projetosCache'
 import { projLookups as _lookups } from '../../services/projLookups'
 import TarefaFormModal from './TarefaFormModal'
+import { perguntarAvisoDeliberacao } from './avisoDeliberacao'
 import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_PROJ = {
@@ -334,6 +335,7 @@ export default function ProjetoEditor() {
       const rows = await apiService.getDeliberacoes(tarefaId)
       setDelibsPor(prev => ({ ...prev, [tarefaId]: rows }))
       setNovaDelib(prev => ({ ...prev, [tarefaId]: { data: hoje, texto: '' } }))
+      await perguntarAvisoDeliberacao(tarefaId, { data: form.data || hoje, texto: form.texto.trim() })
     } catch (err) { alert('Erro: ' + err.message) }
   }
 

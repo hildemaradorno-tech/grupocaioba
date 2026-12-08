@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSessionState } from '../hooks/useSessionState'
 import { PlayCircle, Loader2, AlertTriangle, Save, X, ShieldCheck, Lock, ArrowUp, ArrowDown, ArrowUpDown, Trash2, ChevronRight, ChevronLeft, ChevronDown, FileDown, FileText, Calculator, Wallet, RefreshCw, CheckCircle2, BookOpen, Paperclip } from 'lucide-react'
@@ -251,6 +251,13 @@ const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100
 const TELA_PRESTADORES = 'Outras Caiobá'
 const telaComissaoDe = (empresa, cargo) => (cargo?.tipo_contratacao === 'PJ' ? TELA_PRESTADORES : empresa?.agrupamento_nome)
 
+// Lote de SETOR já fechado entre os que cruzam o período: o de datas iguais primeiro, senão o que
+// termina por último (a lista vem por periodo_fim desc). Casa por id ou, em lote antigo, pelo nome.
+const loteFechadoDoSetor = (fechados, setorId, setorNome, inicio, fim) => {
+  const doSetor = fechados.filter(l => !l.funcionario_id && ((setorId && l.setor_id === setorId) || (l.setor_nome || SEM_SETOR) === setorNome))
+  return doSetor.find(l => l.periodo_inicio === inicio && l.periodo_fim === fim) || doSetor[0] || null
+}
+
 const confereRetroativos = (c) => (Number(c?.politica?.conferir_retroativos_meses) || 0) > 0
   && c.politica.usa_faixa !== 'SIM' && !c.politica.prestacao_pj && !!c.fonte && !c.fonte._microwork
 // Colunas guardadas de cada título: identificador da Fonte (ex: LANCAMENTO) + colunas de detalhe.
@@ -353,6 +360,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   const periodoValido = periodoInicio && periodoFim && periodoInicio <= periodoFim && mesmoMes(periodoInicio, periodoFim)
   const periodoMesesDiferentes = periodoInicio && periodoFim && !mesmoMes(periodoInicio, periodoFim)
   const loteBloqueado = lote && lote.status !== 'RASCUNHO'
+  // Lote fechado com datas além das escolhidas (ex: 01 a 30 visto em 16 a 30): trava igual, mas não
+  // dá pra recalcular por aqui nem os liberados — só abrindo o período do próprio lote.
+  const loteForaDoPeriodo = !!lote && (lote.periodo_inicio < periodoInicio || lote.periodo_fim > periodoFim)
 
   // Boletos já lançados no mês (Regra PJ Coparticipação) — preenchem o campo de cada prestador.
   useEffect(() => {
@@ -497,10 +507,19 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         if (filtroFuncionarioId) {
           const loteIndividual = await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaSelecionadaId, setorSelecionadoId, filtroFuncionarioId)
             || await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, setorSelecionadoId, filtroFuncionarioId)
+            || (await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)).find(l => l.funcionario_id === filtroFuncionarioId)
+            || null
           if (!cancelado) {
             setLote(loteIndividual)
             if (loteIndividual) setRescisaoIndividual(!!loteIndividual.rescisao)
           }
+          return
+        }
+        // Lote do setor já fechado em qualquer data que cruze o período: trava, mesmo que exista um
+        // rascunho com as datas escolhidas.
+        const fechado = loteFechadoDoSetor(await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId), setorSelecionadoId, setorUnicoSelecionado, periodoInicio, periodoFim)
+        if (fechado) {
+          if (!cancelado) setLote(fechado)
           return
         }
         let loteAtual = setorSelecionadoId
@@ -664,13 +683,17 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       // calculados em fato_comissoes_calculadas não têm essas colunas direto, só via
       // funcionario_id). "Sem setor" é setor_ids vazio, não um id de verdade — não dá pra
       // comparar com .includes(setorSelecionadoId) (que aqui é null e nunca bateria com nada).
-      const funcionarioIds = filtroFuncionarioId ? [filtroFuncionarioId] : (dados?.funcionarios || [])
+      const fechadosPorFuncionario = new Set((await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)).flatMap(l => l.funcionarioIds))
+      const funcionarioIds = (filtroFuncionarioId ? [filtroFuncionarioId] : (dados?.funcionarios || [])
         .filter(f => {
           if (f.empresa_id !== empresaSelecionadaId) return false
           if (setorUnicoSelecionado === SEM_SETOR) return (f.setor_ids || []).length === 0
           return (f.setor_ids || []).includes(setorSelecionadoId)
         })
-        .map(f => f.id)
+        .map(f => f.id))
+        // Nunca apaga valor de quem já está num lote fechado (conferido/processado).
+        .filter(id => !fechadosPorFuncionario.has(id))
+      if (!lote && funcionarioIds.length === 0) throw new Error('Os valores deste período já estão num lote fechado e não podem ser excluídos por aqui.')
       await apiService.excluirHistoricoLote(lote?.id || null, periodoInicio, periodoFim, funcionarioIds)
       setLote(null)
       if (!filtroFuncionarioId) setLotesPorSetor(prev => ({ ...prev, [setorUnicoSelecionado]: null }))
@@ -1048,8 +1071,11 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
     ;(async () => {
       setCarregandoLotesSetores(true)
       try {
+        const fechados = await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
         const entradas = await Promise.all(setoresUnicos.map(async (nome) => {
           const setId = dados.setores.find(s => s.nome_setor === nome)?.id || null
+          const fechado = loteFechadoDoSetor(fechados, setId, nome, periodoInicio, periodoFim)
+          if (fechado) return [nome, fechado]
           const lote = setId ? (await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaSelecionadaId, setId) || await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, setId)) : null
           return [nome, lote]
         }))
@@ -1134,6 +1160,31 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   // Funcionário com lote individual no período → protegido no cálculo do setor.
   const lotesIndividuaisPorFuncionario = useMemo(() => new Map(lotesIndividuais.map(l => [l.funcionario_id, l])), [lotesIndividuais])
 
+  // Quem já está em lote fechado (do setor ou individual) que cruza o período: não entra em outro
+  // cálculo, pra não pagar duas vezes. funcionario_id -> [lotes]
+  const [lotesFechados, setLotesFechados] = useState([])
+  useEffect(() => {
+    if (!periodoValido || !empresaSelecionadaId) { setLotesFechados([]); return }
+    let cancelado = false
+    apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
+      .then(l => { if (!cancelado) setLotesFechados(l) })
+      .catch(err => { if (!cancelado) { setLotesFechados([]); setErro(err.message || String(err)) } })
+    return () => { cancelado = true }
+  }, [periodoValido, periodoInicio, periodoFim, empresaSelecionadaId, lote])
+  const fechadosPorFunc = useMemo(() => {
+    const mapa = new Map()
+    for (const l of lotesFechados) for (const id of l.funcionarioIds) mapa.set(id, [...(mapa.get(id) || []), l])
+    return mapa
+  }, [lotesFechados])
+  // Lote fechado dele que não é o que está aberto na tela.
+  const outroLoteFechado = useCallback((funcId) => (fechadosPorFunc.get(funcId) || []).find(l => l.id !== lote?.id) || null, [fechadosPorFunc, lote])
+  // Pode calcular: fora de outro lote fechado e, com o lote da tela fechado, só quem foi liberado.
+  const podeRecalcular = useCallback((c) => {
+    if (outroLoteFechado(c.func.id)) return false
+    if (!loteBloqueado) return true
+    return !loteForaDoPeriodo && (lote?.funcionarios_liberados_reprocessamento || []).includes(c.func.id)
+  }, [outroLoteFechado, loteBloqueado, loteForaDoPeriodo, lote])
+
   // Opções do seletor: quem tem comissão nesta empresa e esteve ativo em algum dia do período
   // (inclui desligados no período, sinalizados).
   const opcoesFuncionario = useMemo(() => {
@@ -1178,6 +1229,8 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
     const adicionarSeFechado = (empresaId, empresaNome, nomeSetor, loteFechado) => {
       const setor = dados.setores.find(s => s.nome_setor === nomeSetor)
       if (!loteFechado || loteFechado.status === 'RASCUNHO' || !setor?.id) return
+      // Lote com datas além das escolhidas: os valores dele não estão carregados neste período.
+      if (loteFechado.periodo_inicio < periodoInicio || loteFechado.periodo_fim > periodoFim) return
       if (setorSoVisualizacao(setor.id, comissaoNivelSetorEfetivo)) return
       opcoes.push({ key: `${empresaId}::${setor.id}`, empresaId, empresaNome, nomeSetor })
     }
@@ -1192,7 +1245,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       })
     }
     return opcoes.sort((a, b) => a.empresaNome.localeCompare(b.empresaNome, 'pt-BR') || a.nomeSetor.localeCompare(b.nomeSetor, 'pt-BR'))
-  }, [periodoValido, dados, filtroEmpresa, empresaSelecionadaId, setoresUnicos, lotesPorSetor, combinacoesEmpresaSetor, lotesTodasEmpresas, comissaoNivelSetorEfetivo])
+  }, [periodoValido, periodoInicio, periodoFim, dados, filtroEmpresa, empresaSelecionadaId, setoresUnicos, lotesPorSetor, combinacoesEmpresaSetor, lotesTodasEmpresas, comissaoNivelSetorEfetivo])
 
   const carregandoStatusPdf = filtroEmpresa ? carregandoLotesSetores : carregandoLotesTodasEmpresas
   const abrirModalExportar = () => {
@@ -1215,17 +1268,27 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   // fica vazio, o que já bloqueia Calcular/Salvar naturalmente (sem precisar checar loteBloqueado
   // à parte nos handlers/botões).
   const elegiveisFiltrados = useMemo(() => {
-    const base = candidatosFiltrados.filter(c => c.status === 'OK' && (filtroFuncionarioId || !lotesIndividuaisPorFuncionario.has(c.func.id)))
-    if (!loteBloqueado) return base
-    const liberados = new Set(lote?.funcionarios_liberados_reprocessamento || [])
-    return base.filter(c => liberados.has(c.func.id))
-  }, [candidatosFiltrados, loteBloqueado, lote, filtroFuncionarioId, lotesIndividuaisPorFuncionario])
+    return candidatosFiltrados.filter(c => c.status === 'OK' && (filtroFuncionarioId || !lotesIndividuaisPorFuncionario.has(c.func.id)) && podeRecalcular(c))
+  }, [candidatosFiltrados, podeRecalcular, filtroFuncionarioId, lotesIndividuaisPorFuncionario])
+
+  // Setor fechado: quem é do setor e ficou de fora do lote — pode ter um lote individual.
+  const foraDoLote = useMemo(() => {
+    if (!loteBloqueado || lote.funcionario_id || filtroFuncionarioId || !lotesFechados.some(l => l.id === lote.id)) return []
+    const porFunc = new Map()
+    for (const c of candidatosFiltrados) {
+      if (c.status !== 'OK' || fechadosPorFunc.has(c.func.id) || lotesIndividuaisPorFuncionario.has(c.func.id)) continue
+      porFunc.set(c.func.id, c.func)
+    }
+    return [...porFunc.values()]
+  }, [loteBloqueado, lote, lotesFechados, filtroFuncionarioId, candidatosFiltrados, fechadosPorFunc, lotesIndividuaisPorFuncionario])
+  // Funcionário escolhido que já está em outro lote fechado (motivo do bloqueio na tela).
+  const loteFechadoDoEscolhido = filtroFuncionarioId ? outroLoteFechado(filtroFuncionarioId) : null
 
   // Quem está de férias o período inteiro não entra no cálculo de verdade (não tem Base pra
   // apurar) — mas "Calcular" ainda grava uma linha zerada pra esses, só pra ficar registrado
   // que a pessoa estava de férias naquele mês (em vez de simplesmente não existir nenhum
   // registro salvo pra ela).
-  const feriasParaZerar = useMemo(() => candidatosFiltrados.filter(c => c.status === 'FERIAS_MES_INTEIRO' && (filtroFuncionarioId || !lotesIndividuaisPorFuncionario.has(c.func.id))), [candidatosFiltrados, filtroFuncionarioId, lotesIndividuaisPorFuncionario])
+  const feriasParaZerar = useMemo(() => candidatosFiltrados.filter(c => c.status === 'FERIAS_MES_INTEIRO' && (filtroFuncionarioId || !lotesIndividuaisPorFuncionario.has(c.func.id)) && podeRecalcular(c)), [candidatosFiltrados, podeRecalcular, filtroFuncionarioId, lotesIndividuaisPorFuncionario])
 
   // Prestador PJ (tem Regra PJ): não gera TXT — depois do Conferido DP fica "Aguardando Nota Fiscal",
   // igual ao Processamento de Comissões. Lote PJ = todos os funcionários na tela com Regra PJ.
@@ -1297,6 +1360,12 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
     const res = valoresPorFuncionario[chaveLinha(c)]
     const calculado = !!res
     if (liberado) return { label: 'Aguardando Reprocessamento', className: 'bg-amber-100 text-amber-700' }
+    const fechadoDele = outroLoteFechado(c.func.id) || (!calculado && fechadosPorFunc.get(c.func.id)?.[0])
+    if (fechadoDele) {
+      return fechadoDele.status === 'PROCESSADO' ? { label: 'Processado', className: 'bg-emerald-100 text-emerald-700' }
+        : fechadoDele.status === 'CONFERIDO' ? { label: 'Aguardando DP', className: 'bg-blue-100 text-blue-700' }
+        : { label: 'Aguardando Processamento', className: 'bg-indigo-100 text-indigo-700' }
+    }
     if (!calculado) return { label: 'Pendente', className: 'bg-slate-100 text-slate-500' }
     // Regra por % de Meta sem meta cadastrada pro funcionário/mês: fica visivelmente diferente
     // de "Pendente" (nunca foi calculado) — aqui já foi calculado, só falta a Meta pra resolver.
@@ -2090,7 +2159,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
     // (elegiveisFiltrados já filtra isso) — o resto continua intocado.
     const candidatosParaSalvar = loteBloqueado
       ? elegiveisFiltrados
-      : candidatosFiltrados.filter(c => filtroFuncionarioId || !lotesIndividuaisPorFuncionario.has(c.func.id))
+      : candidatosFiltrados.filter(c => (filtroFuncionarioId || !lotesIndividuaisPorFuncionario.has(c.func.id)) && podeRecalcular(c))
     const comValor = (c) => (c.status === 'OK' || c.status === 'FERIAS_MES_INTEIRO') && valoresPorFuncionario[chaveLinha(c)] && !valoresPorFuncionario[chaveLinha(c)].semMeta
     const parcialComissao = filtroComissoes.length > 0
     const registrosSemLote = candidatosParaSalvar
@@ -2138,15 +2207,19 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       // Resolve/cria o lote ANTES de salvar os valores, pra já gravar o lote_id em cada
       // registro — sem isso, fato_comissoes_calculadas fica sem saber a qual lote pertence
       // (quebra a seleção/o reprocessamento em Histórico de Comissões).
-      // Cálculo individual: se ele já foi salvo num lote de setor que passou do Rascunho, não tira
-      // os valores de lá (o gerente/DP já conferiu) — precisa liberar o reprocessamento antes.
-      if (filtroFuncionarioId && !loteBloqueado) {
-        const salvosDele = (await apiService.getComissoesCalculadas(periodoInicio, periodoFim))
-          .filter(r => r.funcionario_id === filtroFuncionarioId && r.lote_id && r.lote_id !== lote?.id)
-        const outrosLotes = await apiService.getLotesPorIds([...new Set(salvosDele.map(r => r.lote_id))])
-        const travado = outrosLotes.find(l => l.status !== 'RASCUNHO')
+      // Reconfere no banco antes de gravar (outra pessoa pode ter fechado um lote enquanto a tela
+      // estava aberta): setor fechado não ganha outro lote, e quem já está num lote fechado que
+      // cruza o período não é salvo de novo.
+      if (!loteBloqueado) {
+        const fechadosAgora = await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
+        const doLote = (l) => `${l.setor_nome || ''}, ${fmtData(l.periodo_inicio)} a ${fmtData(l.periodo_fim)}`
+        const setorFechado = !filtroFuncionarioId && loteFechadoDoSetor(fechadosAgora, setorSelecionadoId, setorUnicoSelecionado, periodoInicio, periodoFim)
+        if (setorFechado) throw new Error(`o setor já tem lote fechado (${doLote(setorFechado)}). Para quem ficou de fora, escolha o funcionário e gere um lote individual.`)
+        const idsSalvar = new Set(registrosSemLote.map(r => r.funcionario_id))
+        const travado = fechadosAgora.find(l => l.funcionarioIds.some(id => idsSalvar.has(id)))
         if (travado) {
-          throw new Error(`este funcionário já está no lote do setor ${travado.setor_nome || ''} (${travado.status === 'PROCESSADO' ? 'Processado' : travado.status === 'CONFERIDO_DP' ? 'Conferido pelo DP' : 'Conferido'}). Libere o reprocessamento dele em Processamento de Comissões antes do cálculo individual.`)
+          const nomes = travado.funcionarioIds.filter(id => idsSalvar.has(id)).map(id => dados?.funcionarios.find(f => f.id === id)?.nome_funcionario).filter(Boolean).join(', ')
+          throw new Error(`${nomes} já está num lote fechado (${doLote(travado)}). Para corrigir, libere o reprocessamento em Processamento de Comissões.`)
         }
       }
       let loteAtualizado
@@ -2556,10 +2629,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
           {/* APROVAÇÃO — Gerente confere, RH processa p/ pagamento e autoriza reprocessamento */}
           {periodoValido && (
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-indigo-500" />
-                  <span className="text-sm font-bold text-slate-900">Etapas do Processamento</span>
+              <div className="flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 border-b border-slate-200">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                  <span className="flex items-center gap-2 text-sm font-bold text-slate-900"><ShieldCheck className="h-4 w-4 text-indigo-500" /> Etapas do Processamento</span>
                   {lote && etapaNfLote && (
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_NF_PRESTADOR[etapaNfLote].className}`}>{STATUS_NF_PRESTADOR[etapaNfLote].label}</span>
                   )}
@@ -2583,9 +2655,16 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                       Responsável: <strong className="text-slate-600 font-semibold">{responsaveisPorSetor[setorSelecionadoId][empresaSelecionadaId].join(', ')}</strong>
                     </span>
                   )}
+                  {/* Quem conferiu/processou fica na linha do título. */}
+                  {!carregandoLote && lote?.conferido_em && (
+                    <span className="text-[11px] text-slate-500">Conferido por <strong className="text-slate-700">{lote.conferido_por}</strong> em {new Date(lote.conferido_em).toLocaleString('pt-BR')}</span>
+                  )}
+                  {!carregandoLote && lote?.processado_em && (
+                    <span className="text-[11px] text-slate-500">Processado por <strong className="text-slate-700">{lote.processado_por}</strong> em {new Date(lote.processado_em).toLocaleString('pt-BR')}</span>
+                  )}
                 </div>
                 {lote && (
-                  <button onClick={toggleHistoricoLote} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors">
+                  <button onClick={toggleHistoricoLote} className="shrink-0 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors">
                     {mostrarHistoricoLote ? 'Ocultar histórico' : 'Ver histórico'}
                   </button>
                 )}
@@ -2595,25 +2674,22 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                   <p className="text-xs text-slate-400 flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Verificando período...</p>
                 ) : (
                   <>
-                    {lote && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                        {lote.conferido_em && (
-                          <span>Conferido por <strong className="text-slate-700">{lote.conferido_por}</strong> em {new Date(lote.conferido_em).toLocaleString('pt-BR')}</span>
-                        )}
-                        {lote.processado_em && (
-                          <span>Processado por <strong className="text-slate-700">{lote.processado_por}</strong> em {new Date(lote.processado_em).toLocaleString('pt-BR')}</span>
-                        )}
-                      </div>
-                    )}
-                    {/* Lote já conferido (ou além): aviso logo abaixo de "Conferido por ..." (saiu da
-                        área dos filtros). Com funcionários liberados, diz quantos ficam recalculáveis. */}
-                    {loteBloqueado && (
+                    {loteFechadoDoEscolhido && (
                       <p className="flex items-center gap-1.5 text-[11px] text-amber-600">
                         <Lock className="h-3 w-3 shrink-0" />
-                        {elegiveisFiltrados.length > 0
-                          ? `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — só ${elegiveisFiltrados.length} funcionário(s) liberado(s) pra reprocessamento em Processamento de Comissões ficam recalculáveis agora.`
-                          : `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — peça ao RH/DP pra liberar o reprocessamento antes de recalcular.`}
+                        Este funcionário já está num lote fechado ({loteFechadoDoEscolhido.setor_nome ? `${loteFechadoDoEscolhido.setor_nome}, ` : ''}{fmtData(loteFechadoDoEscolhido.periodo_inicio)} a {fmtData(loteFechadoDoEscolhido.periodo_fim)}) — o lote individual é só para quem ficou de fora.
                       </p>
+                    )}
+                    {foraDoLote.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                        <span>Ficou de fora do lote — clique para gerar um lote individual:</span>
+                        {foraDoLote.map(f => (
+                          <button key={f.id} type="button" onClick={() => selecionarFuncionario(f.id)}
+                            className="px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100">
+                            {f.nome_funcionario}
+                          </button>
+                        ))}
+                      </div>
                     )}
 
                     {/* Sequência: Calcular Comissões -> Salvar Comissões -> Comissões Conferidas ->
@@ -2740,7 +2816,18 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                           )}
                         </>
                       )}
-                      {podeExcluir && (lote ? lote.status === 'RASCUNHO' : salvo) && (
+                      {/* Aviso de lote fechado na linha dos botões. Com liberados, diz quantos ficam recalculáveis. */}
+                      {loteBloqueado && (
+                        <span className="flex flex-1 min-w-[180px] items-center gap-1.5 text-[11px] leading-tight text-amber-600">
+                          <Lock className="h-3 w-3 shrink-0" />
+                          {loteForaDoPeriodo
+                            ? `Já existe lote fechado de ${fmtData(lote.periodo_inicio)} a ${fmtData(lote.periodo_fim)}, que inclui estas datas. Para ver os valores, escolha esse período.`
+                            : elegiveisFiltrados.length > 0
+                            ? `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — só ${elegiveisFiltrados.length} funcionário(s) liberado(s) pra reprocessamento em Processamento de Comissões ficam recalculáveis agora.`
+                            : `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — peça ao RH/DP pra liberar o reprocessamento antes de recalcular.`}
+                        </span>
+                      )}
+                      {podeExcluir && !loteFechadoDoEscolhido && (lote ? lote.status === 'RASCUNHO' : salvo) && (
                         <button
                           onClick={handleExcluirHistorico}
                           disabled={!filtroEmpresa || !setorUnicoSelecionado || processandoAcao === 'excluir' || setorSomenteVisualizacao}

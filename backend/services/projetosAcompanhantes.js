@@ -4,6 +4,7 @@
  * e-mail no cadastro de Responsáveis) de quem quer saber das atualizações da tarefa.
  * Ao salvar a tarefa no formulário, o portal pergunta (janela) se envia o e-mail; se sim, chama
  * avisarAcompanhantes com a lista do que mudou.
+ * Deliberação nova na tarefa usa o mesmo envio, com o texto digitado no corpo (07/12/2026).
  * Recebem exatamente os marcados (inclusive responsáveis do projeto e quem fez a alteração).
  */
 import { getSupabaseAdmin } from './supabaseAdmin.js'
@@ -14,6 +15,23 @@ const textoPlano = (s) => String(s ?? '').replace(/\*\*?|__|~~/g, '')
 const STATUS_LABEL = { mapeado: 'Mapeado', programado: 'Programado', em_andamento: 'Em Andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }
 const dataBr = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—')
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+// Barra de progresso em tabela com larguras fixas: o Outlook ignora largura/altura de <div>.
+function barraProgresso(valor) {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(valor) || 0)))
+  const total = 200
+  const cheio = Math.round((total * pct) / 100)
+  const cor = pct === 100 ? '#0f766e' : '#2563eb'
+  const parte = (largura, fundo) => (largura > 0
+    ? `<td width="${largura}" height="10" bgcolor="${fundo}" style="width:${largura}px;height:10px;background:${fundo};font-size:1px;line-height:10px;padding:0">&nbsp;</td>` : '')
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 8px">
+          <tr>
+            <td style="padding:0 8px 0 0"><strong>Progresso:</strong></td>
+            <td style="padding:0"><table role="presentation" width="${total}" cellpadding="0" cellspacing="0" border="0" style="width:${total}px;border-collapse:collapse"><tr>${parte(cheio, cor)}${parte(total - cheio, '#e2e8f0')}</tr></table></td>
+            <td style="padding:0 0 0 8px"><strong>${pct}%</strong></td>
+          </tr>
+        </table>`
+}
 
 // Opções do seletor: usuários ativos com e-mail + responsáveis do cadastro de Projetos que não têm
 // login no portal (proj_responsaveis sem usuario_id; e-mail do próprio cadastro, pode faltar).
@@ -37,15 +55,17 @@ export async function opcoesAcompanhar() {
 /**
  * Envia o e-mail da atualização aos acompanhantes elegíveis.
  * alteracoes: [{ campo, de, para }] (montado na tela comparando antes × depois); nova: tarefa recém-criada.
+ * deliberacao: { data, texto } recém-incluída; acompanhantesIds: seleção do formulário ainda não salva.
+ * simular: não envia, só devolve quem receberia (destinatarios) e quem está sem e-mail (sem_email).
  */
-export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = false, usuarioEmail }) {
+export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = false, deliberacao = null, acompanhantesIds = null, simular = false, usuarioEmail }) {
   const s = getSupabaseAdmin()
   const { data: t, error } = await s.from('proj_tarefas')
     .select('id, nome, projeto_id, responsavel_nome, status_kanban, data_inicio, data_fim, progresso_pct, acompanhantes_ids, proj_projetos(id, nome, responsavel_id, responsavel_nome, responsavel2_id, responsavel2_nome)')
     .eq('id', tarefaId).maybeSingle()
   if (error) throw error
   if (!t) throw new Error('Tarefa não encontrada.')
-  const ids = t.acompanhantes_ids || []
+  const ids = acompanhantesIds || t.acompanhantes_ids || []
   if (!ids.length) return { enviados: 0, destinatarios: [] }
 
   const { data: usuariosLogin } = await s.from('usuarios').select('id, nome, nome_completo, email, ativo').in('id', ids)
@@ -74,8 +94,19 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
     vistos.add(em)
     return true
   })
+  const nomeDe = (u) => u.nome_completo || u.nome || u.email
+  if (simular) {
+    return {
+      enviados: 0,
+      destinatarios: destinatarios.map(nomeDe),
+      sem_email: usuarios.filter(u => u.ativo !== false && !u.email).map(nomeDe),
+    }
+  }
   if (!destinatarios.length) return { enviados: 0, destinatarios: [] }
 
+  const titulo = deliberacao ? 'Nova deliberação' : nova ? 'Nova tarefa' : 'Tarefa atualizada'
+  const icone = deliberacao ? '💬' : nova ? '🆕' : '✏️'
+  const rotuloAutor = deliberacao ? 'Incluída' : nova ? 'Criada' : 'Alterada'
   const projeto = t.proj_projetos
   const nomeTarefa = textoPlano(t.nome)
   const link = `${PORTAL_URL}/projetos/detalhe/${t.projeto_id}`
@@ -89,7 +120,7 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
   const html = `
     <div style="font-family:sans-serif;max-width:640px;margin:0 auto;color:#1e293b">
       <div style="background:#2563eb;color:#fff;padding:16px 24px;border-radius:8px 8px 0 0">
-        <h2 style="margin:0;font-size:18px">${nova ? '🆕 Nova tarefa' : '✏️ Tarefa atualizada'}</h2>
+        <h2 style="margin:0;font-size:18px">${icone} ${titulo}</h2>
       </div>
       <div style="background:#fff;border:1px solid #e2e8f0;border-top:none;padding:20px 24px;border-radius:0 0 8px 8px">
         <p style="margin:0 0 8px"><strong>Projeto:</strong> ${esc(projeto?.nome || '—')}</p>
@@ -98,7 +129,13 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
         <p style="margin:0 0 8px"><strong>Data início:</strong> ${esc(dataBr(t.data_inicio))}</p>
         <p style="margin:0 0 8px"><strong>Data término:</strong> ${esc(dataBr(t.data_fim))}</p>
         <p style="margin:0 0 8px"><strong>Status:</strong> ${esc(STATUS_LABEL[t.status_kanban] || t.status_kanban || '—')}</p>
-        <p style="margin:0 0 16px"><strong>${nova ? 'Criada' : 'Alterada'} por:</strong> ${esc(autorNome)}</p>
+        ${barraProgresso(t.status_kanban === 'concluido' ? 100 : t.progresso_pct)}
+        <p style="margin:0 0 16px"><strong>${rotuloAutor} por:</strong> ${esc(autorNome)}</p>
+        ${deliberacao ? `
+          <div style="background:#f1f5f9;border-left:4px solid #2563eb;padding:12px 16px;margin:0 0 16px">
+            <p style="margin:0 0 6px;font-size:12px;color:#64748b"><strong>Deliberação de ${esc(dataBr(deliberacao.data))}</strong></p>
+            <p style="margin:0;font-size:14px;line-height:1.5">${esc(deliberacao.texto).replace(/\r?\n/g, '<br>')}</p>
+          </div>` : ''}
         ${linhas ? `
           <table style="width:100%;border-collapse:collapse;font-size:13px;margin:0 0 16px">
             <tr style="background:#f1f5f9;text-align:left"><th style="padding:6px 8px">Campo</th><th style="padding:6px 8px">Antes</th><th style="padding:6px 8px">Agora</th></tr>
@@ -113,13 +150,13 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
   const erros = []
   for (const u of destinatarios) {
     try {
-      await enviarEmail({ to: u.email, subject: `[Projetos] ${nova ? 'Nova tarefa' : 'Tarefa atualizada'}: ${nomeTarefa}`, html })
+      await enviarEmail({ to: u.email, subject: `[Projetos] ${titulo}: ${nomeTarefa}`, html })
       enviados++
     } catch (err) {
       erros.push({ email: u.email, erro: err.message })
       console.error(`[Projetos] Acompanhantes: erro para "${u.email}":`, err.message)
     }
   }
-  console.log(`[Projetos] Atualização da tarefa "${nomeTarefa}" enviada a ${enviados} acompanhante(s) por ${usuarioEmail || '?'}.`)
-  return { enviados, erros, destinatarios: destinatarios.map(u => u.nome_completo || u.nome || u.email) }
+  console.log(`[Projetos] ${titulo} — "${nomeTarefa}" enviada a ${enviados} acompanhante(s) por ${usuarioEmail || '?'}.`)
+  return { enviados, erros, destinatarios: destinatarios.map(nomeDe) }
 }

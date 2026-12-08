@@ -31,10 +31,11 @@ const ESTILO = {
 let enfileirar = null
 
 // Pergunta no visual do portal. Sem o AvisoGlobal montado (não deve acontecer), cai no confirm nativo.
-export function confirmar(mensagem) {
+// textoCancelar (opcional): troca o rótulo do botão Cancelar (ex.: 'Não enviar').
+export function confirmar(mensagem, { textoCancelar } = {}) {
   const texto = String(mensagem ?? '')
   if (!enfileirar) return Promise.resolve(window.confirm(texto))
-  return new Promise(resolver => enfileirar({ texto, confirmar: true, resolver }))
+  return new Promise(resolver => enfileirar({ texto, confirmar: true, textoCancelar, resolver }))
 }
 
 export default function AvisoGlobal() {
@@ -84,7 +85,7 @@ export default function AvisoGlobal() {
         <div className="flex justify-end gap-2 px-5 py-3 bg-slate-50 border-t border-slate-100">
           {atual.confirmar ? (
             <>
-              <button onClick={() => responder(false)} className="px-4 py-1.5 rounded-md text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100">Cancelar</button>
+              <button onClick={() => responder(false)} className="px-4 py-1.5 rounded-md text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100">{atual.textoCancelar || 'Cancelar'}</button>
               <button autoFocus onClick={() => responder(true)}
                 className={`px-5 py-1.5 rounded-md text-sm font-semibold text-white ${destrutiva ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
                 {destrutiva ? 'Sim, continuar' : 'Confirmar'}
