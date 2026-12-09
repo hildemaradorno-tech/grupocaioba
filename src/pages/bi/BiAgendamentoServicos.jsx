@@ -402,7 +402,9 @@ function GaugeMeta({ label, valor, meta, info, menorMelhor }) {
 const ABA_CONTATOS = 'Contatos Gerados'
 // Campanhas Geradas (25/11/2026): a antiga tabela "Campanhas por data de geração" da aba Por Campanhas, agora como aba.
 const ABA_CAMP_GERADAS = 'Campanhas Geradas'
-const ABAS = ['Por Campanhas', 'Por Data Agendamento', 'Por Data da O.S.', ABA_CAMP_GERADAS, ABA_CONTATOS]
+// Calculadora das 3 datas do filtro do Dealer.net para trazer os clientes a agendar (passagem anterior)
+const ABA_DATAS = 'Geração de Campanhas'
+const ABAS = ['Por Campanhas', 'Por Data Agendamento', 'Por Data da O.S.', ABA_CAMP_GERADAS, ABA_CONTATOS, ABA_DATAS]
 // Passagens: O.S. abertas e agendamentos; Por Data Agendamento: agenda pela data do agendamento e o que aconteceu; Campanhas: painel de cards/velocímetros; Visão Período: gráficos mensais.
 const ABA_PASSAGENS = 'Por Data da O.S.'
 const ABA_AGENDAMENTOS = 'Por Data Agendamento'
@@ -415,7 +417,7 @@ const EMPRESA_DA_SIGLA = {
   TLG: 'CAIOBA TRUCKS - TRES LAGOAS',
   CPD: 'CAIOBA TRUCKS - CHAPADAO',
 }
-const ICONE_ABA = { [ABA_CAMPANHAS]: Megaphone, [ABA_AGENDAMENTOS]: CalendarCheck, [ABA_PASSAGENS]: Wrench, [ABA_CONTATOS]: ListChecks, [ABA_CAMP_GERADAS]: Table2 }
+const ICONE_ABA = { [ABA_DATAS]: Calendar, [ABA_CAMPANHAS]: Megaphone, [ABA_AGENDAMENTOS]: CalendarCheck, [ABA_PASSAGENS]: Wrench, [ABA_CONTATOS]: ListChecks, [ABA_CAMP_GERADAS]: Table2 }
 // Botões do cabeçalho (Atualizar, Metas, Manual): brancos, como no BI Possibilidades.
 const BOTAO_CABECALHO = 'flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
 
@@ -638,6 +640,392 @@ function TabelaPorData({ titulo, colunas, linhas, total, vazio, onClose, inline 
 }
 const fmtData = (d) => (d ? d.split('-').reverse().join('/') : 'Total')
 const taxa = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
+// ── Aba "Geração de Campanhas" ─────────────────────────────────────────────────────────────────────────────
+// Calcula as 3 datas do filtro de O.S. no Dealer.net (tabela OS, coluna Data de Criação) que trazem os clientes
+// que devem ser agendados — mesma conta da planilha:
+//   Data inicial = data da campanha  − Passagem anterior (dias)   → Condição "MAIOR OU IGUAL A"
+//   Data final   = Data inicial + Range (dias)                      → Condição "MENOR OU IGUAL A"
+//   Restrição    = dia seguinte à Data final                        → Restrição "MAIOR OU IGUAL A" (tira quem já voltou)
+// Passagem anterior e Range ficam guardados neste navegador.
+const CHAVE_DATAS_AG = 'bi_agendamento_datas_agendar'
+const isoHoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const somaDiasIso = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const brDe = (iso) => (iso ? iso.split('-').reverse().join('/') : '—')
+
+// Janela do botão Histórico (aba Geração de Campanhas): as gerações gravadas em bi_agendamento_geracoes,
+// mais recente primeiro (até 200).
+function JanelaHistoricoGeracoes({ onClose }) {
+  const [linhas, setLinhas] = useState(null)
+  const [erro, setErro] = useState('')
+  // Gerado por: o banco guarda o e-mail; a tela mostra o nome do usuário do sistema (cadastro de Usuários).
+  const [nomePorEmail, setNomePorEmail] = useState(new Map())
+  useEffect(() => {
+    apiService.getBiAgendamentoGeracoes().then(setLinhas).catch(e => { setErro(e.message || String(e)); setLinhas([]) })
+    apiService.getUsuarios()
+      .then(us => setNomePorEmail(new Map((us || []).filter(u => u.email).map(u => [u.email.toLowerCase(), u.nome || u.nome_completo || u.email]))))
+      .catch(() => {})
+  }, [])
+  const br = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
+  const colunas = [
+    ['Gerado em', l => new Date(l.gerado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+    ['Gerado por', l => (l.gerado_por ? nomePorEmail.get(l.gerado_por.toLowerCase()) || l.gerado_por : '—')],
+    ['Data da campanha', l => br(l.data_campanha)],
+    ['Clientes que passaram a mais de (Dias)', l => l.passagem_anterior_dias],
+    ['Range (dias)', l => l.range_dias],
+    ['Data inicial', l => br(l.data_inicial)],
+    ['Data final', l => br(l.data_final)],
+    ['Restrição', l => br(l.data_restricao)],
+    ['Data Inicial Distribuição', l => `${br(l.data_inicial_distribuicao)} ${String(l.hora_distribuicao || '').slice(0, 5)}`.trim()],
+    ['Intervalo (Minutos)', l => l.intervalo_minutos],
+    ['Agendador', l => l.agendador_funcionario],
+  ]
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-7xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+          <p className="text-sm font-bold text-slate-900 flex items-center gap-2"><ListChecks className="h-4 w-4 text-emerald-600" /> Histórico de gerações de campanhas</p>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="overflow-auto p-4">
+          {linhas === null ? <p className="text-[11px] text-slate-400">Carregando...</p>
+            : erro ? <p className="text-[11px] text-red-600">Não foi possível ler o histórico: {erro}</p>
+            : !linhas.length ? <p className="text-[11px] text-slate-400">Nenhuma geração gravada ainda.</p>
+            : (
+              <table className="w-full text-[11px] text-slate-700">
+                <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 sticky top-0">
+                  <tr>{colunas.map(([t]) => <th key={t} className="text-left font-bold px-2 py-1.5 whitespace-nowrap">{t}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {linhas.map(l => (
+                    <tr key={l.id} className="hover:bg-slate-50">
+                      {colunas.map(([t, f]) => <td key={t} className="px-2 py-1.5 whitespace-nowrap">{f(l)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+// Campo do Agendador com busca: digitar filtra os funcionários (nome ou empresa, sem acento e sem maiúsculas);
+// clicar ou Enter escolhe; Esc fecha. Campo vazio = nenhum escolhido.
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+function BuscaAgendador({ agendadores, valor, onEscolher, className }) {
+  const escolhido = agendadores.find(a => a.id === valor)
+  const rotulo = (a) => `${a.nome}${a.empresa ? ` — ${a.empresa}` : ''}`
+  const [texto, setTexto] = useState('')
+  const [aberto, setAberto] = useState(false)
+  const [marcado, setMarcado] = useState(0)
+  useEffect(() => { setTexto(escolhido ? rotulo(escolhido) : '') }, [valor, escolhido?.id])
+  const termo = semAcento(texto)
+  const lista = (aberto && escolhido && texto === rotulo(escolhido) ? agendadores : agendadores.filter(a => semAcento(rotulo(a)).includes(termo))).slice(0, 50)
+  const escolher = (a) => { onEscolher(a.id); setTexto(rotulo(a)); setAberto(false) }
+  return (
+    <div className="relative">
+      <input type="text" value={texto} placeholder="Buscar funcionário..."
+        onFocus={e => { setAberto(true); setMarcado(0); e.target.select() }}
+        onBlur={() => setTimeout(() => { setAberto(false); setTexto(escolhido ? rotulo(escolhido) : '') }, 150)}
+        onChange={e => { setTexto(e.target.value); setAberto(true); setMarcado(0); if (!e.target.value) onEscolher('') }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setMarcado(m => Math.min(m + 1, lista.length - 1)) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setMarcado(m => Math.max(m - 1, 0)) }
+          else if (e.key === 'Enter' && lista[marcado]) { e.preventDefault(); escolher(lista[marcado]) }
+          else if (e.key === 'Escape') setAberto(false)
+        }}
+        className={className} />
+      {aberto && (
+        <div className="absolute z-30 mt-1 w-full max-h-60 overflow-auto rounded-md border border-slate-200 bg-white shadow-lg text-xs">
+          {lista.length ? lista.map((a, i) => (
+            <button key={a.id} type="button" onMouseDown={e => { e.preventDefault(); escolher(a) }} onMouseEnter={() => setMarcado(i)}
+              className={`block w-full text-left px-2.5 py-1.5 ${i === marcado ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700'} ${a.id === valor ? 'font-semibold' : ''}`}>
+              {a.nome}{a.empresa && <span className="text-slate-400"> — {a.empresa}</span>}
+            </button>
+          )) : <p className="px-2.5 py-2 text-slate-400">Nenhum funcionário encontrado.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpresa = () => true }) {
+  const salvo = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_DATAS_AG) || '{}') } catch { return {} } })()
+  const [referencia, setReferencia] = useState(isoHoje())
+  // Data Inicial Distribuição: digitada pelo usuário; vai no Excel do botão Gerar campanhas (coluna própria).
+  const [distribuicao, setDistribuicao] = useState(isoHoje())
+  // Hora da distribuição (padrão 08:00): no Excel vai junto com a data, numa célula de data "dd/mm/aaaa hh:mm".
+  const [horaDistribuicao, setHoraDistribuicao] = useState('08:00')
+  const horaOk = /^([01]\d|2[0-3]):[0-5]\d$/.test(horaDistribuicao)
+  // Intervalo (Minutos): digitado; vai no Excel (coluna própria) e fica guardado neste navegador.
+  // Padrão 10 minutos; o usuário pode alterar (o valor alterado fica guardado neste navegador).
+  const [intervalo, setIntervalo] = useState(String(salvo.intervalo === undefined || salvo.intervalo === '' ? 10 : salvo.intervalo))
+  const nIntervalo = Number(intervalo)
+  const intervaloOk = intervalo !== '' && Number.isInteger(nIntervalo) && nIntervalo >= 0
+  // Agendador: funcionários ATIVOS do cadastro de Funcionários, só das empresas do seletor Empresas do cabeçalho
+  // (vazio = todas as liberadas ao usuário). O nome do funcionário vai no Excel.
+  const [funcionarios, setFuncionarios] = useState([])
+  const [agendadorId, setAgendadorId] = useState('')
+  useEffect(() => {
+    apiService.getFuncionarios()
+      .then(l => setFuncionarios((l || []).filter(f => f.ativo !== false && !f.data_demissao && f.nome_funcionario)))
+      .catch(() => setFuncionarios([]))
+  }, [])
+  // Só cargos ligados ao agendamento (pedido do usuário, 09/12/2026): o nome do cargo contém "agendamento",
+  // "agendador" ou "gerente de qualidade" (sem acento e sem maiúsculas).
+  const CARGOS_AGENDADOR = ['agendamento', 'agendador', 'gerente de qualidade']
+  const agendadores = useMemo(() => funcionarios
+    .filter(f => CARGOS_AGENDADOR.some(c => semAcento(f.cargo_nome).includes(c)))
+    .filter(f => permiteEmpresa(f.empresa_id) && (!empresasSel.length || empresasSel.includes(f.empresa_id)))
+    .map(f => ({ id: f.id, nome: f.nome_funcionario, empresa: f.empresa_nome || '' })),
+  [funcionarios, empresasSel, permiteEmpresa])
+  // Trocou as empresas e o escolhido saiu da lista: limpa.
+  useEffect(() => { if (agendadorId && !agendadores.some(a => a.id === agendadorId)) setAgendadorId('') }, [agendadores, agendadorId])
+  const usuario = agendadores.find(a => a.id === agendadorId)?.nome || '' // nome do funcionário (vai no Excel)
+  const [passagem, setPassagem] = useState(String(salvo.passagem ?? 60))
+  const [range, setRange] = useState(String(salvo.range ?? 7))
+  const [copiado, setCopiado] = useState(null)
+  useEffect(() => {
+    try { localStorage.setItem(CHAVE_DATAS_AG, JSON.stringify({ passagem: Number(passagem) || 0, range: Number(range) || 0, intervalo })) } catch {}
+  }, [passagem, range, intervalo])
+
+  const nPass = Number(passagem), nRange = Number(range)
+  const valido = referencia && Number.isInteger(nPass) && nPass >= 0 && Number.isInteger(nRange) && nRange >= 0
+  const inicial = valido ? somaDiasIso(referencia, -nPass) : null
+  const final = valido ? somaDiasIso(inicial, nRange) : null
+  const restricao = valido ? somaDiasIso(final, 1) : null
+
+  // Botão Gerar: grava no SharePoint (Agendamentos - CRM › GERACAO DE CAMPANHAS › Geracao_Campanhas_Datas.xlsx)
+  // o Excel com as 3 linhas da tabela, para o Robert Automation ler. Cada Gerar substitui o arquivo anterior.
+  const [gerando, setGerando] = useState(false)
+  const [avisoGerar, setAvisoGerar] = useState(null) // { ok, texto }
+  const [historicoAberto, setHistoricoAberto] = useState(false)
+  // Verificação antes de gerar (pedido do usuário, 09/12/2026), com as campanhas já lidas (RCR038 + RCR017 + ROF037):
+  //  • campanha já gerada no dia da Data Inicial Distribuição;
+  //  • contatos a realizar (não agendados e sem contato encerrado) nas campanhas dos 30 dias antes dessa data —
+  //    a mesma janela em que um contato ainda pode virar agendamento.
+  const verificacao = useMemo(() => {
+    if (!campanhas || !distribuicao) return null
+    const desde = somaDiasIso(distribuicao, -30)
+    const doDia = campanhas.filter(r => r.data === distribuicao)
+    const recentes = agendamentoUmaVez(campanhas.filter(r => r.data && r.data >= desde && r.data <= distribuicao))
+    const porDia = {}
+    recentes.filter(r => !r.agendamento && !r.contato_realizado).forEach(r => { porDia[r.data] = (porDia[r.data] || 0) + 1 })
+    const dias = Object.entries(porDia).sort((a, b) => a[0].localeCompare(b[0]))
+    return {
+      campanhasDoDia: new Set(doDia.map(r => r.id_campanha_execucao)).size,
+      contatosDoDia: doDia.length,
+      aRealizar: dias.reduce((t, [, n]) => t + n, 0),
+      dias,
+    }
+  }, [campanhas, distribuicao])
+  const temPendencia = !!verificacao && (verificacao.campanhasDoDia > 0 || verificacao.aRealizar > 0)
+  // Alerta em vermelho (janela própria, não a confirmação padrão): resolve true = Confirmar, false = Cancelar.
+  const [alerta, setAlerta] = useState(null) // { titulo, itens: [{ titulo, texto }], pergunta, textoConfirmar, textoCancelar, resolver }
+  const confirmarAlerta = (dados) => new Promise(resolver => setAlerta({ ...dados, resolver }))
+  const fecharAlerta = (ok) => { alerta?.resolver(ok); setAlerta(null) }
+  const gerarArquivo = async () => {
+    if (temPendencia) {
+      const v = verificacao
+      const itens = []
+      if (v.campanhasDoDia) itens.push({ titulo: `${v.campanhasDoDia} campanha(s) já gerada(s) em ${brDe(distribuicao)}`, texto: `${v.contatosDoDia} contatos nessas campanhas.` })
+      if (v.aRealizar) itens.push({ titulo: `${v.aRealizar} contato(s) a realizar nas campanhas dos últimos 30 dias`, texto: v.dias.map(([d, n]) => `${brDe(d)}: ${n}`).join(' · ') })
+      const ok = await confirmarAlerta({
+        titulo: 'Atenção antes de gerar uma nova campanha', itens,
+        pergunta: 'Gerar a campanha mesmo assim?', textoConfirmar: 'Gerar mesmo assim', textoCancelar: 'Cancelar',
+      })
+      if (!ok) return
+    }
+    setGerando(true); setAvisoGerar(null)
+    try {
+      const enviar = async (sobrescrever) => {
+        const r = await fetch(`${BACKEND_URL}/api/agendamento-crm/geracao-campanhas/gerar`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            referencia, passagem: nPass, range: nRange, inicial, final, restricao, distribuicao, horaDistribuicao,
+            intervalo: nIntervalo, usuario, agendadorId, sobrescrever,
+          }),
+        })
+        return [r, await r.json().catch(() => ({}))]
+      }
+      let [r, j] = await enviar(false)
+      // Já existe geração para esta data da campanha: pergunta se sobrescreve (o Excel e o registro no histórico).
+      if (r.status === 409 && j.error === 'ja_existe') {
+        const ex = j.existente || {}
+        const quando = ex.gerado_em ? new Date(ex.gerado_em).toLocaleString('pt-BR') : '—'
+        // Nome do usuário que gerou (o banco guarda o e-mail).
+        const us = await apiService.getUsuarios().catch(() => [])
+        const u = (us || []).find(x => x.email && ex.gerado_por && x.email.toLowerCase() === ex.gerado_por.toLowerCase())
+        const nomeGeradoPor = u ? (u.nome || u.nome_completo || u.email) : ex.gerado_por
+        const ok = await confirmarAlerta({
+          titulo: `A campanha de ${brDe(referencia)} já foi gerada`,
+          itens: [{ titulo: `Gerada em ${quando}`, texto: `Por ${nomeGeradoPor || '—'} · Agendador: ${ex.agendador_funcionario || '—'}` }],
+          pergunta: 'Deseja sobrescrever? A geração anterior (arquivo e histórico) será substituída por esta.',
+          textoConfirmar: 'Sobrescrever', textoCancelar: 'Não sobrescrever',
+        })
+        if (!ok) { setAvisoGerar({ ok: false, texto: `Nada foi gerado: a campanha de ${brDe(referencia)} já tinha sido gerada.` }); return }
+        ;[r, j] = await enviar(true)
+      }
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
+      setAvisoGerar(j.gravadoNoBanco
+        ? { ok: true, texto: `Campanha gravada e arquivo ${j.arquivo} gerado em ${new Date(j.geradoEm).toLocaleString('pt-BR')} (${j.pasta}).` }
+        : { ok: false, texto: `Arquivo ${j.arquivo} gerado (${j.pasta}), mas não foi possível gravar no banco de dados: ${j.erroBanco}` })
+    } catch (e) {
+      setAvisoGerar({ ok: false, texto: `Não foi possível gerar o arquivo: ${e.message || e}` })
+    } finally {
+      setGerando(false)
+    }
+  }
+  const copiar = (txt, k) => {
+    try { navigator.clipboard?.writeText(txt) } catch {}
+    setCopiado(k); setTimeout(() => setCopiado(c => (c === k ? null : c)), 1500)
+  }
+  const campo = 'w-full text-sm font-semibold p-2 border border-slate-300 rounded-md bg-white text-slate-800 focus:ring-2 focus:ring-blue-500/20'
+  const linhasDealer = [
+    { k: 'c1', tipo: 'Condição', operador: 'MAIOR OU IGUAL A', valor: inicial, obs: 'Data inicial' },
+    { k: 'c2', tipo: 'Condição', operador: 'MENOR OU IGUAL A', valor: final, obs: 'Data final' },
+    { k: 'r1', tipo: 'Restrição', operador: 'MAIOR OU IGUAL A', valor: restricao, obs: 'Dia seguinte à data final — tira quem já voltou' },
+  ]
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-4">
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4 space-y-3">
+        <p className="text-xs font-bold text-slate-700 uppercase">Parâmetros</p>
+        <label className="block">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Data da campanha</span>
+          <input type="date" value={referencia} onChange={e => setReferencia(e.target.value)} className={campo} />
+        </label>
+        <label className="block">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Clientes que passaram a mais de (Dias)</span>
+          <input type="number" min="0" value={passagem} onChange={e => setPassagem(e.target.value)} className={`${campo} bg-yellow-50`} />
+        </label>
+        <label className="block">
+          <span className="text-[10px] font-bold text-slate-500 uppercase">Range — intervalo (dias) Veículos que passaram</span>
+          <input type="number" min="0" value={range} onChange={e => setRange(e.target.value)} className={`${campo} bg-yellow-50`} />
+        </label>
+        <div className="rounded-md bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">
+          <p className="font-bold text-slate-500 text-[10px] uppercase">Veículos que passaram</p>
+          <p>Data inicial: <strong>{brDe(inicial)}</strong></p>
+          <p>Data final: <strong>{brDe(final)}</strong></p>
+        </div>
+        {!valido && <p className="text-[11px] text-red-600">Informe a data e dias inteiros (0 ou mais).</p>}
+        {/* Aviso (antes de clicar em Gerar campanhas), no fim de Parâmetros: campanha já gerada na Data Inicial
+            Distribuição e contatos a realizar nas campanhas dos últimos 30 dias. */}
+        {temPendencia && (
+          <div className="rounded-md border-2 border-red-300 bg-red-50 overflow-hidden">
+            <p className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white text-[10px] font-bold uppercase tracking-wide">
+              <AlertTriangle className="h-3.5 w-3.5" /> Atenção
+            </p>
+            <div className="p-3 space-y-1.5 text-xs text-red-700">
+              {verificacao.campanhasDoDia > 0 && <p>Já existe(m) <strong>{verificacao.campanhasDoDia}</strong> campanha(s) gerada(s) em {brDe(distribuicao)} ({verificacao.contatosDoDia} contatos).</p>}
+              {verificacao.aRealizar > 0 && <p><strong>{verificacao.aRealizar}</strong> contato(s) a realizar nas campanhas dos últimos 30 dias: {verificacao.dias.map(([d, n]) => `${brDe(d)} (${n})`).join(', ')}.</p>}
+            </div>
+          </div>
+        )}
+        {!campanhas && <p className="text-[11px] text-slate-400">Carregando as campanhas para verificar contatos em aberto...</p>}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4">
+        <p className="text-xs font-bold text-slate-700 uppercase mb-1">Preencher no Dealer.net</p>
+        <p className="text-[11px] text-slate-500 mb-3">Filtro da tabela <strong>OS</strong>, coluna <strong>Data de Criação</strong>. Clique na data para copiar.</p>
+        <table className="w-full text-xs border border-slate-200 rounded-md overflow-hidden">
+          <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 font-bold">
+            <tr><th className="text-left p-2">Tipo</th><th className="text-left p-2">Tabela</th><th className="text-left p-2">Coluna</th><th className="text-left p-2">Operador</th><th className="text-left p-2">Operador Valor</th><th className="text-left p-2">Referência</th></tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {linhasDealer.map(l => (
+              <tr key={l.k}>
+                <td className="p-2 font-semibold text-slate-700">{l.tipo}</td>
+                <td className="p-2 text-slate-600">OS</td>
+                <td className="p-2 text-slate-600">Data de Criação</td>
+                <td className="p-2 text-slate-600">{l.operador}</td>
+                <td className="p-2">
+                  <button type="button" disabled={!l.valor} onClick={() => copiar(brDe(l.valor), l.k)} title="Copiar"
+                    className="px-2 py-1 rounded-md bg-yellow-100 hover:bg-yellow-200 text-slate-900 font-bold font-mono transition-colors disabled:opacity-50">
+                    {brDe(l.valor)}
+                  </button>
+                  {copiado === l.k && <span className="ml-2 text-[10px] text-emerald-600 font-semibold">copiado</span>}
+                </td>
+                <td className="p-2 text-[11px] text-slate-500">{l.obs}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-[10px] text-slate-400 mt-3 leading-relaxed">
+          Conta: Data inicial = data da campanha − {Number.isFinite(nPass) ? nPass : 'N'} dias · Data final = data inicial + {Number.isFinite(nRange) ? nRange : 'N'} dias ·
+          Restrição = dia seguinte à data final.
+        </p>
+        {/* Data Inicial Distribuição, Hora da distribuição e Intervalo (Minutos) lado a lado; Agendador abaixo. Vão no Excel do Gerar campanhas. */}
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="block">
+            <span className="text-[10px] font-bold text-slate-500 uppercase">Data Inicial Distribuição</span>
+            <input type="date" value={distribuicao} onChange={e => setDistribuicao(e.target.value)} className={campo} />
+          </label>
+          <label className="block">
+            <span className="text-[10px] font-bold text-slate-500 uppercase">Hora da distribuição</span>
+            <input type="time" value={horaDistribuicao} onChange={e => setHoraDistribuicao(e.target.value)} className={campo} />
+          </label>
+          <label className="block">
+            <span className="text-[10px] font-bold text-slate-500 uppercase">Intervalo (Minutos)</span>
+            <input type="number" min="0" step="1" value={intervalo} onChange={e => setIntervalo(e.target.value)} className={`${campo} bg-yellow-50`} />
+          </label>
+          {/* Usuário abaixo da Data Inicial Distribuição e do Intervalo, na largura dos dois. */}
+          <div className="block sm:col-span-3">
+            <span className="text-[10px] font-bold text-slate-500 uppercase">Agendador</span>
+            {/* Busca rápida: digitar parte do nome (ou da empresa) filtra a lista; clicar escolhe. */}
+            <BuscaAgendador agendadores={agendadores} valor={agendadorId} onEscolher={setAgendadorId} className={campo} />
+          </div>
+        </div>
+        {/* Gerar campanhas (à direita): grava o Excel destas datas no SharePoint para o Robert Automation. */}
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+          {avisoGerar && <p className={`text-[11px] ${avisoGerar.ok ? 'text-emerald-700' : 'text-red-600'}`}>{avisoGerar.texto}</p>}
+          <button type="button" onClick={() => setHistoricoAberto(true)} title="Gerações de campanhas já gravadas"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-colors">
+            <ListChecks className="h-3.5 w-3.5" /> Histórico
+          </button>
+          <button type="button" onClick={gerarArquivo} disabled={!valido || !distribuicao || !horaOk || !intervaloOk || !usuario || gerando}
+            title="Gravar no SharePoint o Excel com estas datas para o Robert Automation ler"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+            <RefreshCw className={`h-3.5 w-3.5 ${gerando ? 'animate-spin' : 'hidden'}`} />
+            {gerando ? 'Gerando...' : 'Gerar campanhas'}
+          </button>
+        </div>
+        {historicoAberto && <JanelaHistoricoGeracoes onClose={() => setHistoricoAberto(false)} />}
+        {alerta && createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => fecharAlerta(false)}>
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border-2 border-red-500" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center gap-3 px-5 py-3.5 bg-red-600 text-white">
+                <AlertTriangle className="h-6 w-6 shrink-0" />
+                <p className="text-sm font-bold uppercase tracking-wide">{alerta.titulo}</p>
+              </div>
+              <div className="p-5 space-y-2.5">
+                {alerta.itens.map((it, i) => (
+                  <div key={i} className="flex gap-2.5 rounded-md border border-red-200 bg-red-50 p-3">
+                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-red-600" />
+                    <div>
+                      <p className="text-sm font-bold text-red-700">{it.titulo}</p>
+                      {it.texto && <p className="text-xs text-red-600 mt-0.5">{it.texto}</p>}
+                    </div>
+                  </div>
+                ))}
+                <p className="pt-1 text-sm font-semibold text-slate-800">{alerta.pergunta}</p>
+              </div>
+              <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+                <button type="button" onClick={() => fecharAlerta(false)} autoFocus
+                  className="px-4 py-2 rounded-md border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-100">{alerta.textoCancelar}</button>
+                <button type="button" onClick={() => fecharAlerta(true)}
+                  className="px-4 py-2 rounded-md bg-red-600 text-sm font-semibold text-white hover:bg-red-700">{alerta.textoConfirmar}</button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+      </div>
+    </div>
+  )
+}
+
 const PASSIVOS_TIPOS = ['Receptivo', 'Presencial', 'Internet']
 const somaTotal = (oses) => oses.reduce((t, o) => t + (o.total || 0), 0)
 
@@ -960,7 +1348,7 @@ const inputCls = 'w-full text-[11px] px-1.5 py-1 rounded-md bg-white border bord
 const fmtDataHora = (d) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 export default function BiAgendamentoServicos() {
-  const { user } = useAuth()
+  const { user, hasPermission } = useAuth()
   // Metas dos velocímetros (engrenagem). Sem a tabela ou com erro, ficam as padrão.
   // Meta padrão de cada indicador (bi_agendamento_metas) + metas mês a mês (bi_agendamento_metas_mes).
   const [metasPadrao, setMetasPadrao] = useState(METAS_PADRAO)
@@ -990,7 +1378,10 @@ export default function BiAgendamentoServicos() {
   const [tipo, setTipo] = useState(TIPOS[0])
   // ?aba=<nome da aba> (ex.: atalho da Matriz de KPIs) abre direto nela.
   const [paramsUrl] = useSearchParams()
-  const [aba, setAba] = useState(() => (ABAS.includes(paramsUrl.get('aba')) ? paramsUrl.get('aba') : ABAS[0]))
+  // Aba Geração de Campanhas: liberação própria no Grupo de Acessos (bi/agendamento-servicos/geracao-campanhas)
+  const podeGeracao = hasPermission('bi/agendamento-servicos/geracao-campanhas')
+  const abasVisiveis = ABAS.filter(a => a !== ABA_DATAS || podeGeracao)
+  const [aba, setAba] = useState(() => (abasVisiveis.includes(paramsUrl.get('aba')) ? paramsUrl.get('aba') : ABAS[0]))
 
   // Empresas do cadastro (sem as "visuais"), agrupadas por Agrupamento (Motos, Trucks...); só os agrupamentos Motos e Trucks (ex.: "Outras Caiobá" fica de fora).
   useEffect(() => {
@@ -1059,8 +1450,8 @@ export default function BiAgendamentoServicos() {
   // Empresas (25/11/2026, pedido do usuário): o RCR038 não traz a empresa nas linhas; vale a UNIDADE DA CAMPANHA,
   // pela sigla no nome do arquivo (CGR, DOU, TLG, CPD). O agendamento pode ter sido feito em outra empresa
   // (ex: campanha de Dourados agendada em Campo Grande) — conta na unidade da campanha.
-  const contatosFiltrados = useMemo(() => {
-    if (!crm) return []
+  const contatosDoPeriodo = useMemo(() => {
+    if (!crm) return () => []
     const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim()
     const nomesSel = empresasSel.length
       ? empresas.filter(e => empresasSel.includes(e.id)).map(e => norm(e.empresa_fantasia || e.nome_empresa))
@@ -1071,18 +1462,25 @@ export default function BiAgendamentoServicos() {
       if (!permiteNome(nome)) return false
       return !nomesSel || nomesSel.includes(norm(nome))
     }
-    return agendamentoUmaVez(crm.rows.filter(r => r.data && r.data >= dataIni && r.data <= dataFim && daUnidade(r)))
-  }, [crm, dataIni, dataFim, empresas, empresasSel, permiteNome])
+    return (ini, fim) => agendamentoUmaVez(crm.rows.filter(r => r.data && r.data >= ini && r.data <= fim && daUnidade(r)))
+  }, [crm, empresas, empresasSel, permiteNome])
+  const contatosFiltrados = useMemo(() => contatosDoPeriodo(dataIni, dataFim), [contatosDoPeriodo, dataIni, dataFim])
   const numeros = resumoContatos(contatosFiltrados)
-  // Tabela "Campanhas por data de geração" (ícone na linha do subtítulo): mesmas regras dos cards, por campanha.
+  // Abas Campanhas Geradas e Contatos Gerados (pedido do usuário, 09/12/2026): sempre o(s) MÊS(ES) inteiro(s) do
+  // filtro Data, independente do dia — do dia 1 do mês da data inicial ao último dia do mês da data final.
+  const mesIni = `${dataIni.slice(0, 7)}-01`
+  const mesFim = (() => { const [a, m] = dataFim.slice(0, 7).split('-').map(Number); return `${dataFim.slice(0, 7)}-${String(new Date(a, m, 0).getDate()).padStart(2, '0')}` })()
+  const contatosDoMes = useMemo(() => contatosDoPeriodo(mesIni, mesFim), [contatosDoPeriodo, mesIni, mesFim])
+  const numerosMes = resumoContatos(contatosDoMes)
+  // Tabela "Campanhas por data de geração" (aba Campanhas Geradas): mesmas regras dos cards, por data de geração.
   const [tabela, setTabela] = useState(null) // 'campanhas' | 'agendamentos' | 'passagens' (pop-up da tabela por data)
   const linhasCampanhas = useMemo(() => {
     const m = new Map()
     // Uma linha por data de geração (todas as unidades e campanhas do dia juntas).
-    contatosFiltrados.forEach(r => { const k = r.data; (m.get(k) || m.set(k, []).get(k)).push(r) })
+    contatosDoMes.forEach(r => { const k = r.data; (m.get(k) || m.set(k, []).get(k)).push(r) })
     return [...m.entries()].map(([data, rows]) => ({ id: data, data, ...resumoContatos(rows) }))
       .sort((a, b) => b.data.localeCompare(a.data))
-  }, [contatosFiltrados])
+  }, [contatosDoMes])
   // Velocímetros com fonte: o valor sai de "numeros"; os demais seguem null (—).
   const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null)
   const valorGauge = {
@@ -1149,8 +1547,8 @@ export default function BiAgendamentoServicos() {
   const osAgNaoLigado = osDoPeriodo ? osDoPeriodo.filter(o => agendamentoNaoLigadoDe(o)).length : null
   const gaugesGeral = [
     { label: 'Taxa de Agendamento', valor: pctPass(passagensAgendadas), meta: metas.gaugeAgendamentoOs, info: INFO.gaugeAgendamentoOs },
-    { label: 'Taxa de Agendamento Ativo', valor: pctPass(agAtivos), meta: metas.gaugeAtivo, info: INFO.gaugeAtivo },
-    { label: 'Taxa de Agendamento Passivo', valor: pctPass(agReceptivos), meta: metas.gaugePassivo, info: INFO.gaugePassivo },
+    { label: 'Taxa de Agendamento Ativo', valor: agAtivos === null || !passagensAgendadas ? null : Math.round((agAtivos / passagensAgendadas) * 100), meta: metas.gaugeAtivo, info: INFO.gaugeAtivo },
+    { label: 'Taxa de Agendamento Passivo', valor: agReceptivos === null || !passagensAgendadas ? null : Math.round((agReceptivos / passagensAgendadas) * 100), meta: metas.gaugePassivo, info: INFO.gaugePassivo },
     { label: 'Taxa de O.S. fora do Agendamento', valor: osAgNaoLigado === null ? null : pctPass(osAgNaoLigado), meta: metas.gaugeAgNaoLigado, menorMelhor: true, info: INFO.gaugeAgNaoLigado },
   ]
   // O.S. pendentes de autorização (cancelamento/encerramento) entre as passagens: alerta no card.
@@ -1222,9 +1620,9 @@ export default function BiAgendamentoServicos() {
   }
   const pctAg = (n, base) => (base ? Math.round((n / base) * 100) : null)
   const gaugesAgend = [
-    { label: 'Taxa de Agendamento', valor: pctAg(ag.virouOs, ag.total), meta: metas.agTaxaConversao, info: INFO.agTaxaConversao },
-    { label: 'Taxa de Agendamento Ativo', valor: pctAg(contaAg(a => ehAtivo(a) && a.desfecho === 'virouOs'), ag.ativos), meta: metas.agTaxaConversaoAtivo, info: INFO.agTaxaConversaoAtivo },
-    { label: 'Taxa de Agendamento Passivo', valor: pctAg(contaAg(a => ehPassivo(a) && a.desfecho === 'virouOs'), ag.passivos), meta: metas.agTaxaConversaoPassivo, info: INFO.agTaxaConversaoPassivo },
+    { label: 'Taxa de Agendamento Ativo', valor: pctAg(ag.ativos, ag.total), meta: metas.agTaxaConversaoAtivo, info: INFO.agTaxaConversaoAtivo },
+    { label: 'Taxa de Agendamento Passivo', valor: pctAg(ag.passivos, ag.total), meta: metas.agTaxaConversaoPassivo, info: INFO.agTaxaConversaoPassivo },
+    { label: 'Taxa de Agendamento Comparecidos', valor: pctAg(ag.virouOs, ag.total), meta: metas.agTaxaConversao, info: INFO.agTaxaConversao },
     { label: 'Taxa de No-show', valor: pctAg(ag.noShow, ag.total), meta: metas.agTaxaNoShow, menorMelhor: true, info: INFO.agTaxaNoShow },
   ]
   // Valores da conversão: as O.S. (sem repetir) dos agendamentos que viraram O.S.
@@ -1337,7 +1735,7 @@ export default function BiAgendamentoServicos() {
           os ícones da aba (conferência/consulta e tabela por data), um pouco acima da linha. */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-slate-200 [&>*:not(:first-child)]:mb-1.5">
         <div className="flex items-end gap-1 flex-wrap">
-          {ABAS.map(a => {
+          {abasVisiveis.map(a => {
             const Icone = ICONE_ABA[a]
             return (
               <button
@@ -1379,13 +1777,15 @@ export default function BiAgendamentoServicos() {
       )}
 
       {/* Aba Contatos Gerados: a antiga Conferência linha a linha, dentro da página (sem pop-up). */}
-      {aba === ABA_CONTATOS ? (
-        crm ? <ConferenciaCampanhas rows={contatosFiltrados} inline />
+      {aba === ABA_DATAS && podeGeracao ? (
+        <CalculadoraDatasAgendamento campanhas={crm?.rows || null} empresasSel={empresasSel} permiteEmpresa={permiteId} />
+      ) : aba === ABA_CONTATOS ? (
+        crm ? <ConferenciaCampanhas rows={contatosDoMes} inline />
           : <p className="text-[11px] text-slate-300">{carregando ? 'Carregando contatos gerados...' : 'Sem dados das campanhas.'}</p>
       ) : aba === ABA_CAMP_GERADAS ? (
         /* Aba Campanhas Geradas: a antiga tabela "Campanhas por data de geração", dentro da página (sem pop-up). */
         crm ? (
-          <TabelaPorData inline linhas={linhasCampanhas} total={numeros} vazio="Nenhuma campanha no período."
+          <TabelaPorData inline linhas={linhasCampanhas} total={numerosMes} vazio="Nenhuma campanha no mês."
             colunas={[
               ['Data de geração', l => fmtData(l.data)],
               ['Campanhas geradas', l => l.campanhas],
@@ -1543,8 +1943,8 @@ export default function BiAgendamentoServicos() {
             ['Agendamentos ativos', l => l.ativos],
             ['Agendamentos passivos', l => l.passivos],
             ['Taxa de Agendamento', l => taxa(l.agendadas, l.passagens)],
-            ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.passagens)],
-            ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.passagens)],
+            ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.agendadas)],
+            ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.agendadas)],
             ['Faturamento Total (com agendamento)', l => fmtBRL(l.faturamento)],
             ['Ticket médio (com agendamento)', l => (l.agendadas ? fmtBRL(l.faturamento / l.agendadas) : '—')],
           ]} />

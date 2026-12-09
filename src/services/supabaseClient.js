@@ -4387,6 +4387,13 @@ export const apiService = {
     if (error) throw error
     return { success: true }
   },
+  // Histórico do botão Gerar campanhas (aba Geração de Campanhas), mais recente primeiro. Gravado só pelo backend.
+  getBiAgendamentoGeracoes: async (limite = 200) => {
+    const { data, error } = await supabase.from('bi_agendamento_geracoes').select('*')
+      .order('gerado_em', { ascending: false }).limit(limite)
+    if (error) throw error
+    return data || []
+  },
   // Metas mês a mês (indicador + ano + mês); mês sem meta usa a padrão de bi_agendamento_metas.
   getBiAgendamentoMetasMes: async () => {
     const { data, error } = await supabase.from('bi_agendamento_metas_mes').select('indicador, ano, mes, meta, atualizado_em, atualizado_por')

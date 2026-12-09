@@ -442,7 +442,17 @@ export const MENU_TREE = [
       key: '_bi.pos-vendas',
       label: 'Pós-Vendas',
       children: [
-      { key: 'bi/agendamento-servicos', label: 'Agendamento de Serviços' },
+      {
+        // BI Agendamento de Serviços (09/12/2026): a key da tela (bi/agendamento-servicos) continua dando o acesso
+        // à tela e às abas de sempre; só a aba Geração de Campanhas tem liberação própria (marcar = pode ver a aba).
+        key: '_bi.agendamento-servicos',
+        label: 'Agendamento de Serviços',
+        navTo: 'bi/agendamento-servicos',
+        children: [
+          { key: 'bi/agendamento-servicos', label: 'Tela BI — Agendamento de Serviços' },
+          { key: 'bi/agendamento-servicos/geracao-campanhas', label: 'Aba Geração de Campanhas' },
+        ],
+      },
       {
         // Auditoria O.S. Aberta numa tela só (nov/2026): Dashboard e Controle. A key do Controle
         // (auditoria-os-aberto) foi mantida — permissões e ações já dadas aos grupos não mudam.

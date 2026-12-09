@@ -163,16 +163,16 @@ export const INFO = {
     colunas: `${COL_OS}\n${COL_AGEND}`,
   },
   gaugeAtivo: {
-    objetivo: 'Medir quanto das O.S. abertas no período vieram de agendamento ativo (a equipe procurou o cliente).',
+    objetivo: 'Medir quanto das O.S. com agendamento do período vieram de agendamento ativo (a equipe procurou o cliente).',
     fonte: `${ARQ_OS}\n${ARQ_AGEND}`,
-    calculo: `Agendamentos ativos ÷ Quant. O.S. por data de abertura × 100. Conciliação: O.S. do ROF001 encontrada no ROF037 (Empresa + OS Numero = EmpresaNome + OSNumero) com AgendamentoTipo = Ativo.\n${META}`,
+    calculo: `Agendamentos ativos ÷ O.S. com agendamento × 100. Conciliação: O.S. do ROF001 encontrada no ROF037 (Empresa + OS Numero = EmpresaNome + OSNumero) com AgendamentoTipo = Ativo.\n${META}`,
     filtros: `${REGRAS_OS}\n${REGRAS_AGEND}`,
     colunas: `${COL_OS}\n${COL_AGEND}`,
   },
   gaugePassivo: {
-    objetivo: 'Medir quanto das O.S. abertas no período vieram de agendamento passivo (o cliente procurou).',
+    objetivo: 'Medir quanto das O.S. com agendamento do período vieram de agendamento passivo (o cliente procurou).',
     fonte: `${ARQ_OS}\n${ARQ_AGEND}`,
-    calculo: `Agendamentos passivos ÷ Quant. O.S. por data de abertura × 100. Conciliação: O.S. do ROF001 encontrada no ROF037 (Empresa + OS Numero = EmpresaNome + OSNumero) com AgendamentoTipo = Receptivo, Presencial ou Internet.\n${META}`,
+    calculo: `Agendamentos passivos ÷ O.S. com agendamento × 100. Conciliação: O.S. do ROF001 encontrada no ROF037 (Empresa + OS Numero = EmpresaNome + OSNumero) com AgendamentoTipo = Receptivo, Presencial ou Internet.\n${META}`,
     filtros: `${REGRAS_OS}\n${REGRAS_AGEND}`,
     colunas: `${COL_OS}\n${COL_AGEND}`,
   },
@@ -256,16 +256,16 @@ ${COL_AGEND}`,
     colunas: COL_AGENDA,
   },
   agTaxaConversaoAtivo: {
-    objetivo: 'Medir quanto dos agendamentos ativos marcados para o período virou O.S.',
-    origem: 'Parte ativa do card Agendamentos comparecidos ÷ card Agendamentos ativos.',
-    calculo: `Agendamentos ativos com OSNumero ÷ Agendamentos ativos × 100 (ROF037, AgendamentoTipo = Ativo).\n${META}`,
+    objetivo: 'Medir quanto dos agendamentos realizados no período foram ativos (feitos pela agenda, ligando para o cliente).',
+    origem: 'Card Agendamentos ativos ÷ card Agendamentos realizados.',
+    calculo: `Agendamentos ativos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período e sem CAN; ativo = esse agendamento com AgendamentoTipo = Ativo.\n${META}`,
     filtros: `${REGRAS_AGENDA}\n${REGRAS_DESFECHO}`,
     colunas: COL_AGENDA,
   },
   agTaxaConversaoPassivo: {
-    objetivo: 'Medir quanto dos agendamentos passivos marcados para o período virou O.S.',
-    origem: 'Parte passiva do card Agendamentos comparecidos ÷ card Agendamentos passivos.',
-    calculo: `Agendamentos passivos com OSNumero ÷ Agendamentos passivos × 100 (ROF037, AgendamentoTipo = Receptivo, Presencial ou Internet).\n${META}`,
+    objetivo: 'Medir quanto dos agendamentos realizados no período foram passivos (o cliente procurou: telefone, presencial ou internet).',
+    origem: 'Card Agendamentos passivos ÷ card Agendamentos realizados.',
+    calculo: `Agendamentos passivos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período e sem CAN; passivo = esse agendamento com AgendamentoTipo = Receptivo, Presencial ou Internet.\n${META}`,
     filtros: `${REGRAS_AGENDA}\n${REGRAS_DESFECHO}`,
     colunas: COL_AGENDA,
   },
@@ -439,8 +439,8 @@ const ALERTA_PENDENTES = {
 
 // Objetivo de cada aba: 1ª seção de cada aba no manual (no BI saiu de baixo das abas a pedido do usuário, 25/11/2026).
 export const OBJETIVO_ABAS = {
-  'Campanhas Geradas': 'Mostra os números da aba Por Campanhas separados por data de geração das campanhas, um dia por linha, com o Total no fim igual aos cards.',
-  'Contatos Gerados': 'Lista os contatos gerados pelas campanhas do período, um por linha, com o que foi encontrado em cada relatório (RCR038, RCR017 e ROF037), para conferir os números da aba Por Campanhas.',
+  'Campanhas Geradas': 'Mostra os números das campanhas separados por data de geração, um dia por linha, com o Total no fim. Sempre o mês inteiro do filtro Data (do dia 1 ao último dia do mês), independente do dia escolhido.',
+  'Contatos Gerados': 'Lista os contatos gerados pelas campanhas, um por linha, com o que foi encontrado em cada relatório (RCR038, RCR017 e ROF037). Sempre o mês inteiro do filtro Data (do dia 1 ao último dia do mês), independente do dia escolhido.',
   'Por Data da O.S.': 'Análise com base na data de abertura da ordem de serviço: considera as ordens de serviço abertas no período e identifica quantas tiveram origem em agendamento.',
   'Por Data Agendamento': 'Análise com base na data do agendamento: considera os agendamentos programados para o período e apresenta o seu desfecho.',
   'Por Campanhas': 'Análise com base na data de execução da campanha: considera as campanhas de ativação do CRM executadas no período e mostra quantos clientes agendaram, por que os demais não agendaram e quantos ainda falta contatar.',
@@ -451,15 +451,15 @@ const TABELA_CAMPANHAS = {
   itens: [
     ['O que mostra', 'Uma linha por data de geração (todas as campanhas do dia juntas), da mais recente para a mais antiga, e uma linha de Total no fim.'],
     ['Colunas', 'Data de geração (do nome do arquivo RCR038), Campanhas geradas, Contatos gerados, Contatos agendados, Contatos encerrados, Contatos a realizar, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos não comparecidos (No-show) e as taxas de Agendamento, Conversão e No-show.'],
-    ['Regras', 'As mesmas dos cards e indicadores da aba, calculadas por data de geração; o Total é igual aos cards.'],
+    ['Regras', 'As mesmas dos cards e indicadores da aba Por Campanhas, calculadas por data de geração. Período = o mês inteiro do filtro Data (ex: filtro 01/12 a 08/12 → 01/12 a 31/12); com o filtro no mês inteiro, o Total é igual aos cards da aba Por Campanhas.'],
   ],
 }
 
 // Aba Contatos Gerados (antiga Conferência linha a linha da aba Por Campanhas).
 const TABELA_CONFERENCIA = {
   itens: [
-    ['Para que serve', 'Conferir de onde sai cada número da aba Por Campanhas: um contato gerado (atendimento) por linha, com o que foi encontrado em cada relatório. A soma das linhas de cada situação é igual ao card.'],
-    ['Filtros', 'Todos, Contato agendado, Contato encerrado e Contato a realizar (quantidade de cada um no botão = cards), e busca por cliente, chassi, atendimento, campanha ou operador. Vale o filtro Data da tela.'],
+    ['Para que serve', 'Conferir de onde sai cada número das campanhas: um contato gerado (atendimento) por linha, com o que foi encontrado em cada relatório.'],
+    ['Filtros', 'Todos, Contato agendado, Contato encerrado e Contato a realizar (quantidade de cada um no botão), e busca por cliente, chassi, atendimento, campanha ou operador. Período = o mês inteiro do filtro Data (do dia 1 ao último dia do mês), independente do dia escolhido; com o filtro no mês inteiro, as quantidades são iguais aos cards da aba Por Campanhas.'],
     ['Colunas do RCR038', 'Data da campanha (nome do arquivo), Campanha (ID_Campanha_Execucao), Atendimento (id_atendimento), Cód. cliente (ID_Cliente), Cliente (nome), Chassi.'],
     ['Colunas do RCR017 (pelo atendimento)', 'Contato (Encerrado / registrado, Já contatado sem resultado, Sem contato), Motivo de encerramento (o do contato mais recente; sem ele e com venda perdida, Venda perdida - <motivo>), Venda perdida (cód.) (Atendimento_MotVendaPerdidaCod), 1º contato e Último contato (AtendimentoContato_Data), Nº contatos (linhas do atendimento), Operador (Atendimento_UsuarioNom). Vazias = atendimento não está no RCR017.'],
     ['Colunas do ROF037 (pelo chassi + cliente)', 'Empresa do agendamento (EmpresaNome — onde o cliente foi agendado), Agendamento criado em (AgendamentoHistorico_Data), Dias após a campanha (criação − data da campanha, até 30), Agendado para (DtAgendamento), Tipo, Status, O.S. (OSNumero) e Resultado (Compareceu, A comparecer, Não compareceu (No-show)). Vazias = não agendado. Veículo agendado na = quando o mesmo veículo foi agendado por outra campanha, mostra a campanha e o atendimento onde o agendamento contou (esta linha fica como não agendada).'],
@@ -519,12 +519,12 @@ export const CALCULO_INDICADOR = {
   taxaConversao: 'Agendamentos comparecidos (quadro Contatos agendados) ÷ card Contatos agendados × 100.',
   taxaNoShow: 'Agendamentos não comparecidos (No-show) (quadro Contatos agendados) ÷ card Contatos agendados × 100. Quanto menor, melhor.',
   agTaxaConversao: 'Card Agendamentos comparecidos ÷ card Agendamentos realizados × 100.',
-  agTaxaConversaoAtivo: 'Parte ativa do card Agendamentos comparecidos ÷ card Agendamentos ativos × 100.',
-  agTaxaConversaoPassivo: 'Parte passiva do card Agendamentos comparecidos ÷ card Agendamentos passivos × 100.',
+  agTaxaConversaoAtivo: 'Card Agendamentos ativos ÷ card Agendamentos realizados × 100.',
+  agTaxaConversaoPassivo: 'Card Agendamentos passivos ÷ card Agendamentos realizados × 100.',
   agTaxaNoShow: 'Card Agendamentos Não comparecidos (No-Show) ÷ card Agendamentos realizados × 100. Quanto menor, melhor.',
   gaugeAgendamentoOs: 'Card O.S. com agendamento ÷ card Quant. O.S. por data de abertura × 100.',
-  gaugeAtivo: 'Card Agendamentos ativos ÷ card Quant. O.S. por data de abertura × 100.',
-  gaugePassivo: 'Card Agendamentos passivos ÷ card Quant. O.S. por data de abertura × 100.',
+  gaugeAtivo: 'Card Agendamentos ativos ÷ card O.S. com agendamento × 100.',
+  gaugePassivo: 'Card Agendamentos passivos ÷ card O.S. com agendamento × 100.',
   gaugeAgNaoLigado: 'Card O.S. estava no agendamento, não aberta por ele ÷ card Quant. O.S. por data de abertura × 100. Quanto menor, melhor.',
 }
 // Uma aba por título; dentro, um subtítulo por indicador, card, quadro e tabela (chave do INFO, ou um bloco
@@ -543,9 +543,9 @@ export const MANUAL_ABAS_CARDS = [
     ['Quadro — Motivo de Encerramento', 'motivos'],
   ]],
   ['Aba Por Data Agendamento', [
-    ['Indicador — Taxa de Agendamento', 'agTaxaConversao'],
     ['Indicador — Taxa de Agendamento Ativo', 'agTaxaConversaoAtivo'],
     ['Indicador — Taxa de Agendamento Passivo', 'agTaxaConversaoPassivo'],
+    ['Indicador — Taxa de Agendamento Comparecidos', 'agTaxaConversao'],
     ['Indicador — Taxa de No-show', 'agTaxaNoShow'],
     ['Card — Agendamentos realizados', 'agTotal'],
     ['Card — Agendamentos ativos', 'agAtivosAgenda'],

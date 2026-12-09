@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx'
 import axios from 'axios'
-import { graphGet } from './graphClient.js'
+import { graphGet, graphPutArquivo } from './graphClient.js'
 
 // Campanhas CRM de agendamento (Dealer.net RCR038). Cada ano tem sua subpasta (ex: ".../CAMPANHA CRM/2026")
 // e cada arquivo é uma execução de campanha de uma unidade: "RCR038_CampanhaCRM_Clientes_Excel CGR 20261019.xls"
@@ -166,6 +166,49 @@ async function listar(caminho) {
     url = r['@odata.nextLink'] ? r['@odata.nextLink'].replace('https://graph.microsoft.com/v1.0', '') : null
   }
   return itens
+}
+
+// ── Geração de Campanhas › Gerar: arquivo para o Robert Automation ──────────────────────────────────────────
+// Excel com as 3 linhas do filtro de O.S. do Dealer.net (as mesmas da tela), sempre com o mesmo nome — cada
+// Gerar substitui o anterior. Datas em texto dd/mm/aaaa, como são digitadas no Dealer.net.
+const PASTA_GERACAO = `${RAIZ}/GERACAO DE CAMPANHAS`
+const ARQUIVO_GERACAO = 'Geracao_Campanhas_Datas.xlsx'
+// 1ª coluna DATA DA CAMPANHA; no fim DATA INICIAL DISTRIBUIÇÃO, INTERVALO (MINUTOS) e AGENDADOR (funcionário escolhido):
+// da tela, repetidas nas 3 linhas.
+// DATA INICIAL DISTRIBUIÇÃO = data + hora da distribuição numa célula de DATA do Excel (formato dd/mm/aaaa hh:mm,
+// ex: 10/12/2026 08:00 — modelo do usuário, 09/12/2026). Número de série calculado em UTC: não depende do fuso do servidor.
+export async function gerarArquivoGeracaoCampanhas({ referencia, inicial, final, restricao, distribuicao, horaDistribuicao, intervalo, usuario }) {
+  const br = (iso) => iso.split('-').reverse().join('/')
+  const campanha = br(referencia)
+  const [a, m, d] = distribuicao.split('-').map(Number)
+  const [hh, mm] = horaDistribuicao.split(':').map(Number)
+  const serialDistribuicao = Date.UTC(a, m - 1, d, hh, mm) / 86400000 + 25569
+  const extra = [`${br(distribuicao)} ${horaDistribuicao}`, intervalo, usuario] // texto trocado pela célula de data abaixo
+  const linhas = [
+    ['DATA DA CAMPANHA', 'TIPO', 'TABELA', 'COLUNA', 'OPERADOR', 'OPERADOR VALOR', 'DATA INICIAL DISTRIBUIÇÃO', 'INTERVALO (MINUTOS)', 'AGENDADOR'],
+    [campanha, 'Condição', 'OS', 'Data de Criação', 'MAIOR OU IGUAL A', br(inicial), ...extra],
+    [campanha, 'Condição', 'OS', 'Data de Criação', 'MENOR OU IGUAL A', br(final), ...extra],
+    [campanha, 'Restrição', 'OS', 'Data de Criação', 'MAIOR OU IGUAL A', br(restricao), ...extra],
+  ]
+  const ws = XLSX.utils.aoa_to_sheet(linhas)
+  // Coluna G (DATA INICIAL DISTRIBUIÇÃO), linhas 2 a 4: data e hora como data do Excel.
+  for (let r = 1; r < linhas.length; r++) {
+    ws[XLSX.utils.encode_cell({ r, c: 6 })] = { t: 'n', v: serialDistribuicao, z: 'dd/mm/yyyy hh:mm' }
+  }
+  ws['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 20 }, { wch: 16 }, { wch: 26 }, { wch: 20 }, { wch: 34 }]
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Dados')
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+  const caminho = `${PASTA_GERACAO}/${ARQUIVO_GERACAO}`
+  try {
+    await graphPutArquivo(caminho, buffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  } catch (e) {
+    if (e.response?.status === 403 || e.response?.status === 401) {
+      throw Object.assign(new Error('O sistema não tem permissão para gravar no SharePoint. O administrador do Azure precisa liberar ao aplicativo a permissão Files.ReadWrite.All (ou Sites.ReadWrite.All).'), { status: 403 })
+    }
+    throw e
+  }
+  return { arquivo: ARQUIVO_GERACAO, pasta: PASTA_GERACAO.replace(/^\//, '').split('/').join(' › '), geradoEm: new Date().toISOString() }
 }
 
 export async function getCampanhasCrm() {
