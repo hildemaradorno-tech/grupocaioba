@@ -38,8 +38,8 @@ async function perguntarEEnviar({ caminho, corpo, pergunta, salvo }) {
 export const perguntarAvisoDeliberacao = (tarefaId, { data, texto }, acompanhantesIds) => perguntarEEnviar({
   caminho: `tarefas/${tarefaId}/avisar-acompanhantes`,
   corpo: { deliberacao: { data, texto }, acompanhantes_ids: acompanhantesIds },
-  pergunta: 'Enviar e-mail com esta deliberação para quem acompanha a tarefa?',
-  salvo: 'A deliberação foi salva',
+  pergunta: 'Enviar e-mail com este comentário para quem acompanha a tarefa?',
+  salvo: 'O comentário foi salvo',
 })
 
 // deliberacao (opcional): { data, texto } digitada na janela Concluir Tarefa, vai no corpo do e-mail.

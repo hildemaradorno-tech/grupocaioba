@@ -7,6 +7,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { TextStyle } from '@tiptap/extension-text-style'
 import { Color } from '@tiptap/extension-color'
 import { Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, CaseSensitive } from 'lucide-react'
+import { solicitarTexto } from '../../components/AvisoGlobal'
 const CORES = [
   { label: 'Automático', value: null },
   { label: 'Preto',      value: '#0f172a' },
@@ -81,10 +82,10 @@ export default function ManifestacaoRichEditor({ value, onChange, placeholder, d
     return () => document.removeEventListener('mousedown', handle)
   }, [coresAberto])
 
-  const inserirLink = () => {
+  const inserirLink = async () => {
     if (!editor) return
     const prev = editor.getAttributes('link').href || ''
-    const url = window.prompt('URL do link:', prev)
+    const url = await solicitarTexto('URL do link:', { valorInicial: prev })
     if (url === null) return
     if (url === '') editor.chain().focus().unsetLink().run()
     else editor.chain().focus().setLink({ href: url }).run()

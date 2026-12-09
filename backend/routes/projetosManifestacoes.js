@@ -27,7 +27,7 @@ router.get('/acompanhar/opcoes', wrap(async (req, res) => {
 router.post('/tarefas/:id/avisar-acompanhantes', wrap(async (req, res) => {
   const { alteracoes, nova, deliberacao, conclusao, acompanhantes_ids, simular } = req.body || {}
   const texto = String(deliberacao?.texto || '').trim()
-  if (deliberacao && !texto) return res.status(400).json({ error: 'Deliberação sem texto.' })
+  if (deliberacao && !texto) return res.status(400).json({ error: 'Comentário sem texto.' })
   res.json(await avisarAcompanhantes({
     tarefaId: req.params.id, alteracoes: Array.isArray(alteracoes) ? alteracoes : [], nova: !!nova,
     deliberacao: deliberacao ? { data: deliberacao.data, texto } : null,

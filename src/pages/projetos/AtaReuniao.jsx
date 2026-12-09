@@ -9,6 +9,7 @@ import { apiService } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import logoCaioba from '../../assets/logo-caioba.jpg'
 import ProjetosNav from './ProjetosNav'
+import { renderNome, TextoFormatado } from './textoFormatado'
 
 // ── constantes ────────────────────────────────────────────────────────────────
 const LOGO_URL = logoCaioba
@@ -254,7 +255,7 @@ const AtaPreview = React.forwardRef(function AtaPreview({ form }, ref) {
                         {t.proj_deliberacoes.map(d => (
                           <div key={d.id} style={{ display: 'flex', gap: '6px', fontSize: '9px', marginBottom: '2px', alignItems: 'flex-start' }}>
                             <span style={{ color: '#b45309', fontWeight: '600', whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtData(d.data)}</span>
-                            <span style={{ color: '#374151', lineHeight: '1.4' }}>{d.texto}</span>
+                            <span style={{ color: '#374151', lineHeight: '1.4' }}>{renderNome(d.texto)}</span>
                           </div>
                         ))}
                       </div>
@@ -1087,7 +1088,7 @@ export default function AtaReuniao() {
                         {t.proj_deliberacoes.map(d => (
                           <div key={d.id} className="flex gap-2 text-[10px] mb-0.5">
                             <span className="text-amber-600 font-semibold shrink-0 whitespace-nowrap">{fmtData(d.data)}</span>
-                            <span className="text-slate-500 leading-snug">{d.texto}</span>
+                            <TextoFormatado texto={d.texto} className="text-slate-500 leading-snug" />
                           </div>
                         ))}
                       </div>

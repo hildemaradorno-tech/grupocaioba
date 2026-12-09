@@ -1,20 +1,18 @@
 import React from 'react'
 import { apiService } from '../../services/api'
+import EditorTextoRico from './textoFormatado'
 
 // Deliberação digitada na janela "Concluir Tarefa" (08/12/2026): fica nas Deliberações da tarefa e vai
 // no e-mail "Tarefa concluída" de quem acompanha. Opcional.
 export default function CampoDeliberacaoConclusao({ value, onChange }) {
   return (
-    <div>
-      <label className="text-[10px] font-bold text-slate-400 uppercase">Deliberação (opcional)</label>
-      <textarea
-        rows={4}
-        value={value || ''}
-        onChange={e => onChange(e.target.value)}
-        placeholder="Fica registrada nas Deliberações da tarefa e vai no e-mail de quem acompanha"
-        className="w-full mt-1 text-xs p-2 border border-slate-200 rounded-md resize-y focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400"
-      />
-    </div>
+    <EditorTextoRico
+      minHeight={80}
+      label={<label className="text-[10px] font-bold text-slate-400 uppercase">Comentário (opcional)</label>}
+      value={value || ''}
+      onChange={onChange}
+      placeholder="Fica registrado nos Comentários da tarefa e vai no e-mail de quem acompanha"
+    />
   )
 }
 
@@ -29,7 +27,7 @@ export async function gravarDeliberacaoConclusao(tarefaId, texto, usuarioEmail) 
     await apiService.createDeliberacao(tarefaId, data, limpo, usuarioEmail || null)
     return { data, texto: limpo }
   } catch (err) {
-    alert(`A tarefa foi concluída, mas não foi possível salvar a deliberação: ${err.message || String(err)}\n\nTexto digitado:\n${limpo}`)
+    alert(`A tarefa foi concluída, mas não foi possível salvar o comentário: ${err.message || String(err)}\n\nTexto digitado:\n${limpo}`)
     return null
   }
 }

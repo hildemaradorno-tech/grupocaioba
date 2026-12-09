@@ -5088,7 +5088,7 @@ export const apiService = {
   getProjetosParaAta: async (filtros = {}) => {
     let q = supabase
       .from('proj_projetos')
-      .select('id, nome, status, empresa_id, empresa_nome, departamento_nome, area_nome, sistema_nome, sistemas_nomes, responsavel_nome, responsavel2_nome, data_inicio, data_fim_prevista, data_fim_real, criado_em, proj_tarefas(id, nome, area_nome, empresa_nome, progresso_pct, data_inicio, data_fim, status_kanban, fase_nome, sistema_nome, responsavel_nome, etapa, proj_deliberacoes(id, data, texto))')
+      .select('id, nome, status, empresa_id, empresa_nome, departamento_nome, area_nome, sistema_nome, sistemas_nomes, responsavel_nome, responsavel2_nome, data_inicio, data_fim_prevista, data_fim_real, criado_em, proj_tarefas(id, nome, area_nome, empresa_nome, progresso_pct, data_inicio, data_fim, status_kanban, fase_nome, sistema_nome, responsavel_nome, etapa, proj_deliberacoes(id, data, texto, criado_em, aprovacao_status, aprovador_id, aprovador_nome, aprovacao_respondida_por, aprovacao_respondida_em, aprovacao_motivo))')
       .order('departamento_nome', { ascending: true })
     if (filtros.empresa_ids?.length) q = q.in('empresa_id', [...filtros.empresa_ids])
     const { data, error } = await q
@@ -5223,7 +5223,7 @@ export const apiService = {
   getTarefas: async (projetoId) => {
     const { data, error } = await supabase
       .from('proj_tarefas')
-      .select('*, proj_deliberacoes(id, data, texto)')
+      .select('*, proj_deliberacoes(id, data, texto, criado_em, aprovacao_status, aprovador_id, aprovador_nome, aprovacao_respondida_por, aprovacao_respondida_em, aprovacao_motivo)')
       .eq('projeto_id', projetoId)
       .order('ordem', { ascending: true })
     if (error) throw error

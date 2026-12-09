@@ -68,6 +68,11 @@ export const renderNome = (nome) => {
 /** Texto sem marcadores (para listas, selects, títulos). */
 export const textoPlano = (s) => (s || '').replace(/\*\*?|__|~~/g, '')
 
+/** Deliberações (e outros textos) com formatação: mesmo visual do nome da tarefa. */
+export const TextoFormatado = ({ texto, className = '' }) => (
+  <span className={`whitespace-normal break-words ${className}`}>{renderNome(texto)}</span>
+)
+
 const mdParaHtml = (md) => (md || '').split('\n').map(l => arvoreParaHtml(parseInline(l))).join('<br>')
 
 // Converte o conteúdo do editor de volta para o formato salvo
@@ -121,8 +126,9 @@ const BOTOES = [
  * Campo de texto com formatação visual (sem mostrar asteriscos).
  * value/onChange trabalham com o formato salvo (**, *, __, ~~).
  * ref expõe inserirTexto(texto) — usado pelos atalhos de texto padrão.
+ * placeholder / onKeyDown / autoFocus: opcionais (usados nas Deliberações, Ctrl+Enter salva).
  */
-const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, minHeight = 110, label }, ref) {
+const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, minHeight = 110, label, placeholder, onKeyDown, autoFocus }, ref) {
   const elRef = useRef(null)
   const ultimoEmitido = useRef(null)
   const [ativos, setAtivos] = useState({})
@@ -141,6 +147,8 @@ const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, m
     const el = elRef.current
     if (!el) return
     const md = htmlParaMd(el)
+    // apagou tudo: limpa os <br>/<div> que sobram, para o texto de ajuda (placeholder) voltar
+    if (!md.trim() && el.innerHTML !== '') el.innerHTML = ''
     ultimoEmitido.current = md
     onChange(md)
   }
@@ -183,6 +191,10 @@ const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, m
     atualizarAtivos()
   }
 
+  useEffect(() => {
+    if (autoFocus) focarSeNecessario()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   useImperativeHandle(ref, () => ({
     inserirTexto: (texto) => {
       focarSeNecessario()
@@ -192,9 +204,9 @@ const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, m
   }))
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 flex-1 min-w-0">
       <div className="flex items-center justify-between">
-        {label}
+        {label || <span />}
         <div className="flex gap-1">
           {BOTOES.map(({ cmd, Icon, title }) => (
             <button key={cmd} type="button" title={title}
@@ -212,6 +224,8 @@ const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, m
         suppressContentEditableWarning
         onInput={emitir}
         onKeyUp={atualizarAtivos}
+        onKeyDown={onKeyDown}
+        data-placeholder={placeholder || undefined}
         onMouseUp={atualizarAtivos}
         onPaste={e => {
           // Cola sempre como texto puro (evita trazer cores/fontes de outros programas)
@@ -220,7 +234,7 @@ const EditorTextoRico = forwardRef(function EditorTextoRico({ value, onChange, m
           document.execCommand('insertText', false, texto)
         }}
         style={{ minHeight }}
-        className="w-full max-h-64 overflow-y-auto text-xs p-2 border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 whitespace-pre-wrap break-words"
+        className="w-full max-h-64 overflow-y-auto empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 empty:before:pointer-events-none text-xs p-2 border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 whitespace-pre-wrap break-words"
       />
     </div>
   )

@@ -6,7 +6,7 @@ import { ACOES_POR_PATH } from '../config/acoesMenu'
 import { DIMENSOES_COMISSAO, escopoComissaoTudoLiberado } from '../utils/permissoesComissao'
 import MenuEngrenagem from '../components/MenuEngrenagem'
 import SeletorDimensaoComissao from '../components/SeletorDimensaoComissao'
-import { confirmar } from '../components/AvisoGlobal'
+import { confirmar, solicitarTexto } from '../components/AvisoGlobal'
 
 // Usado pra só exibir "Acesso por Departamento — Auditoria Externa" quando o grupo já tem pelo menos
 // uma página do módulo liberada em Acesso a Páginas. (O "Acesso por Departamento" geral aparece sempre.)
@@ -643,7 +643,7 @@ export default function Grupos() {
                     value={dadosGrupo.tipo_id}
                     onChange={async (e) => {
                       if (e.target.value !== '__novo') { setDadosGrupo(d => ({ ...d, tipo_id: e.target.value })); return }
-                      const nome = window.prompt('Nome do novo tipo (ex.: Supervisores):')
+                      const nome = await solicitarTexto('Nome do novo tipo (ex.: Supervisores):')
                       if (!nome?.trim()) return
                       // Já existe com esse nome (sem diferenciar maiúscula): só seleciona
                       const existente = tiposGrupo.find(t => t.nome.trim().toLowerCase() === nome.trim().toLowerCase())

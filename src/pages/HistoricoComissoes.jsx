@@ -17,7 +17,7 @@ import AnexoPjSlot from '../components/AnexoPjSlot'
 import VisualizadorAnexosPj from '../components/VisualizadorAnexosPj'
 import { ResumoRetroativos } from '../components/RetroativosComissao'
 import { documentosDoPrestador, anexosDoDocumentoPj, origemDocumentoPj, dadosAnexoDocumento } from '../utils/documentosPj'
-import { confirmar } from '../components/AvisoGlobal'
+import { confirmar, solicitarTexto } from '../components/AvisoGlobal'
 
 
 const SEL = 'text-xs p-2 border border-slate-200 rounded-md bg-white font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
@@ -853,7 +853,7 @@ export default function HistoricoComissoes() {
   const handleDevolverNf = async (lista = alvosNfPj) => {
     const qtd = lista.reduce((soma, a) => soma + a.ids.length, 0)
     if (qtd === 0) return
-    const motivo = window.prompt(`Devolver a Nota Fiscal de ${qtd} prestador(es)? Informe o motivo (o PJ vê em Minha Nota Fiscal):`)
+    const motivo = await solicitarTexto(`Devolver a Nota Fiscal de ${qtd} prestador(es)? Informe o motivo (o PJ vê em Minha Nota Fiscal):`)
     if (motivo === null) return
     if (!motivo.trim()) { setErro('Informe o motivo da devolução.'); return }
     setProcessandoAcao('devolver-nf')

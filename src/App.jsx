@@ -80,6 +80,7 @@ import ProjSistemas from './pages/projetos/cadastros/ProjSistemas'
 import ProjStatus from './pages/projetos/cadastros/ProjStatus'
 import ProjTemplates from './pages/projetos/cadastros/ProjTemplates'
 import CalendarioProjetos from './pages/projetos/CalendarioProjetos'
+import AprovarComentario from './pages/projetos/AprovarComentario'
 import ManifestacoesPainel from './pages/projetos/ManifestacoesPainel'
 import AtaReuniao from './pages/projetos/AtaReuniao'
 import AuditoriaDashboard from './pages/auditoria-externa/AuditoriaDashboard'
@@ -158,7 +159,13 @@ function ProtectedRoute({ children }) {
       <span className="text-xs text-slate-400">Carregando...</span>
     </div>
   )
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) {
+    // Link do e-mail de aprovação de comentário: depois do login, volta para a página da aprovação
+    if (window.location.pathname.startsWith('/projetos/aprovar-comentario/')) {
+      try { sessionStorage.setItem('voltarAposLogin', window.location.pathname) } catch { /* sem storage */ }
+    }
+    return <Navigate to="/login" replace />
+  }
   return children
 }
 
@@ -330,6 +337,8 @@ export default function App() {
           { path: '/projetos/lista-tarefas', element: <CalendarioProjetos />, menuPath: 'projetos/lista-tarefas' },
           { path: '/projetos/ata-reuniao', element: <AtaReuniao />, menuPath: 'projetos/ata-reuniao' },
           { path: '/projetos/custos', element: <CustosProjetos />, menuPath: 'projetos/custos' },
+          // Aprovação de comentário (link do e-mail, 09/12/2026): livre para qualquer usuário logado; só o aprovador responde
+          { path: '/projetos/aprovar-comentario/:id', element: <AprovarComentario /> },
           { path: '/auditoria-externa/dashboard', element: <AuditoriaDashboard />, menuPath: 'auditoria-externa/dashboard' },
           { path: '/auditoria-externa/divergencias', element: <AchadosPainel />, menuPath: 'auditoria-externa/divergencias' },
           { path: '/auditoria-externa/plano-acao', element: <PlanoAcaoPainel />, menuPath: 'auditoria-externa/plano-acao' },

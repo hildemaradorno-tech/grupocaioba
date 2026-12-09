@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { X, Save, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Check } from 'lucide-react'
+import { X, Save, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Check, ShieldCheck } from 'lucide-react'
 import { apiService } from '../../services/api'
 import CalendarioPicker from './CalendarioPicker'
-import EditorTextoRico, { textoPlano } from './textoFormatado'
+import EditorTextoRico, { textoPlano, TextoFormatado } from './textoFormatado'
+import AprovacaoComentario from './AprovacaoComentario'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
 import { confirmar } from '../../components/AvisoGlobal'
 import { perguntarAvisoDeliberacao } from './avisoAcompanhantes'
@@ -139,6 +140,8 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
   const [deliberacoes, setDeliberacoes] = useState([])
   const [novaDelib, setNovaDelib] = useState({ data: hoje, texto: '' })
   const [adicionandoDelib, setAdicionandoDelib] = useState(false)
+  const [adicionandoParaAprovar, setAdicionandoParaAprovar] = useState(false)
+  const [novoDelibParaAprovar, setNovoDelibParaAprovar] = useState(null) // comentário recém-criado, aguardando escolher o aprovador
   const [editandoDelib, setEditandoDelib] = useState(null) // { id, data, texto }
   const [salvandoDelib, setSalvandoDelib] = useState(false)
   const [templates, setTemplates] = useState([])
@@ -399,10 +402,43 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
       setDeliberacoes(await apiService.getDeliberacoes(tarefa.id))
       setNovaDelib({ data: hoje, texto: '' })
     } catch (err) {
-      alert('Erro ao salvar a deliberação: ' + (err.message || String(err)))
+      alert('Erro ao salvar o comentário: ' + (err.message || String(err)))
       return
     } finally { setAdicionandoDelib(false) }
     await perguntarAvisoDeliberacao(tarefa.id, salva, form.acompanhantes_ids || [])
+  }
+
+  // Salva o comentário novo e já encadeia o pedido de aprovação dele (precisa existir salvo
+  // no banco antes, já que a aprovação referencia o id do comentário).
+  const adicionarDeliberacaoEPedirAprovacao = async () => {
+    const salva = { data: novaDelib.data || hoje, texto: novaDelib.texto.trim() }
+    if (!salva.texto || adicionandoParaAprovar) return
+    setAdicionandoParaAprovar(true)
+    try {
+      const criado = await apiService.createDeliberacao(tarefa.id, salva.data, salva.texto, null)
+      const rows = await apiService.getDeliberacoes(tarefa.id)
+      setDeliberacoes(rows)
+      setNovaDelib({ data: hoje, texto: '' })
+      setNovoDelibParaAprovar(rows.find(r => r.id === criado.id) || criado)
+    } catch (err) {
+      alert('Erro ao salvar o comentário: ' + (err.message || String(err)))
+      return
+    } finally { setAdicionandoParaAprovar(false) }
+    await perguntarAvisoDeliberacao(tarefa.id, salva, form.acompanhantes_ids || [])
+  }
+
+  const salvarEdicaoDelib = async () => {
+    if (!editandoDelib?.texto.trim() || salvandoDelib) return
+    const { id, data } = editandoDelib
+    const texto = editandoDelib.texto.trim()
+    setSalvandoDelib(true)
+    try {
+      await apiService.updateDeliberacao(id, data, texto)
+      setDeliberacoes(prev => prev.map(x => x.id === id ? { ...x, data, texto } : x))
+      setEditandoDelib(null)
+    } catch (err) {
+      alert('Erro ao salvar o comentário: ' + (err.message || String(err)))
+    } finally { setSalvandoDelib(false) }
   }
 
   const handleSalvar = async () => {
@@ -651,101 +687,121 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
 
           {modoEdicao && (
             <div className="flex flex-col gap-2">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">Deliberações</label>
+              <label className="text-[10px] font-bold text-slate-500 uppercase">Comentários</label>
               {deliberacoes.length === 0 ? (
-                <p className="text-[11px] text-slate-400 italic">Nenhuma deliberação registrada.</p>
+                <p className="text-[11px] text-slate-400 italic">Nenhum comentário registrado.</p>
               ) : (
                 <div className="space-y-1 max-h-40 overflow-y-auto">
                   {deliberacoes.map(d => (
                     <div key={d.id} className="flex items-start gap-2 text-xs text-slate-700 bg-slate-50 rounded px-2 py-1.5">
                       {editandoDelib?.id === d.id ? (
-                        <>
-                          <input
-                            type="date"
-                            value={editandoDelib.data}
-                            onChange={e => setEditandoDelib(p => ({ ...p, data: e.target.value }))}
-                            className="text-xs p-1 border border-blue-300 rounded w-28 shrink-0 focus:ring-2 focus:ring-blue-500/20"
-                          />
-                          <input
+                        <div className="flex-1 flex flex-col gap-1.5">
+                          <EditorTextoRico
                             autoFocus
+                            minHeight={70}
+                            label={<input
+                              type="date"
+                              value={editandoDelib.data}
+                              onChange={e => setEditandoDelib(p => ({ ...p, data: e.target.value }))}
+                              className="text-xs p-1 border border-blue-300 rounded w-32 focus:ring-2 focus:ring-blue-500/20"
+                            />}
                             value={editandoDelib.texto}
-                            onChange={e => setEditandoDelib(p => ({ ...p, texto: e.target.value }))}
-                            onKeyDown={async e => {
-                              if (e.key === 'Enter' && editandoDelib.texto.trim()) {
-                                setSalvandoDelib(true)
-                                try {
-                                  await apiService.updateDeliberacao(d.id, editandoDelib.data, editandoDelib.texto.trim())
-                                  setDeliberacoes(prev => prev.map(x => x.id === d.id ? { ...x, data: editandoDelib.data, texto: editandoDelib.texto.trim() } : x))
-                                  setEditandoDelib(null)
-                                } finally { setSalvandoDelib(false) }
-                              }
-                              if (e.key === 'Escape') setEditandoDelib(null)
+                            onChange={texto => setEditandoDelib(p => ({ ...p, texto }))}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); salvarEdicaoDelib() }
+                              if (e.key === 'Escape') { e.stopPropagation(); setEditandoDelib(null) }
                             }}
-                            className="flex-1 text-xs p-1 border border-blue-300 rounded focus:ring-2 focus:ring-blue-500/20"
                           />
-                          <button
-                            disabled={!editandoDelib.texto.trim() || salvandoDelib}
-                            onClick={async () => {
-                              if (!editandoDelib.texto.trim()) return
-                              setSalvandoDelib(true)
-                              try {
-                                await apiService.updateDeliberacao(d.id, editandoDelib.data, editandoDelib.texto.trim())
-                                setDeliberacoes(prev => prev.map(x => x.id === d.id ? { ...x, data: editandoDelib.data, texto: editandoDelib.texto.trim() } : x))
-                                setEditandoDelib(null)
-                              } finally { setSalvandoDelib(false) }
-                            }}
-                            className="shrink-0 text-blue-500 hover:text-blue-700 disabled:opacity-40 transition-colors"
-                          >
-                            {salvandoDelib ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                          </button>
-                          <button onClick={() => setEditandoDelib(null)} className="shrink-0 text-slate-300 hover:text-slate-500 transition-colors">
-                            <X className="h-3 w-3" />
-                          </button>
-                        </>
+                          <div className="flex gap-1.5 justify-end">
+                            <button onClick={() => setEditandoDelib(null)} className="text-[11px] px-2 py-0.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors">
+                              Cancelar
+                            </button>
+                            <button
+                              disabled={!editandoDelib.texto.trim() || salvandoDelib}
+                              onClick={salvarEdicaoDelib}
+                              className="text-[11px] px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white transition-colors flex items-center gap-1"
+                            >
+                              {salvandoDelib ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                              Salvar
+                            </button>
+                          </div>
+                        </div>
                       ) : (
                         <>
                           <span className="text-slate-400 shrink-0 font-medium">
                             {d.data ? new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}
                           </span>
-                          <span className="flex-1">{d.texto}</span>
-                          <button
-                            onClick={() => setEditandoDelib({ id: d.id, data: d.data || hoje, texto: d.texto })}
-                            className="shrink-0 text-slate-300 hover:text-blue-500 transition-colors"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              await apiService.deleteDeliberacao(d.id)
-                              setDeliberacoes(prev => prev.filter(x => x.id !== d.id))
-                            }}
-                            className="shrink-0 text-slate-300 hover:text-red-500 transition-colors"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
+                          <div className="flex-1 min-w-0">
+                            <TextoFormatado texto={d.texto} />
+                            <AprovacaoComentario comentario={d} onAtualizado={async () => {
+                              try { setDeliberacoes(await apiService.getDeliberacoes(tarefa.id)) } catch { /* mantém */ }
+                            }} />
+                          </div>
+                          {d.aprovacao_status !== 'aprovado' && (
+                            <>
+                              <button
+                                onClick={() => setEditandoDelib({ id: d.id, data: d.data || hoje, texto: d.texto })}
+                                className="shrink-0 text-slate-300 hover:text-blue-500 transition-colors"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  await apiService.deleteDeliberacao(d.id)
+                                  setDeliberacoes(prev => prev.filter(x => x.id !== d.id))
+                                }}
+                                className="shrink-0 text-slate-300 hover:text-red-500 transition-colors"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </>
+                          )}
                         </>
                       )}
                     </div>
                   ))}
                 </div>
               )}
-              <div className="flex gap-2 items-center">
-                <input type="date" value={novaDelib.data}
-                  onChange={e => setNovaDelib(p => ({ ...p, data: e.target.value }))}
-                  className="text-xs p-1.5 border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500/20 w-36 shrink-0" />
-                <input
+              <div className="flex flex-col gap-1.5">
+                <EditorTextoRico
+                  minHeight={70}
+                  label={<input type="date" value={novaDelib.data}
+                    onChange={e => setNovaDelib(p => ({ ...p, data: e.target.value }))}
+                    className="text-xs p-1.5 border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500/20 w-36" />}
                   value={novaDelib.texto}
-                  onChange={e => setNovaDelib(p => ({ ...p, texto: e.target.value }))}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); adicionarDeliberacao() } }}
-                  placeholder="Nova deliberação... (Enter para salvar)"
-                  className="flex-1 text-xs p-1.5 border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500/20" />
-                <button
-                  disabled={!novaDelib.texto.trim() || adicionandoDelib}
-                  onClick={adicionarDeliberacao}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md transition-colors shrink-0"
-                >
-                  Adicionar
-                </button>
+                  onChange={texto => setNovaDelib(p => ({ ...p, texto }))}
+                  onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); adicionarDeliberacao() } }}
+                  placeholder="Novo comentário... (Ctrl+Enter para salvar)"
+                />
+                {novoDelibParaAprovar && (
+                  <div className="border border-violet-200 bg-violet-50/40 rounded-md px-2 py-1.5">
+                    <AprovacaoComentario
+                      comentario={novoDelibParaAprovar}
+                      autoAbrir
+                      onAtualizado={async () => {
+                        try { setDeliberacoes(await apiService.getDeliberacoes(tarefa.id)) } catch { /* mantém */ }
+                        setNovoDelibParaAprovar(null)
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    disabled={!novaDelib.texto.trim() || adicionandoDelib || adicionandoParaAprovar}
+                    onClick={adicionarDeliberacao}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md transition-colors"
+                  >
+                    Adicionar
+                  </button>
+                  <button
+                    disabled={!novaDelib.texto.trim() || adicionandoDelib || adicionandoParaAprovar}
+                    onClick={adicionarDeliberacaoEPedirAprovacao}
+                    className="flex items-center gap-1 px-3 py-1.5 border border-violet-200 text-violet-700 hover:bg-violet-50 disabled:opacity-50 text-xs font-semibold rounded-md transition-colors"
+                  >
+                    {adicionandoParaAprovar ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3 w-3" />}
+                    Pedir aprovação
+                  </button>
+                </div>
               </div>
             </div>
           )}

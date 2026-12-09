@@ -17,6 +17,7 @@ export const CONFIG_PADRAO = {
   horario_envio: '08:00',
   tarefa_antes_ativo: true, tarefa_antes_dias: 1,
   tarefa_no_dia_ativo: true,
+  tarefa_inicio_ativo: true,
   tarefa_atraso_ativo: true, tarefa_atraso_dias: 1,
   tarefa_copiar_resp_projeto: false, tarefa_copia_emails: null,
   manif_lembrete_ativo: true, manif_lembrete_dias: [1, 2],

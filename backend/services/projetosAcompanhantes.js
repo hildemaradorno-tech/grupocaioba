@@ -16,6 +16,13 @@ const textoPlano = (s) => String(s ?? '').replace(/\*\*?|__|~~/g, '')
 const STATUS_LABEL = { mapeado: 'Mapeado', programado: 'Programado', em_andamento: 'Em Andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }
 const dataBr = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—')
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+// Deliberação com a formatação do editor do portal (**negrito**, *itálico*, __sublinhado__, ~~tachado~~, quebra de linha)
+export const formatadoHtml = (s) => esc(s)
+  .replace(/\*\*(.+?)\*\*(?!\*)/g, '<strong>$1</strong>')
+  .replace(/\*(.+?)\*/g, '<em>$1</em>')
+  .replace(/__(.+?)__/g, '<u>$1</u>')
+  .replace(/~~(.+?)~~/g, '<s>$1</s>')
+  .replace(/\r?\n/g, '<br>')
 
 // Barra de progresso em tabela com larguras fixas: o Outlook ignora largura/altura de <div>.
 function barraProgresso(valor) {
@@ -55,7 +62,7 @@ export async function opcoesAcompanhar() {
 
 // Ids marcados em "Acompanhar" → pessoas com e-mail (sem repetir endereço), quem está sem e-mail e o nome de quem dispara.
 const nomeDe = (u) => u.nome_completo || u.nome || u.email
-async function resolverDestinatarios(s, ids, usuarioEmail) {
+export async function resolverDestinatarios(s, ids, usuarioEmail) {
   const { data: usuariosLogin } = await s.from('usuarios').select('id, nome, nome_completo, email, ativo').in('id', ids)
   // acompanhantes que vêm do cadastro de Responsáveis (sem login): e-mail do usuário vinculado ou do cadastro
   const idsUsuarios = new Set((usuariosLogin || []).map(u => u.id))
@@ -162,7 +169,7 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
   if (!destinatarios.length) return { enviados: 0, destinatarios: [] }
 
   const concluida = conclusao || (!nova && t.status_kanban === 'concluido' && alteracoes.some(a => a?.campo === 'Status'))
-  const titulo = concluida ? 'Tarefa concluída' : deliberacao ? 'Nova deliberação' : nova ? 'Nova tarefa' : 'Tarefa atualizada'
+  const titulo = concluida ? 'Tarefa concluída' : deliberacao ? 'Novo comentário' : nova ? 'Nova tarefa' : 'Tarefa atualizada'
   const icone = concluida ? '✅' : deliberacao ? '💬' : nova ? '🆕' : '✏️'
   const rotuloAutor = concluida ? 'Concluída' : deliberacao ? 'Incluída' : nova ? 'Criada' : 'Alterada'
   const projeto = t.proj_projetos
@@ -191,8 +198,8 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
         <p style="margin:0 0 16px"><strong>${rotuloAutor} por:</strong> ${esc(autorNome)}</p>
         ${deliberacao ? `
           <div style="background:#f1f5f9;border-left:4px solid #2563eb;padding:12px 16px;margin:0 0 16px">
-            <p style="margin:0 0 6px;font-size:12px;color:#64748b"><strong>Deliberação de ${esc(dataBr(deliberacao.data))}</strong></p>
-            <p style="margin:0;font-size:14px;line-height:1.5">${esc(deliberacao.texto).replace(/\r?\n/g, '<br>')}</p>
+            <p style="margin:0 0 6px;font-size:12px;color:#64748b"><strong>Comentário de ${esc(dataBr(deliberacao.data))}</strong></p>
+            <p style="margin:0;font-size:14px;line-height:1.5">${formatadoHtml(deliberacao.texto)}</p>
           </div>` : ''}
         ${linhas ? `
           <table style="width:100%;border-collapse:collapse;font-size:13px;margin:0 0 16px">

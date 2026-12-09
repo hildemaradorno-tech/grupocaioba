@@ -8,6 +8,8 @@ import { clearProjetosCache } from '../../services/projetosCache'
 import { projLookups as _lookups } from '../../services/projLookups'
 import TarefaFormModal from './TarefaFormModal'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
+import EditorTextoRico, { TextoFormatado } from './textoFormatado'
+import AprovacaoComentario from './AprovacaoComentario'
 import { perguntarAvisoDeliberacao, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import { confirmar } from '../../components/AvisoGlobal'
 
@@ -258,7 +260,7 @@ export default function ProjetoEditor() {
   }
 
   const handleDeleteTarefa = async (tarefaId) => {
-    if (!await confirmar('Excluir esta tarefa e suas deliberações?')) return
+    if (!await confirmar('Excluir esta tarefa e seus comentários?')) return
     try {
       await apiService.deleteTarefa(tarefaId)
       setTarefas(prev => prev.filter(t => t.id !== tarefaId))
@@ -413,7 +415,7 @@ export default function ProjetoEditor() {
 
   const handleDeleteSelecionadas = async () => {
     if (!selectedTarefas.size) return
-    if (!await confirmar(`Excluir ${selectedTarefas.size} tarefa(s) selecionada(s) e suas deliberações?`)) return
+    if (!await confirmar(`Excluir ${selectedTarefas.size} tarefa(s) selecionada(s) e seus comentários?`)) return
     try {
       await Promise.all([...selectedTarefas].map(id => apiService.deleteTarefa(id)))
       setTarefas(prev => prev.filter(t => !selectedTarefas.has(t.id)))
@@ -796,9 +798,9 @@ export default function ProjetoEditor() {
                 <button
                   onClick={() => setDelibersExp(new Set())}
                   className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
-                  title="Fechar todas as deliberações"
+                  title="Fechar todos os comentários"
                 >
-                  <X className="h-3 w-3" /> Fechar deliberações
+                  <X className="h-3 w-3" /> Fechar comentários
                 </button>
               )}
               <button onClick={() => setModalTarefa({ tarefa: null, prefill: { area_nome: proj.area_nome || '' } })}
@@ -992,7 +994,7 @@ export default function ProjetoEditor() {
                       className={`w-full flex items-center gap-1 px-4 py-1 text-[10px] transition-colors ${delibersAberto ? 'text-blue-500 bg-blue-50/60 hover:bg-blue-50' : delibers.length > 0 ? 'text-green-600 hover:text-green-700 hover:bg-green-50' : 'text-slate-400 hover:text-blue-500 hover:bg-slate-50'}`}
                     >
                       <Plus className={`h-3 w-3 transition-transform duration-150 ${delibersAberto ? 'rotate-45' : ''}`} />
-                      <span>Deliberações{delibers.length > 0 ? ` (${delibers.length})` : ''}</span>
+                      <span>Comentários{delibers.length > 0 ? ` (${delibers.length})` : ''}</span>
                     </button>
                   </div>
 
@@ -1005,21 +1007,25 @@ export default function ProjetoEditor() {
                             {delibers.map(d => {
                               const editando = editDelib?.id === d.id
                               return (
-                                <div key={d.id} className="flex items-center gap-2 text-[11px] group">
+                                <div key={d.id} className="flex items-start gap-2 text-[11px] group">
                                   {editando ? (
                                     <>
-                                      <input type="date" value={editDelib.data} autoFocus
+                                      <input type="date" value={editDelib.data}
                                         onChange={e => setEditDelib(p => ({ ...p, data: e.target.value }))}
                                         className="border border-blue-300 rounded px-1.5 py-0.5 text-[11px] w-28 shrink-0 bg-white focus:outline-none focus:ring-1 focus:ring-blue-400" />
-                                      <input type="text" value={editDelib.texto}
-                                        onChange={e => setEditDelib(p => ({ ...p, texto: e.target.value }))}
-                                        onKeyDown={e => e.key === 'Enter' && handleUpdateDelib()}
-                                        className="flex-1 border border-blue-300 rounded px-1.5 py-0.5 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-blue-400" />
+                                      <EditorTextoRico
+                                        autoFocus
+                                        minHeight={60}
+                                        value={editDelib.texto}
+                                        onChange={texto => setEditDelib(p => ({ ...p, texto }))}
+                                        onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleUpdateDelib() } if (e.key === 'Escape') setEditDelib(null) }}
+                                        placeholder="Ctrl+Enter para salvar"
+                                      />
                                       <button onClick={handleUpdateDelib}
-                                        className="shrink-0 px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold rounded transition-colors">
+                                        className="shrink-0 self-end px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold rounded transition-colors">
                                         Salvar
                                       </button>
-                                      <button onClick={() => setEditDelib(null)} className="shrink-0 text-slate-400 hover:text-slate-600">
+                                      <button onClick={() => setEditDelib(null)} className="shrink-0 self-end pb-1 text-slate-400 hover:text-slate-600">
                                         <X className="h-3 w-3" />
                                       </button>
                                     </>
@@ -1028,17 +1034,25 @@ export default function ProjetoEditor() {
                                       <span className="text-slate-500 font-semibold whitespace-nowrap w-24 shrink-0">
                                         {new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR')}
                                       </span>
-                                      <span className="text-slate-700 flex-1">{d.texto}</span>
-                                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                        <button onClick={() => setEditDelib({ id: d.id, data: d.data, texto: d.texto, tarefaId: t.id })}
-                                          className="p-0.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded">
-                                          <Edit2 className="h-3 w-3" />
-                                        </button>
-                                        <button onClick={() => handleDeleteDelib(d.id, t.id)}
-                                          className="p-0.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded">
-                                          <Trash2 className="h-3 w-3" />
-                                        </button>
+                                      <div className="flex-1 min-w-0">
+                                        <TextoFormatado texto={d.texto} className="text-slate-700" />
+                                        <AprovacaoComentario comentario={d} podePedir={!modoVerTodos && hasActionOrDefault('projetos', 'deliberacao')} onAtualizado={async () => {
+                                          const rows = await apiService.getDeliberacoes(t.id)
+                                          setDelibsPor(prev => ({ ...prev, [t.id]: rows }))
+                                        }} />
                                       </div>
+                                      {d.aprovacao_status !== 'aprovado' && (
+                                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                          <button onClick={() => setEditDelib({ id: d.id, data: d.data, texto: d.texto, tarefaId: t.id })}
+                                            className="p-0.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded">
+                                            <Edit2 className="h-3 w-3" />
+                                          </button>
+                                          <button onClick={() => handleDeleteDelib(d.id, t.id)}
+                                            className="p-0.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded">
+                                            <Trash2 className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      )}
                                     </>
                                   )}
                                 </div>
@@ -1046,18 +1060,21 @@ export default function ProjetoEditor() {
                             })}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-slate-400 italic">Nenhuma deliberação registrada.</p>
+                          <p className="text-[11px] text-slate-400 italic">Nenhum comentário registrado.</p>
                         )}
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex items-start gap-2 pt-1">
                           <input type="date" value={formDelib.data}
                             onChange={e => setNovaDelib(prev => ({ ...prev, [t.id]: { ...formDelib, data: e.target.value } }))}
                             className="border border-slate-200 rounded px-2 py-1 text-[11px] shrink-0 bg-white focus:outline-none focus:ring-1 focus:ring-blue-400" />
-                          <input type="text" value={formDelib.texto} placeholder="Nova deliberação... (Enter para salvar)"
-                            onChange={e => setNovaDelib(prev => ({ ...prev, [t.id]: { ...formDelib, texto: e.target.value } }))}
-                            onKeyDown={e => e.key === 'Enter' && handleAddDelib(t.id)}
-                            className="flex-1 border border-slate-200 rounded px-2 py-1 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-blue-400" />
+                          <EditorTextoRico
+                            minHeight={60}
+                            value={formDelib.texto}
+                            placeholder="Novo comentário... (Ctrl+Enter para salvar)"
+                            onChange={texto => setNovaDelib(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || formDelib), texto } }))}
+                            onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleAddDelib(t.id) } }}
+                          />
                           <button onClick={() => handleAddDelib(t.id)}
-                            className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded transition-colors shrink-0">
+                            className="self-end px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded transition-colors shrink-0">
                             Adicionar
                           </button>
                         </div>

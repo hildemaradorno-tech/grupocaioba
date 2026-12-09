@@ -84,7 +84,7 @@ export async function getRotinas() {
   if (sb) { const { data } = await sb.from('frota_config').select('*').eq('id', 1).maybeSingle(); cfgFrota = data }
   for (const [id, nome, ultimaData, ativo, onde, hor] of [
     ['manifestacao', 'Avisos do Período de Manifestação', cfg?.ultima_exec_manif || null, !!(cfg?.manif_lembrete_ativo || cfg?.manif_encerrar_auto), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
-    ['projetos-tarefas', 'Avisos de tarefas de Projetos', cfg?.ultima_exec_tarefas || null, !!(cfg?.tarefa_antes_ativo || cfg?.tarefa_no_dia_ativo || cfg?.tarefa_atraso_ativo), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
+    ['projetos-tarefas', 'Avisos de tarefas de Projetos', cfg?.ultima_exec_tarefas || null, !!(cfg?.tarefa_antes_ativo || cfg?.tarefa_no_dia_ativo || cfg?.tarefa_atraso_ativo || cfg?.tarefa_inicio_ativo), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
     ['frota-licenciamento', 'Alerta de licenciamento da frota', cfgFrota?.ultima_exec || null, !!(cfgFrota?.email_ativo && cfgFrota?.destinatarios_ids?.length), 'Controle de Frota › Alerta por e-mail', cfgFrota?.horario_envio],
   ]) {
     const bt = batida(id)

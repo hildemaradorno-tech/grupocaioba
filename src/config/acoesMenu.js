@@ -18,7 +18,7 @@ export const ACOES_POR_MENU = [
       { value: 'resetar_tarefa',   label: 'Resetar Tarefas (zerar status/datas/progresso)' },
       { value: 'iniciar_tarefa',   label: 'Iniciar Tarefa (→ Em Andamento)' },
       { value: 'concluir_tarefa',  label: 'Concluir Tarefa (→ Concluído)' },
-      { value: 'deliberacao',      label: 'Criar / Editar / Excluir Deliberações' },
+      { value: 'deliberacao',      label: 'Criar / Editar / Excluir Comentários' },
       { value: 'iniciar_fase',          label: 'Iniciar Fase do Projeto' },
       { value: 'enviar_manifestacao',   label: 'Enviar Manifestação / De Acordo' },
       { value: 'ver_todos_projetos',    label: 'Ver Todos os Projetos (ignora filtro de departamento)' },

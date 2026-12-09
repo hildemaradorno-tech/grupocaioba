@@ -25,6 +25,8 @@ import ProjetosNav from './ProjetosNav'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
 import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import jsPDF from 'jspdf'
+import { TextoFormatado } from './textoFormatado'
+import { SeloAprovacao } from './AprovacaoComentario'
 import html2canvas from 'html2canvas'
 import { apiService } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -587,7 +589,10 @@ export default function CalendarioProjetos() {
                                     <span className="text-amber-600 font-semibold shrink-0 whitespace-nowrap">
                                       {d.data ? new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}
                                     </span>
-                                    <span className="text-slate-600 leading-snug">{d.texto}</span>
+                                    <div className="min-w-0">
+                              <TextoFormatado texto={d.texto} className="text-slate-600 leading-snug" />
+                              {d.aprovacao_status && <div className="mt-0.5"><SeloAprovacao c={d} /></div>}
+                            </div>
                                   </div>
                                 ))}
                               </div>

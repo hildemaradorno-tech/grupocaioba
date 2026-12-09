@@ -12,7 +12,8 @@ import ProjetosNav from './ProjetosNav'
 import ProjetosFiltrosPanel, { FiltrosCompactBar } from './ProjetosFiltrosPanel'
 import ModalImportarProjeto, { baixarModeloExcel } from './ModalImportarProjeto'
 
-import { renderNome } from './textoFormatado'
+import EditorTextoRico, { renderNome, TextoFormatado } from './textoFormatado'
+import AprovacaoComentario from './AprovacaoComentario'
 import ProjResponsaveis from './cadastros/ProjResponsaveis'
 import ProjFases from './cadastros/ProjFases'
 import ProjStatus from './cadastros/ProjStatus'
@@ -168,6 +169,7 @@ export default function ProjetosDashboard() {
   const canAlterarStatusTar = !modoVerTodos && (canEditarTar || hasActionOrDefault('projetos', 'alterar_status_tarefa'))
   const canExcluirTar  = !modoVerTodos && hasActionOrDefault('projetos', 'excluir_tarefa')
   const canConcluirTar = !modoVerTodos && hasActionOrDefault('projetos', 'concluir_tarefa')
+  const canDeliberacaoDash = !modoVerTodos && hasActionOrDefault('projetos', 'deliberacao')
   const hoje2 = new Date().toISOString().split('T')[0]
 
   const [dados, setDados] = useState(() => _dash.dados ?? [])
@@ -1366,7 +1368,7 @@ export default function ProjetosDashboard() {
                     {isNewStatus && (
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-400 text-[10px] font-bold uppercase tracking-wider">
                         {[
-                          { campo: 'titulo',       label: 'Título / Tarefa / Deliberações', style: { minWidth: '360px' } },
+                          { campo: 'titulo',       label: 'Título / Tarefa / Comentários', style: { minWidth: '360px' } },
                           { campo: 'unidade',      label: 'Empresa / Unidade' },
                           { campo: 'depto',        label: 'Departamento / Área' },
                           { campo: 'sistemas',     label: 'Sistemas', style: { minWidth: '160px' } },
@@ -1586,14 +1588,14 @@ export default function ProjetosDashboard() {
                                           <button type="button" onClick={() => toggleDeliberacoes(t.id)}
                                             className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border bg-slate-600 border-slate-700 text-white hover:bg-slate-700 transition-colors">
                                             <MessageSquare className="h-3 w-3" />
-                                            {nDelib} deliberaç{nDelib === 1 ? 'ão' : 'ões'}
+                                            {nDelib} comentário{nDelib === 1 ? '' : 's'}
                                             <ChevronRight className={`h-3 w-3 transition-transform duration-150 ${delibersAberto ? 'rotate-90' : ''}`} />
                                           </button>
                                         )}
                                         <button type="button" onClick={() => toggleDeliberacoes(t.id)}
                                           className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-300 hover:bg-amber-50 transition-colors"
-                                          title="Adicionar / gerenciar deliberações">
-                                          <Plus className="h-3 w-3" /> Deliberação
+                                          title="Adicionar / gerenciar comentários">
+                                          <Plus className="h-3 w-3" /> Comentário
                                         </button>
                                       </div>
                                     )
@@ -1707,23 +1709,26 @@ export default function ProjetosDashboard() {
                                       {delibers.map(d => {
                                         const editando = editandoDelib?.id === d.id
                                         return (
-                                          <div key={d.id} className="flex items-center gap-2 text-[11px] group">
+                                          <div key={d.id} className="flex items-start gap-2 text-[11px] group">
                                             {editando ? (
                                               <>
                                                 <input type="date" value={editandoDelib.data}
                                                   onChange={e => setEditandoDelib(prev => ({ ...prev, data: e.target.value }))}
                                                   className="border border-blue-300 rounded px-1.5 py-0.5 text-[11px] shrink-0 w-28 bg-white focus:outline-none focus:ring-1 focus:ring-blue-400" />
-                                                <input type="text" value={editandoDelib.texto}
-                                                  onChange={e => setEditandoDelib(prev => ({ ...prev, texto: e.target.value }))}
-                                                  onKeyDown={e => e.key === 'Enter' && handleUpdateDelib()}
+                                                <EditorTextoRico
                                                   autoFocus
-                                                  className="flex-1 border border-blue-300 rounded px-1.5 py-0.5 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-blue-400" />
+                                                  minHeight={60}
+                                                  value={editandoDelib.texto}
+                                                  onChange={texto => setEditandoDelib(prev => ({ ...prev, texto }))}
+                                                  onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleUpdateDelib() } if (e.key === 'Escape') setEditandoDelib(null) }}
+                                                  placeholder="Ctrl+Enter para salvar"
+                                                />
                                                 <button onClick={handleUpdateDelib}
-                                                  className="shrink-0 px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold rounded transition-colors">
+                                                  className="shrink-0 self-end px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold rounded transition-colors">
                                                   Salvar
                                                 </button>
                                                 <button onClick={() => setEditandoDelib(null)}
-                                                  className="shrink-0 text-slate-400 hover:text-slate-600 transition-colors" title="Cancelar">
+                                                  className="shrink-0 self-end pb-1 text-slate-400 hover:text-slate-600 transition-colors" title="Cancelar">
                                                   <X className="h-3 w-3" />
                                                 </button>
                                               </>
@@ -1732,8 +1737,14 @@ export default function ProjetosDashboard() {
                                                 <span className="text-slate-500 whitespace-nowrap font-semibold w-24 shrink-0">
                                                   {new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR')}
                                                 </span>
-                                                <span className="text-slate-700 flex-1">{d.texto}</span>
-                                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                                <div className="flex-1 min-w-0">
+                                                  <TextoFormatado texto={d.texto} className="text-slate-700" />
+                                                  <AprovacaoComentario comentario={d} podePedir={canDeliberacaoDash} onAtualizado={async () => {
+                                                    const rows = await apiService.getDeliberacoes(t.id)
+                                                    setDeliberacoesPorTarefa(prev => ({ ...prev, [t.id]: rows }))
+                                                  }} />
+                                                </div>
+                                                {d.aprovacao_status !== 'aprovado' && <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                                                   <button
                                                     onClick={() => setEditandoDelib({ id: d.id, data: d.data, texto: d.texto, tarefaId: t.id })}
                                                     className="p-0.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title="Editar">
@@ -1743,7 +1754,7 @@ export default function ProjetosDashboard() {
                                                     className="p-0.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors" title="Excluir">
                                                     <Trash2 className="h-3 w-3" />
                                                   </button>
-                                                </div>
+                                                </div>}
                                               </>
                                             )}
                                           </div>
@@ -1751,28 +1762,27 @@ export default function ProjetosDashboard() {
                                       })}
                                     </div>
                                   ) : (
-                                    <p className="text-[11px] text-slate-400 italic">Nenhuma deliberação registrada.</p>
+                                    <p className="text-[11px] text-slate-400 italic">Nenhum comentário registrado.</p>
                                   )}
 
                                   {/* formulário */}
-                                  <div className="flex items-center gap-2 pt-1">
+                                  <div className="flex items-start gap-2 pt-1">
                                     <input
                                       type="date"
                                       value={formDelib.data}
                                       onChange={e => setNovaDelib(prev => ({ ...prev, [t.id]: { ...formDelib, data: e.target.value } }))}
                                       className="border border-slate-200 rounded px-2 py-1 text-[11px] shrink-0 bg-white focus:outline-none focus:ring-1 focus:ring-blue-400"
                                     />
-                                    <input
-                                      type="text"
+                                    <EditorTextoRico
+                                      minHeight={60}
                                       value={formDelib.texto}
-                                      placeholder="Digite a deliberação e pressione Enter..."
-                                      onChange={e => setNovaDelib(prev => ({ ...prev, [t.id]: { ...formDelib, texto: e.target.value } }))}
-                                      onKeyDown={e => e.key === 'Enter' && handleAddDelib(t.id)}
-                                      className="flex-1 border border-slate-200 rounded px-2 py-1 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-blue-400"
+                                      placeholder="Digite o comentário... (Ctrl+Enter para salvar)"
+                                      onChange={texto => setNovaDelib(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || formDelib), texto } }))}
+                                      onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleAddDelib(t.id) } }}
                                     />
                                     <button
                                       onClick={() => handleAddDelib(t.id)}
-                                      className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded transition-colors shrink-0"
+                                      className="self-end px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded transition-colors shrink-0"
                                     >
                                       Adicionar
                                     </button>

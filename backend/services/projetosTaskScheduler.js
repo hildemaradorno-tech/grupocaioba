@@ -4,18 +4,20 @@
  *   - N dias antes do vencimento (data_fim)      — padrão 1, pode desligar
  *   - No dia do vencimento                        — pode desligar
  *   - N dias após o vencimento (atraso)           — padrão 1, pode desligar
+ *   - No dia do início (data_inicio)               — "Tarefa começa hoje", pode desligar (09/12/2026)
  *   - cópia para responsável(is) do projeto e/ou e-mails fixos
  * Roda uma vez por dia no horário configurado (fuso Campo Grande) — ver projetosEmailConfig.js.
  *
  * Dedup via proj_tarefa_notificacoes (UNIQUE tarefa_id+tipo+data_ref):
  * se a linha já existe, o INSERT conflita e o e-mail não é reenviado.
- * tipo: '1_dia_antes' | 'N_dias_antes' | 'no_dia' | '1_dia_apos' | 'N_dias_apos'
+ * tipo: '1_dia_antes' | 'N_dias_antes' | 'no_dia' | '1_dia_apos' | 'N_dias_apos' | 'inicio' (data_ref = data_inicio)
  */
 import cron from 'node-cron'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 import { enviarEmail, PORTAL_URL } from './emailService.js'
 import { reservarExecucaoDoDia, listaEmails, lerConfigEmails, agoraLocal } from './projetosEmailConfig.js'
 import { batimento, registrar } from './monitorRotinas.js'
+import { formatadoHtml, resolverDestinatarios } from './projetosAcompanhantes.js'
 
 const FRONTEND_URL = PORTAL_URL // links dos e-mails sempre para o portal publicado (nunca localhost)
 
@@ -35,7 +37,13 @@ function fmtData(iso) {
 }
 
 // tipo (chave de dedup), título do e-mail, assunto e cor
-function descreverAviso(tipo, dias, tarefa) {
+export function descreverAviso(tipo, dias, tarefa) {
+  if (tipo === 'inicio') return {
+    chave: 'inicio',
+    titulo: `▶️ Tarefa começa hoje (${fmtData(tarefa.data_inicio)})`,
+    assunto: `[Projetos] Tarefa começa hoje: ${textoPlano(tarefa.nome)}`,
+    cor: '#0d9488',
+  }
   if (tipo === 'antes') return {
     chave: dias === 1 ? '1_dia_antes' : `${dias}_dias_antes`,
     titulo: dias === 1 ? `⚠️ Tarefa vence amanhã (${fmtData(tarefa.data_fim)})` : `⚠️ Tarefa vence em ${dias} dias (${fmtData(tarefa.data_fim)})`,
@@ -56,7 +64,21 @@ function descreverAviso(tipo, dias, tarefa) {
   }
 }
 
-function htmlNotificacao({ aviso, tarefa, projeto }) {
+// Deliberações da tarefa (aviso "Tarefa começa hoje"), da mais antiga para a mais recente, com a formatação do editor
+function htmlDeliberacoes(delibs) {
+  if (!delibs?.length) return ''
+  return `
+        <div style="margin:0 0 16px">
+          <p style="margin:0 0 8px"><strong>Comentários (${delibs.length}):</strong></p>
+          ${delibs.map(d => `
+          <div style="background:#f1f5f9;border-left:4px solid #0d9488;padding:10px 14px;margin:0 0 8px">
+            <p style="margin:0 0 4px;font-size:12px;color:#64748b"><strong>${fmtData(d.data ? String(d.data).slice(0, 10) : null)}</strong></p>
+            <p style="margin:0;font-size:14px;line-height:1.5">${formatadoHtml(d.texto)}</p>
+          </div>`).join('')}
+        </div>`
+}
+
+export function htmlNotificacao({ aviso, tarefa, projeto, deliberacoes = [] }) {
   const link = `${FRONTEND_URL}/projetos/detalhe/${tarefa.projeto_id}`
   return `
     <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
@@ -68,9 +90,10 @@ function htmlNotificacao({ aviso, tarefa, projeto }) {
         <p style="margin:0 0 8px"><strong>Tarefa:</strong> ${textoPlano(tarefa.nome)}</p>
         <p style="margin:0 0 8px"><strong>Responsável:</strong> ${tarefa.responsavel_nome || '—'}</p>
         <p style="margin:0 0 8px"><strong>Data início:</strong> ${tarefa.data_inicio ? fmtData(tarefa.data_inicio) : '—'}</p>
-        <p style="margin:0 0 8px"><strong>Data término:</strong> ${fmtData(tarefa.data_fim)}</p>
+        <p style="margin:0 0 8px"><strong>Data término:</strong> ${tarefa.data_fim ? fmtData(tarefa.data_fim) : '—'}</p>
         <p style="margin:0 0 8px"><strong>Status atual:</strong> ${tarefa.status_kanban || '—'}</p>
         ${tarefa.etapa ? `<p style="margin:0 0 16px"><strong>Etapa:</strong> ${tarefa.etapa}ª</p>` : ''}
+        ${htmlDeliberacoes(deliberacoes)}
         <a href="${link}" style="display:inline-block;background:#1e293b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">
           Acessar o Projeto
         </a>
@@ -92,38 +115,52 @@ export async function verificarTarefas(config, hoje) {
   const supabase = getSupabaseAdmin()
   if (!supabase) return
 
-  if (!config.tarefa_antes_ativo && !config.tarefa_no_dia_ativo && !config.tarefa_atraso_ativo) return
+  const inicioAtivo = config.tarefa_inicio_ativo !== false
+  if (!config.tarefa_antes_ativo && !config.tarefa_no_dia_ativo && !config.tarefa_atraso_ativo && !inicioAtivo) return
 
-  // Tarefas não concluídas com data_fim definida
+  // Tarefas não concluídas com data_fim definida, ou que começam hoje
   const { data: tarefas, error } = await supabase
     .from('proj_tarefas')
-    .select('id, nome, data_inicio, data_fim, status_kanban, etapa, projeto_id, responsavel_nome, proj_projetos(id, nome, responsavel_nome, responsavel2_nome)')
+    .select('id, nome, data_inicio, data_fim, status_kanban, etapa, projeto_id, responsavel_nome, acompanhantes_ids, proj_projetos(id, nome, responsavel_nome, responsavel2_nome)')
     .not('status_kanban', 'in', '("concluido","cancelado")')
-    .not('data_fim', 'is', null)
+    .or(`data_fim.not.is.null,data_inicio.eq.${hoje}`)
 
   if (error || !tarefas?.length) return
 
   const copiaFixa = listaEmails(config.tarefa_copia_emails)
   const cacheEmails = new Map()
 
+  // uma tarefa pode ter dois avisos no mesmo dia (ex.: começa e termina hoje) — vai um e-mail para cada
+  const envios = []
   for (const t of tarefas) {
+    if (inicioAtivo && t.data_inicio === hoje) envios.push({ t, aviso: descreverAviso('inicio', 0, t), dataRef: t.data_inicio })
+    if (!t.data_fim) continue
     const dias = diasAte(hoje, t.data_fim)
     let aviso = null
     if (config.tarefa_antes_ativo  && dias === Number(config.tarefa_antes_dias))   aviso = descreverAviso('antes', dias, t)
     if (config.tarefa_no_dia_ativo && dias === 0)                                    aviso = descreverAviso('no_dia', 0, t)
     if (config.tarefa_atraso_ativo && dias === -Number(config.tarefa_atraso_dias)) aviso = descreverAviso('apos', -dias, t)
-    if (!aviso) continue
+    if (aviso) envios.push({ t, aviso, dataRef: t.data_fim })
+  }
 
+  for (const { t, aviso, dataRef } of envios) {
     // Dedup: grava só se ainda não existe (ON CONFLICT DO NOTHING). Nenhuma linha devolvida = já enviado.
     // 03/12/2026: antes era um INSERT que dava erro de chave duplicada — funcionava, mas cada aviso já enviado
     // virava "erro do portal" nos logs do Supabase (Monitor Supabase / Saúde do Sistema).
     const { data: novo, error: dedupError } = await supabase
       .from('proj_tarefa_notificacoes')
-      .upsert([{ tarefa_id: t.id, tipo: aviso.chave, data_ref: t.data_fim }], { onConflict: 'tarefa_id,tipo,data_ref', ignoreDuplicates: true })
+      .upsert([{ tarefa_id: t.id, tipo: aviso.chave, data_ref: dataRef }], { onConflict: 'tarefa_id,tipo,data_ref', ignoreDuplicates: true })
       .select('tarefa_id')
     if (dedupError || !novo?.length) continue // já enviado; outro erro = pula silenciosamente
 
     const projeto = t.proj_projetos
+    // "Tarefa começa hoje": leva as deliberações já registradas na tarefa (09/12/2026)
+    let deliberacoes = []
+    if (aviso.chave === 'inicio') {
+      const { data: dl } = await supabase.from('proj_deliberacoes').select('data, texto, criado_em')
+        .eq('tarefa_id', t.id).order('data', { ascending: true }).order('criado_em', { ascending: true })
+      deliberacoes = (dl || []).filter(d => String(d.texto || '').trim())
+    }
     const emailResp = await emailPorNome(supabase, t.responsavel_nome, cacheEmails)
     if (!emailResp && t.responsavel_nome) {
       console.warn(`[Projetos] Responsável "${t.responsavel_nome}" não encontrado ou sem e-mail — tarefa "${t.nome}"`)
@@ -136,6 +173,13 @@ export async function verificarTarefas(config, hoje) {
         if (e) copias.push(e)
       }
     }
+    // "Tarefa começa hoje": quem está em Acompanhar na tarefa também recebe, em cópia (09/12/2026)
+    if (aviso.chave === 'inicio' && t.acompanhantes_ids?.length) {
+      try {
+        const { destinatarios } = await resolverDestinatarios(supabase, t.acompanhantes_ids, null)
+        for (const d of destinatarios) copias.push(d.email)
+      } catch (err) { console.warn(`[Projetos] Acompanhantes da tarefa "${t.nome}" não lidos:`, err.message) }
+    }
     // sem repetir e sem copiar quem já é o destinatário
     const cc = [...new Set(copias.map(e => e.toLowerCase()))].filter(e => e !== (emailResp || '').toLowerCase())
 
@@ -145,7 +189,7 @@ export async function verificarTarefas(config, hoje) {
     await enviarEmail({
       to, cc,
       subject: aviso.assunto,
-      html: htmlNotificacao({ aviso, tarefa: t, projeto }),
+      html: htmlNotificacao({ aviso, tarefa: t, projeto, deliberacoes }),
     }).catch(err =>
       console.error(`[Projetos] Erro ao enviar e-mail para "${to}" (tarefa "${t.nome}"):`, err.message)
     )

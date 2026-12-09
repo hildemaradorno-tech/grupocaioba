@@ -107,27 +107,67 @@ export default function SeletorDimensaoComissao({ label, escopo, opcoes, disable
       {(modo === 'INDIVIDUAL' || onNivelChange) && !disabled && (
         <>
           {opcoes.length > 0 && (
-            <div className="flex items-center gap-2 mb-1.5">
-              {!agrupado && (
-              <button
-                type="button"
-                onClick={() => setExpandido(v => !v)}
-                className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700"
-              >
-                {expandido ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                {expandido ? 'Recolher' : 'Expandir'}
-              </button>
-              )}
-              {modoTodos ? (
-                <span className="text-[11px] text-slate-400">Todos liberados — escolha Editar/Visualizar em cada um</span>
-              ) : (
-                <>
-                  {!agrupado && <span className="text-slate-300">|</span>}
-                  <button type="button" onClick={onSelecionarTodos} className="text-[11px] text-blue-600 hover:underline">Selecionar todos</button>
+            <div className="mb-1.5">
+              <div className="flex items-center gap-2">
+                {!agrupado && (
+                <button
+                  type="button"
+                  onClick={() => setExpandido(v => !v)}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700"
+                >
+                  {expandido ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  {expandido ? 'Recolher' : 'Expandir'}
+                </button>
+                )}
+                {modoTodos ? (
+                  <>
+                    <span className="text-[11px] text-slate-400">Todos liberados —</span>
+                    <button
+                      type="button"
+                      onClick={() => opcoes.forEach(op => onNivelChange(op.valor, 'editar'))}
+                      className="text-[11px] text-blue-600 hover:underline"
+                    >
+                      Editar todos
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => opcoes.forEach(op => onNivelChange(op.valor, 'visualizar'))}
+                      className="text-[11px] text-amber-600 hover:underline"
+                    >
+                      Visualizar todos
+                    </button>
+                    <span className="ml-auto text-[11px] text-slate-400">ou marque individualmente abaixo</span>
+                  </>
+                ) : (
+                  <>
+                    {!agrupado && <span className="text-slate-300">|</span>}
+                    <button type="button" onClick={onSelecionarTodos} className="text-[11px] text-blue-600 hover:underline">Selecionar todos</button>
+                    <span className="text-slate-300">|</span>
+                    <button type="button" onClick={onLimpar} className="text-[11px] text-slate-500 hover:underline">Desmarcar todos</button>
+                    <span className="ml-auto text-[11px] text-slate-400">{valores.size}/{opcoes.length}</span>
+                  </>
+                )}
+              </div>
+              {!modoTodos && onNivelChange && valores.size > 0 && (
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-[11px] text-slate-400">Nos marcados —</span>
+                  <button
+                    type="button"
+                    onClick={() => opcoes.filter(op => valores.has(op.valor)).forEach(op => onNivelChange(op.valor, 'editar'))}
+                    className="text-[11px] text-blue-600 hover:underline"
+                  >
+                    Editar todos
+                  </button>
                   <span className="text-slate-300">|</span>
-                  <button type="button" onClick={onLimpar} className="text-[11px] text-slate-500 hover:underline">Desmarcar todos</button>
-                  <span className="ml-auto text-[11px] text-slate-400">{valores.size}/{opcoes.length}</span>
-                </>
+                  <button
+                    type="button"
+                    onClick={() => opcoes.filter(op => valores.has(op.valor)).forEach(op => onNivelChange(op.valor, 'visualizar'))}
+                    className="text-[11px] text-amber-600 hover:underline"
+                  >
+                    Visualizar todos
+                  </button>
+                </div>
               )}
             </div>
           )}

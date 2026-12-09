@@ -23,6 +23,7 @@ import hondaRoutes from './routes/honda.js'
 import microworkRoutes from './routes/microwork.js'
 import truckpagRoutes from './routes/truckpag.js'
 import projetosManifestacoesRoutes from './routes/projetosManifestacoes.js'
+import { pedirRouter as projetosPedirAprovacaoRoutes, aprovadorRouter as projetosAprovadorRoutes } from './routes/projetosAprovacao.js'
 import auditAiRoutes from './routes/auditAi.js'
 import powerbiRoutes from './routes/powerbi.js'
 import agendamentoCrmRoutes from './routes/agendamentoCrm.js'
@@ -107,6 +108,9 @@ app.use('/api/saude-sistema', authMiddleware, requireMenu('governanca/saude-sist
 
 // ── Rotas Gestão de Projetos — Período de Manifestação (Etapa 2) ────────────
 app.use('/api/projetos', authMiddleware, requireMenuLike('projetos', 'bi/projetos'), projetosManifestacoesRoutes)
+// Aprovação de comentário (09/12/2026): pedir exige Projetos; a página do aprovador (link do e-mail) só exige login
+app.use('/api/projetos', authMiddleware, requireMenuLike('projetos', 'bi/projetos'), projetosPedirAprovacaoRoutes)
+app.use('/api/projetos-aprovacao', authMiddleware, projetosAprovadorRoutes)
 
 // ── Rotas Gestão de Projetos — Auditoria Externa (Copiloto de IA) ───────────
 app.use('/api/audit-ai', authMiddleware, requireMenuLike('auditoria-externa'), auditAiRoutes)

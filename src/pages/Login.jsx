@@ -29,7 +29,10 @@ export default function Login() {
     setLoading(true)
     try {
       await login(email, senha)
-      navigate('/')
+      // veio do link de aprovação de comentário (ProtectedRoute guardou o caminho)
+      let voltar = null
+      try { voltar = sessionStorage.getItem('voltarAposLogin'); sessionStorage.removeItem('voltarAposLogin') } catch { /* sem storage */ }
+      navigate(voltar && voltar.startsWith('/projetos/aprovar-comentario/') ? voltar : '/')
     } catch (err) {
       setErro(err.message || 'E-mail ou senha inválidos. Verifique suas credenciais.')
     } finally {

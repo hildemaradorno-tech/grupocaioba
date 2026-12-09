@@ -13,7 +13,8 @@ import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from '.
 import ManifestacoesTab from './ManifestacoesTab'
 import IniciarFaseModal from './IniciarFaseModal'
 
-import { renderNome, textoPlano } from './textoFormatado'
+import { renderNome, textoPlano, TextoFormatado } from './textoFormatado'
+import { SeloAprovacao } from './AprovacaoComentario'
 import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_MAP = {
@@ -924,7 +925,8 @@ const abrirModalMover = async (tarefa) => {
                   { campo: 'fase_nome',     label: 'Fase',               cls: 'w-28' },
                   { campo: 'status_kanban', label: <span className="flex flex-col items-start leading-tight"><span>Status</span><span>Progresso</span></span>, cls: 'w-36' },
                 ].map(({ campo, label, subtitle, cls = '', noUppercase = false }) => (
-                  <th key={campo} className={`p-3 ${cls}`}>
+                  <React.Fragment key={campo}>
+                  <th className={`p-3 ${cls}`}>
                     <div className="flex flex-col gap-0.5">
                     <button
                       onClick={() => setSortConfig(prev =>
@@ -942,6 +944,7 @@ const abrirModalMover = async (tarefa) => {
                     {subtitle && <span className="text-[10px] font-normal normal-case text-slate-400 tracking-normal">{subtitle}</span>}
                     </div>
                   </th>
+                  </React.Fragment>
                 ))}
                 <th className="no-print p-3 w-20 text-center">Ações</th>
               </tr>
@@ -950,7 +953,7 @@ const abrirModalMover = async (tarefa) => {
               {tarefas.length === 0 ? (
                 <tr><td colSpan="11" className="p-10 text-center text-slate-400">Nenhuma tarefa cadastrada.</td></tr>
               ) : tarefasOrdenadas.map(t => (
-                <tr key={t.id} className={`hover:bg-blue-50/40 cursor-pointer transition-colors ${tarefasSelecionadas.has(t.id) ? 'bg-blue-50/60' : ''}`} onClick={() => setModalTarefa({ tarefa: t })}>
+                <tr key={t.id} className={`hover:bg-blue-50/40 transition-colors ${tarefasSelecionadas.has(t.id) ? 'bg-blue-50/60' : ''}`}>
                   <td className="no-print p-3 text-center">
                     <input
                       type="checkbox"
@@ -1012,18 +1015,71 @@ const abrirModalMover = async (tarefa) => {
                               <button type="button" onClick={() => toggleDelib(t.id)}
                                 className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border bg-slate-600 border-slate-700 text-white hover:bg-slate-700 transition-colors">
                                 <MessageSquare className="h-3 w-3" />
-                                {t.proj_deliberacoes.length} deliberaç{t.proj_deliberacoes.length === 1 ? 'ão' : 'ões'}
+                                {t.proj_deliberacoes.length} comentário{t.proj_deliberacoes.length === 1 ? '' : 's'}
                                 <ChevronRight className={`h-3 w-3 transition-transform duration-150 ${delibExpanded.has(t.id) ? 'rotate-90' : ''}`} />
                               </button>
                             )}
                             {canDeliberacao && (
                               <button type="button" onClick={() => setModalDelib(t)}
                                 className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-300 hover:bg-amber-50 transition-colors"
-                                title="Adicionar / gerenciar deliberações">
-                                <Plus className="h-3 w-3" /> Deliberação
+                                title="Adicionar / gerenciar comentários">
+                                <Plus className="h-3 w-3" /> Comentário
                               </button>
                             )}
                           </div>
+                        )}
+                      </div>
+                      <div className="relative shrink-0" onClick={e => e.stopPropagation()}>
+                        <button
+                          onClick={(e) => {
+                            if (menuAcoes === t.id) { setMenuAcoes(null); return }
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            const right = window.innerWidth - rect.right
+                            const spaceBelow = window.innerHeight - rect.bottom
+                            if (spaceBelow < 260 || rect.top > window.innerHeight * 0.6) {
+                              setMenuAcoesPos({ bottom: window.innerHeight - rect.top + 4, right, top: undefined })
+                            } else {
+                              setMenuAcoesPos({ top: rect.bottom + 4, right, bottom: undefined })
+                            }
+                            setMenuAcoes(t.id)
+                          }}
+                          className={`p-1.5 rounded transition-colors ${menuAcoes === t.id ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}
+                          title="Ações"
+                        >
+                          <Settings className="h-3.5 w-3.5" />
+                        </button>
+                        {menuAcoes === t.id && (
+                          <>
+                            <div className="fixed inset-0 z-10" onClick={() => setMenuAcoes(null)} />
+                            <div className="fixed z-20 bg-white border border-slate-200 rounded-lg shadow-lg py-1 min-w-[160px]" style={{ top: menuAcoesPos.top, bottom: menuAcoesPos.bottom, right: menuAcoesPos.right }}>
+                              <button onClick={() => { setModalTarefa({ tarefa: t }); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                                {canEditarTarefa ? <><Edit2 className="h-3.5 w-3.5 shrink-0" /> Editar</> : <><Eye className="h-3.5 w-3.5 shrink-0" /> Ver detalhes</>}
+                              </button>
+                              {canEditarTarefa && (
+                                <button onClick={() => { handleProximaEtapa(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">
+                                  <ArrowRight className="h-3.5 w-3.5 shrink-0" /> Próxima Etapa
+                                </button>
+                              )}
+                              {canDuplicarTarefa && (
+                                <button onClick={() => { handleDuplicar(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-teal-50 hover:text-teal-700">
+                                  <Copy className="h-3.5 w-3.5 shrink-0" /> Duplicar
+                                </button>
+                              )}
+                              {canMoverTarefa && (
+                                <button onClick={() => { abrirModalMover(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-violet-50 hover:text-violet-700">
+                                  <FolderInput className="h-3.5 w-3.5 shrink-0" /> Mover para Projeto
+                                </button>
+                              )}
+                              {canExcluirTarefa && (
+                                <>
+                                  <div className="my-1 border-t border-slate-100" />
+                                  <button onClick={() => { setModalExcluir(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50">
+                                    <Trash2 className="h-3.5 w-3.5 shrink-0" /> Excluir
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1034,7 +1090,10 @@ const abrirModalMover = async (tarefa) => {
                             <span className="text-amber-600 font-semibold shrink-0 whitespace-nowrap">
                               {d.data ? new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}
                             </span>
-                            <span className="text-slate-600 leading-snug">{d.texto}</span>
+                            <div className="min-w-0">
+                              <TextoFormatado texto={d.texto} className="text-slate-600 leading-snug" />
+                              {d.aprovacao_status && <div className="mt-0.5"><SeloAprovacao c={d} /></div>}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1116,54 +1175,6 @@ const abrirModalMover = async (tarefa) => {
                         <button onClick={() => setModalConcluir({ tarefa: t, dataFim: hojeISO })} className="p-1.5 rounded text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors" title="Concluir tarefa">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                         </button>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          if (menuAcoes === t.id) { setMenuAcoes(null); return }
-                          const rect = e.currentTarget.getBoundingClientRect()
-                          const right = window.innerWidth - rect.right
-                          const spaceBelow = window.innerHeight - rect.bottom
-                          if (spaceBelow < 260 || rect.top > window.innerHeight * 0.6) {
-                            setMenuAcoesPos({ bottom: window.innerHeight - rect.top + 4, right, top: undefined })
-                          } else {
-                            setMenuAcoesPos({ top: rect.bottom + 4, right, bottom: undefined })
-                          }
-                          setMenuAcoes(t.id)
-                        }}
-                        className={`p-1.5 rounded transition-colors ${menuAcoes === t.id ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}
-                        title="Ações"
-                      >
-                        <Settings className="h-3.5 w-3.5" />
-                      </button>
-                      {menuAcoes === t.id && (
-                        <>
-                          <div className="fixed inset-0 z-10" onClick={() => setMenuAcoes(null)} />
-                          <div className="fixed z-20 bg-white border border-slate-200 rounded-lg shadow-lg py-1 min-w-[160px]" style={{ top: menuAcoesPos.top, bottom: menuAcoesPos.bottom, right: menuAcoesPos.right }}>
-                            {canEditarTarefa && (
-                              <button onClick={() => { handleProximaEtapa(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">
-                                <ArrowRight className="h-3.5 w-3.5 shrink-0" /> Próxima Etapa
-                              </button>
-                            )}
-                            {canDuplicarTarefa && (
-                              <button onClick={() => { handleDuplicar(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-teal-50 hover:text-teal-700">
-                                <Copy className="h-3.5 w-3.5 shrink-0" /> Duplicar
-                              </button>
-                            )}
-                            {canMoverTarefa && (
-                              <button onClick={() => { abrirModalMover(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-violet-50 hover:text-violet-700">
-                                <FolderInput className="h-3.5 w-3.5 shrink-0" /> Mover para Projeto
-                              </button>
-                            )}
-                            {canExcluirTarefa && (
-                              <>
-                                <div className="my-1 border-t border-slate-100" />
-                                <button onClick={() => { setModalExcluir(t); setMenuAcoes(null) }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50">
-                                  <Trash2 className="h-3.5 w-3.5 shrink-0" /> Excluir
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </>
                       )}
                     </div>
                   </td>
