@@ -94,14 +94,24 @@ export default function ArquivosSharepoint() {
     carregarInicio()
   }, [emailEfetivo]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Só vale a resposta do último pedido (10/12/2026): ao trocar de pasta rápido, uma resposta atrasada da pasta
+  // anterior chegava depois e mostrava o conteúdo errado — clicar numa subpasta dela dava 404.
+  const pedidoLista = useRef(0)
   const listar = async () => {
+    const n = ++pedidoLista.current
     if (!pastaId) { setItens(null); return }
     if (pastaId === TODAS) {
       const ids = grupoVer ? new Set(inicio?.grupos?.find(g => g.id === grupoVer)?.pastas || []) : null
+      setCarregando(false)
       setItens((inicio?.pastas || []).filter(p => p.id !== 'raiz' && (!ids || ids.has(p.id))).map(p => ({ nome: p.nome, pasta: true, raizId: p.id }))); return
     }
-    setCarregando(true); setErro(null)
-    try { setItens((await api(`/listar?${qs({ pasta_id: pastaId, sub })}`)).itens) } catch (e) { setErro(e.message); setItens([]) } finally { setCarregando(false) }
+    setCarregando(true); setErro(null); setItens(null)
+    try {
+      const d = await api(`/listar?${qs({ pasta_id: pastaId, sub })}`)
+      if (n === pedidoLista.current) setItens(d.itens)
+    } catch (e) {
+      if (n === pedidoLista.current) { setErro(e.message); setItens([]) }
+    } finally { if (n === pedidoLista.current) setCarregando(false) }
   }
   useEffect(() => { listar() }, [pastaId, sub, inicio, grupoVer]) // eslint-disable-line react-hooks/exhaustive-deps
   // Ao trocar de pasta a seleção zera; ao recarregar a lista, só ficam marcados os itens que ainda existem

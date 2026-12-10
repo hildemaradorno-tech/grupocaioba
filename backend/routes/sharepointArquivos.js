@@ -28,9 +28,11 @@ const wrap = (fn) => async (req, res) => {
     const r = await fn(req, res)
     if (r !== undefined) res.json(r)
   } catch (e) {
-    const st = e.status || (e.response?.status === 404 ? 404 : 500)
-    if (!e.status) console.error('[sharepoint-arquivos]', msgGraph(e))
-    res.status(st).json({ error: st === 404 && !e.status ? 'Arquivo ou pasta não encontrado no SharePoint (pode ter sido movido ou excluído).' : (e.status ? e.message : msgGraph(e)) })
+    // Só Recusa traz mensagem pronta para o usuário (o erro do axios também tem .status desde a v1.7 — 10/12/2026)
+    if (e instanceof Recusa) return res.status(e.status).json({ error: e.message })
+    const st = e.response?.status === 404 ? 404 : 500
+    console.error('[sharepoint-arquivos]', req.method, req.path, JSON.stringify(req.method === 'GET' ? req.query : { ...req.body, conteudo: undefined }), '→', msgGraph(e))
+    res.status(st).json({ error: st === 404 ? 'Arquivo ou pasta não encontrado no SharePoint (pode ter sido movido, renomeado ou excluído). Clique em Atualizar.' : msgGraph(e) })
   }
 }
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data }
