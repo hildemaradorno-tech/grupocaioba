@@ -858,7 +858,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${spLoading ? 'animate-spin' : ''}`} />
               </button>
-              {canRegras && <EngrenagemRegras usuario={user?.email} abaInicial={isAndamento ? 'oficina' : 'garantista'} onSalvo={aplicarRegras} tiposExtras={tipoOsDescMap} />}
+              <EngrenagemRegras podeRegras={canRegras} usuario={user?.email} abaInicial={isAndamento ? 'oficina' : 'garantista'} onSalvo={aplicarRegras} tiposExtras={tipoOsDescMap} />
               <button
                 onClick={() => window.open('/garantias-daf-manual', '_blank')}
                 title="Manual de operação"
@@ -878,7 +878,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${spLoading ? 'animate-spin' : ''}`} />
               </button>
-              {canRegras && <EngrenagemRegras usuario={user?.email} abaInicial={isAndamento ? 'oficina' : 'garantista'} onSalvo={aplicarRegras} tiposExtras={tipoOsDescMap} />}
+              <EngrenagemRegras podeRegras={canRegras} usuario={user?.email} abaInicial={isAndamento ? 'oficina' : 'garantista'} onSalvo={aplicarRegras} tiposExtras={tipoOsDescMap} />
               <button
                 onClick={() => window.open('/garantias-daf-manual', '_blank')}
                 title="Manual de operação"

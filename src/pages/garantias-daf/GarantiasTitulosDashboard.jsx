@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, Fragment } from 'react'
 import { Loader2, DollarSign, XCircle, ChevronRight, ChevronDown, ChevronsUpDown, AlertTriangle, CheckCircle2, Clock } from 'lucide-react'
 import { apiService } from '../../services/api'
+import { EVENTO_TIPOS_TITULO } from './TiposTituloModal'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import { useEmpresaDoLink } from '../../hooks/useEmpresaDoLink'
 import TabelaTitulosDashboard from './TabelaTitulosDashboard'
@@ -152,6 +153,15 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
       setTitulosLastModified(data.lastModified ?? null)
       setTiposCadastrados(tipos.filter(t => t.ativo).map(t => t.descricao.trim()))
     }).finally(() => setLoading(false))
+  }, [])
+
+  // Tipos de Título alterados na engrenagem: refaz só o filtro, sem reler o arquivo
+  useEffect(() => {
+    const reler = () => apiService.getTipoTituloGarantia()
+      .then(tipos => setTiposCadastrados(tipos.filter(t => t.ativo).map(t => t.descricao.trim())))
+      .catch(() => {})
+    window.addEventListener(EVENTO_TIPOS_TITULO, reler)
+    return () => window.removeEventListener(EVENTO_TIPOS_TITULO, reler)
   }, [])
 
   // Mesma base que a tabela principal: só tipos de título cadastrados como garantia.

@@ -4,6 +4,7 @@
  * 1. Quem comenta clica "Pedir aprovação" e escolhe um usuário do portal → status 'pendente' + e-mail ao aprovador
  *    com o link /projetos/aprovar-comentario/:id (abre com o login dele).
  * 2. O aprovador responde Sim (aprovado) ou Não (reprovado, motivo obrigatório). Fica gravado quem respondeu, data e hora.
+ *    O administrador pode responder no lugar do aprovador (10/12/2026): fica gravado "Fulano (administrador), no lugar de Beltrano".
  * 3. O resultado vai por e-mail para quem pediu + quem está em Acompanhar na tarefa.
  *
  * Os campos aprovacao_* só são gravados aqui (service_role); o banco bloqueia a gravação pela tela
@@ -12,6 +13,7 @@
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 import { enviarEmail, PORTAL_URL } from './emailService.js'
 import { formatadoHtml, resolverDestinatarios } from './projetosAcompanhantes.js'
+import { getPerfilUsuario } from '../middleware/authMiddleware.js'
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const textoPlano = (s) => String(s ?? '').replace(/\*\*?|__|~~/g, '')
@@ -128,6 +130,7 @@ export async function detalheAprovacao({ comentarioId, usuarioEmail }) {
   const s = getSupabaseAdmin()
   const c = await carregarComentario(s, comentarioId)
   const eu = await usuarioPorEmail(s, usuarioEmail)
+  const perfil = await getPerfilUsuario(usuarioEmail)
   const t = c.proj_tarefas
   return {
     id: c.id, data: c.data, texto: c.texto,
@@ -138,6 +141,7 @@ export async function detalheAprovacao({ comentarioId, usuarioEmail }) {
     aprovacao_respondida_por: c.aprovacao_respondida_por, aprovacao_respondida_em: c.aprovacao_respondida_em,
     aprovacao_motivo: c.aprovacao_motivo,
     sou_aprovador: !!(eu && c.aprovador_id && eu.id === c.aprovador_id),
+    sou_admin: !!perfil?.is_admin,
   }
 }
 
@@ -147,26 +151,33 @@ export async function responderAprovacao({ comentarioId, aprovado, motivo, usuar
   const s = getSupabaseAdmin()
   const c = await carregarComentario(s, comentarioId)
   const eu = await usuarioPorEmail(s, usuarioEmail)
-  if (!eu || eu.id !== c.aprovador_id) throw erro(403, `Só ${c.aprovador_nome || 'o aprovador escolhido'} pode responder esta aprovação.`)
+  const souAprovador = !!eu && eu.id === c.aprovador_id
+  const noLugar = !!eu && !souAprovador && !!(await getPerfilUsuario(usuarioEmail))?.is_admin // administrador responde pelo aprovador
+  if (!souAprovador && !noLugar) throw erro(403, `Só ${c.aprovador_nome || 'o aprovador escolhido'} ou um administrador pode responder esta aprovação.`)
   if (c.aprovacao_status !== 'pendente') throw erro(400, 'Esta aprovação já foi respondida ou foi cancelada.')
   const mot = String(motivo || '').trim()
   if (!aprovado && !mot) throw erro(400, 'Informe o motivo para não aprovar.')
 
   const agora = new Date().toISOString()
   const status = aprovado ? 'aprovado' : 'reprovado'
+  const respondidaPor = noLugar ? `${nomeUsuario(eu)} (administrador), no lugar de ${c.aprovador_nome || '—'}` : nomeUsuario(eu)
   // update condicional: evita duas respostas ao mesmo tempo
   const { data: upd, error } = await s.from('proj_deliberacoes').update({
     aprovacao_status: status,
-    aprovacao_respondida_por: nomeUsuario(eu),
+    aprovacao_respondida_por: respondidaPor,
     aprovacao_respondida_em: agora,
     aprovacao_motivo: aprovado ? (mot || null) : mot,
-  }).eq('id', c.id).eq('aprovacao_status', 'pendente').select('id')
+  }).eq('id', c.id).eq('aprovacao_status', 'pendente').eq('aprovador_id', c.aprovador_id).select('id')
   if (error) throw error
-  if (!upd?.length) throw erro(400, 'Esta aprovação já foi respondida.')
+  if (!upd?.length) throw erro(400, 'Esta aprovação já foi respondida ou o pedido mudou. Atualize a página.')
 
-  // Resultado: quem pediu + Acompanhar da tarefa
+  // Resultado: quem pediu + Acompanhar da tarefa (+ o aprovador, quando o administrador respondeu no lugar dele)
   const lista = []
   if (c.aprovacao_solicitada_email) lista.push(c.aprovacao_solicitada_email)
+  if (noLugar) {
+    const { data: ap } = await s.from('usuarios').select('email, ativo').eq('id', c.aprovador_id).maybeSingle()
+    if (ap?.email && ap.ativo !== false) lista.push(ap.email)
+  }
   const ids = c.proj_tarefas?.acompanhantes_ids || []
   if (ids.length) {
     try {
@@ -179,7 +190,7 @@ export async function responderAprovacao({ comentarioId, aprovado, motivo, usuar
   const cor = aprovado ? '#16a34a' : '#dc2626'
   const link = `${PORTAL_URL}/projetos/detalhe/${c.proj_tarefas?.projeto_id || ''}`
   const html = moldura(cor, titulo, `
-    <p style="margin:0 0 8px"><strong>${aprovado ? 'Aprovado' : 'Não aprovado'} por:</strong> ${esc(nomeUsuario(eu))}</p>
+    <p style="margin:0 0 8px"><strong>${aprovado ? 'Aprovado' : 'Não aprovado'} por:</strong> ${esc(respondidaPor)}</p>
     <p style="margin:0 0 8px"><strong>Data e hora:</strong> ${esc(dataHoraBr(agora))}</p>
     ${mot ? `<p style="margin:0 0 16px"><strong>${aprovado ? 'Observação' : 'Motivo'}:</strong> ${esc(mot).replace(/\r?\n/g, '<br>')}</p>` : '<div style="height:8px"></div>'}
     ${corpoComentario(c)}
@@ -192,5 +203,5 @@ export async function responderAprovacao({ comentarioId, aprovado, motivo, usuar
     } catch (err) { console.error(`[Projetos] Resultado da aprovação: erro para "${to}":`, err.message) }
   }
   console.log(`[Projetos] Comentário ${c.id} ${status} por ${eu.email}; resultado enviado a ${enviados} pessoa(s).`)
-  return { ok: true, status, respondida_por: nomeUsuario(eu), respondida_em: agora, enviados }
+  return { ok: true, status, respondida_por: respondidaPor, respondida_em: agora, enviados }
 }

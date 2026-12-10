@@ -7,7 +7,7 @@ import { TextoFormatado } from './textoFormatado'
 import { chamarAprovacao, dataHoraBr } from './AprovacaoComentario'
 
 // Página do link do e-mail "Comentário aguardando a sua aprovação" (09/12/2026).
-// Livre para qualquer usuário logado (o aprovador pode não ter o módulo Projetos); só o aprovador escolhido responde.
+// Livre para qualquer usuário logado (o aprovador pode não ter o módulo Projetos); só o aprovador escolhido ou um administrador responde.
 const dataBr = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—')
 
 export default function AprovarComentario() {
@@ -17,7 +17,6 @@ export default function AprovarComentario() {
   const [c, setC] = useState(null)
   const [erro, setErro] = useState(null)
   const [motivo, setMotivo] = useState('')
-  const [modoNao, setModoNao] = useState(false)
   const [enviando, setEnviando] = useState(false)
 
   const carregar = async () => {
@@ -28,7 +27,7 @@ export default function AprovarComentario() {
 
   const responder = async (aprovado) => {
     if (enviando) return
-    if (!aprovado && !motivo.trim()) { alert('Informe o motivo para não aprovar.'); return }
+    if (!aprovado && !motivo.trim()) { alert('Escreva no campo Comentário o motivo para não aprovar.'); return }
     const ok = await confirmar(aprovado ? 'Confirmar a APROVAÇÃO deste comentário?' : 'Confirmar que este comentário NÃO foi aprovado?', { textoCancelar: 'Voltar' })
     if (!ok) return
     setEnviando(true)
@@ -47,6 +46,7 @@ export default function AprovarComentario() {
   if (!c) return <div className="p-6 text-xs text-slate-400 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
 
   const pendente = c.aprovacao_status === 'pendente'
+  const podeResponder = c.sou_aprovador || c.sou_admin
   const aprovado = c.aprovacao_status === 'aprovado'
 
   return (
@@ -78,47 +78,35 @@ export default function AprovarComentario() {
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs text-slate-600">O pedido de aprovação deste comentário foi cancelado.</div>
       )}
 
-      {pendente && !c.sou_aprovador && (
+      {pendente && !podeResponder && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-xs text-amber-800 flex items-center gap-2">
-          <Clock className="h-4 w-4 shrink-0" /> Aguardando a aprovação de <strong>{c.aprovador_nome}</strong>. Só essa pessoa pode responder.
+          <Clock className="h-4 w-4 shrink-0" /> Aguardando a aprovação de <strong>{c.aprovador_nome}</strong>. Só essa pessoa ou um administrador pode responder.
         </div>
       )}
 
-      {pendente && c.sou_aprovador && (
+      {pendente && podeResponder && (
         <div className="bg-white border border-violet-200 rounded-lg p-4 space-y-3">
           <div className="text-sm font-bold text-slate-800">Você aprova este comentário?</div>
-          {modoNao && (
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">Motivo (obrigatório)</label>
-              <textarea autoFocus rows={3} value={motivo} onChange={e => setMotivo(e.target.value)}
-                placeholder="Explique por que não aprova"
-                className="w-full text-xs p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-red-500/20 focus:border-red-400" />
+          {!c.sou_aprovador && (
+            <div className="bg-amber-50 border border-amber-200 rounded-md p-2 text-xs text-amber-800">
+              O pedido foi feito para <strong>{c.aprovador_nome}</strong>. Você vai responder <strong>como administrador</strong>, e isso fica registrado.
             </div>
           )}
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-slate-500 uppercase">Comentário (opcional para aprovar, obrigatório para não aprovar)</label>
+            <textarea rows={3} value={motivo} onChange={e => setMotivo(e.target.value)}
+              placeholder="Escreva uma observação ou o motivo para não aprovar"
+              className="w-full text-xs p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400" />
+          </div>
           <div className="flex gap-2">
-            {!modoNao ? (
-              <>
-                <button onClick={() => responder(true)} disabled={enviando}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-xs font-bold">
-                  {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Sim, aprovo
-                </button>
-                <button onClick={() => setModoNao(true)} disabled={enviando}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 text-xs font-bold">
-                  <ShieldOff className="h-4 w-4" /> Não aprovo
-                </button>
-              </>
-            ) : (
-              <>
-                <button onClick={() => responder(false)} disabled={enviando || !motivo.trim()}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold">
-                  {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldOff className="h-4 w-4" />} Confirmar: não aprovo
-                </button>
-                <button onClick={() => { setModoNao(false); setMotivo('') }} disabled={enviando}
-                  className="px-4 py-2 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold">
-                  Voltar
-                </button>
-              </>
-            )}
+            <button onClick={() => responder(true)} disabled={enviando}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-xs font-bold">
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Sim, aprovo
+            </button>
+            <button onClick={() => responder(false)} disabled={enviando}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 text-xs font-bold">
+              <ShieldOff className="h-4 w-4" /> Não aprovo
+            </button>
           </div>
         </div>
       )}

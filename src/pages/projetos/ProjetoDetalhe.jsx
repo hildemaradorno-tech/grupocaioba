@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
-import { ArrowLeft, Edit2, Plus, Trash2, ShieldAlert, ArrowRight, Copy, MessageSquare, CheckCircle2, FolderInput, PlayCircle, Loader2, PartyPopper, RotateCcw, Eye, Filter, Activity, CheckCircle, AlertTriangle, Layers, X, Flag, ClipboardList, ChevronRight, Settings, ListOrdered, Search } from 'lucide-react'
+import { ArrowLeft, Edit2, Plus, Trash2, ShieldAlert, ArrowRight, Copy, CheckCircle2, FolderInput, PlayCircle, Loader2, PartyPopper, RotateCcw, Eye, Filter, Activity, CheckCircle, AlertTriangle, Layers, X, Flag, ClipboardList, Settings, ListOrdered, Search } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useProjetosFiltros } from '../../context/ProjetosFiltrosContext'
 import { apiService } from '../../services/api'
@@ -13,8 +13,9 @@ import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from '.
 import ManifestacoesTab from './ManifestacoesTab'
 import IniciarFaseModal from './IniciarFaseModal'
 
-import { renderNome, textoPlano, TextoFormatado } from './textoFormatado'
-import { SeloAprovacao } from './AprovacaoComentario'
+import { renderNome, textoPlano } from './textoFormatado'
+import ComentariosTarefa from './ComentariosTarefa'
+import { tarefaContem } from './buscaProjetos'
 import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_MAP = {
@@ -99,7 +100,7 @@ export default function ProjetoDetalhe() {
   const [filtroUnidade, setFiltroUnidade] = useState('')
   const [filtroDataTermIni, setFiltroDataTermIni] = useState('')
   const [filtroDataTermFim, setFiltroDataTermFim] = useState('')
-  const [filtroBusca, setFiltroBusca] = useState('') // busca de tarefa (nome, descrição, responsável)
+  const [filtroBusca, setFiltroBusca] = useState('') // busca de tarefa (nome, descrição, responsável, comentários)
   const [modalConcluir, setModalConcluir] = useState(null) // { tarefa, dataFim }
   const [modalConcluirProjeto, setModalConcluirProjeto] = useState(false)
   const [modalNovoProjeto, setModalNovoProjeto] = useState(null) // { nomeProjeto, salvando }
@@ -114,8 +115,6 @@ export default function ProjetoDetalhe() {
   const [projetoDestinoId, setProjetoDestinoId] = useState('')
   const [buscaProjeto, setBuscaProjeto] = useState('')
   const [movendoTarefa, setMovendoTarefa] = useState(false)
-  const [delibExpanded, setDelibExpanded] = useState(new Set())
-  const toggleDelib = (id) => setDelibExpanded(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
   const [menuAcoes, setMenuAcoes] = useState(null) // id da tarefa com menu aberto
   const [menuAcoesPos, setMenuAcoesPos] = useState({ top: 0, right: 0 })
   const [menuProjeto, setMenuProjeto] = useState(false)
@@ -366,10 +365,7 @@ const abrirModalMover = async (tarefa) => {
     if (filtroDataTermIni) base = base.filter(t => t.data_fim && t.data_fim >= filtroDataTermIni)
     if (filtroDataTermFim) base = base.filter(t => t.data_fim && t.data_fim <= filtroDataTermFim)
     if (filtroBusca.trim()) {
-      // sem acento e sem maiúsculas: "integracao" acha "Integração"
-      const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-      const q = sem(filtroBusca.trim())
-      base = base.filter(t => sem(`${textoPlano(t.nome || '')} ${textoPlano(t.descricao || '')} ${t.responsavel_nome || ''}`).includes(q))
+      base = base.filter(t => tarefaContem(t, filtroBusca))
     }
     return base
   })()
@@ -801,11 +797,11 @@ const abrirModalMover = async (tarefa) => {
               <span className="text-xs text-slate-400">até</span>
               <input type="date" value={filtroDataTermFim} onChange={e => setFiltroDataTermFim(e.target.value)} min={filtroDataTermIni || undefined}
                 className="text-xs px-2 py-1.5 border border-slate-200 rounded-md bg-white focus:ring-2 focus:ring-blue-400/30" />
-              {/* Busca de tarefa: nome, descrição ou responsável */}
+              {/* Busca de tarefa: nome, descrição, responsável ou comentários */}
               <div className="relative flex-1 min-w-[220px] ml-2">
                 <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
                 <input type="text" value={filtroBusca} onChange={e => setFiltroBusca(e.target.value)}
-                  placeholder="Buscar tarefa (nome, descrição ou responsável)"
+                  placeholder="Buscar tarefa (nome, descrição, responsável ou comentário)"
                   className="w-full text-xs pl-7 pr-7 py-1.5 border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-400/30" />
                 {filtroBusca && (
                   <button onClick={() => setFiltroBusca('')} title="Limpar busca"
@@ -1008,17 +1004,9 @@ const abrirModalMover = async (tarefa) => {
                     <div className="flex items-start gap-1.5">
                       <div className="flex-1 flex flex-col items-start gap-1">
                         <span className="text-slate-800">{renderNome(t.nome)}</span>
-                        {(depsPorTarefa[t.id]?.length > 0 || t.proj_deliberacoes?.length > 0 || canDeliberacao) && (
+                        {(depsPorTarefa[t.id]?.length > 0 || canDeliberacao) && (
                           <div className="flex flex-wrap items-center gap-1" onClick={e => e.stopPropagation()}>
                             <DependenciaBadge deps={depsPorTarefa[t.id]} projetoAtualId={id} />
-                            {t.proj_deliberacoes?.length > 0 && (
-                              <button type="button" onClick={() => toggleDelib(t.id)}
-                                className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border bg-slate-600 border-slate-700 text-white hover:bg-slate-700 transition-colors">
-                                <MessageSquare className="h-3 w-3" />
-                                {t.proj_deliberacoes.length} comentário{t.proj_deliberacoes.length === 1 ? '' : 's'}
-                                <ChevronRight className={`h-3 w-3 transition-transform duration-150 ${delibExpanded.has(t.id) ? 'rotate-90' : ''}`} />
-                              </button>
-                            )}
                             {canDeliberacao && (
                               <button type="button" onClick={() => setModalDelib(t)}
                                 className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-300 hover:bg-amber-50 transition-colors"
@@ -1083,21 +1071,7 @@ const abrirModalMover = async (tarefa) => {
                         )}
                       </div>
                     </div>
-                    {t.proj_deliberacoes?.length > 0 && delibExpanded.has(t.id) && (
-                      <div className="mt-1 space-y-1">
-                        {t.proj_deliberacoes.map(d => (
-                          <div key={d.id} className="flex gap-1.5 text-[10px] bg-amber-50 border border-amber-200 rounded px-2 py-1">
-                            <span className="text-amber-600 font-semibold shrink-0 whitespace-nowrap">
-                              {d.data ? new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}
-                            </span>
-                            <div className="min-w-0">
-                              <TextoFormatado texto={d.texto} className="text-slate-600 leading-snug" />
-                              {d.aprovacao_status && <div className="mt-0.5"><SeloAprovacao c={d} /></div>}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <ComentariosTarefa comentarios={t.proj_deliberacoes} busca={filtroBusca} />
                   </td>
                   <td className="p-3 text-slate-500 whitespace-nowrap">{t.empresa_nome || '—'}</td>
                   <td className="p-3">

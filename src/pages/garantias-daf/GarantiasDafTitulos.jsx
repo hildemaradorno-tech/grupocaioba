@@ -9,6 +9,7 @@ import MenuEngrenagem from '../../components/MenuEngrenagem'
 import { useAuth } from '../../context/AuthContext'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import EngrenagemRegras from './EngrenagemRegras'
+import { EVENTO_TIPOS_TITULO } from './TiposTituloModal'
 import { carregarRegrasMes, regraDoMes, textoFaixaDias } from './regrasGarantiasMes'
 import RegistroHistoricoPanel from './RegistroHistoricoPanel'
 
@@ -147,6 +148,15 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
       setTiposCadastrados(tiposData.filter(t => t.ativo).map(t => t.descricao.trim()))
     } catch {}
     finally { setTitulosLoading(false); setTitulosRefreshing(false) }
+  }, [])
+
+  // Tipos de Título alterados na engrenagem: refaz só o filtro, sem reler o arquivo
+  useEffect(() => {
+    const reler = () => apiService.getTipoTituloGarantia()
+      .then(tipos => setTiposCadastrados(tipos.filter(t => t.ativo).map(t => t.descricao.trim())))
+      .catch(() => {})
+    window.addEventListener(EVENTO_TIPOS_TITULO, reler)
+    return () => window.removeEventListener(EVENTO_TIPOS_TITULO, reler)
   }, [])
 
   const loadTitulosObs = useCallback(async () => {
@@ -454,10 +464,8 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
             >
               <RefreshCw className={`h-3.5 w-3.5 ${titulosRefreshing ? 'animate-spin' : ''}`} />
             </button>
-            {canRegras && (
-              <EngrenagemRegras usuario={user?.email} abaInicial="titulos"
-                onSalvo={(cfg, meses) => { if (cfg?.dias_nf_envio) setDiasNfEnvio(cfg.dias_nf_envio); if (meses) setRegrasMes(meses) }} />
-            )}
+            <EngrenagemRegras podeRegras={canRegras} usuario={user?.email} abaInicial="titulos"
+              onSalvo={(cfg, meses) => { if (cfg?.dias_nf_envio) setDiasNfEnvio(cfg.dias_nf_envio); if (meses) setRegrasMes(meses) }} />
             <button
               onClick={() => window.open('/garantias-daf-manual', '_blank')}
               title="Manual de operação"

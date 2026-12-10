@@ -1,31 +1,39 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Settings, Target, Database } from 'lucide-react'
+import { Settings, Target, Database, FileText } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
 import RegrasMetasGarantiasModal from './RegrasMetasGarantiasModal'
 import FontesGarantiasModal from './FontesGarantiasModal'
+import TiposTituloModal from './TiposTituloModal'
 
 // Engrenagem da Garantias DAF — menu suspenso (mesmo modelo do menu da Auditoria O.S. Aberta), com:
 //   • Regras e Metas — Garantias DAF: janela única com uma aba por tela (Na Oficina, Com Garantista, Títulos a
 //     Receber), juntando os prazos e as metas daquela tela (inclusive as que vão para a Matriz de KPIs).
 //   • Fontes de dados: arquivos do SharePoint usados, pasta e data da última atualização (só consulta).
+//   • Tipos de Título: quais tipos do RFN003 contam como garantia (permissão própria: garantia/tipo-titulo).
+// podeRegras libera Fontes e Regras e Metas (ação "regras"); sem nenhum item liberado a engrenagem não aparece.
 // Usada no Dashboard e no Controle de todas as abas. onSalvo recebe a configuração gravada; onMetaSalva, metas.
 // abaInicial (opcional): aba da janela de regras que abre primeiro ('oficina' | 'garantista' | 'titulos').
 const ITENS = [
   { key: 'fontes', icon: Database, cor: 'text-sky-600',    label: 'Fontes de dados',                desc: 'Arquivos do SharePoint usados, pasta e data da última atualização' },
   { key: 'regras', icon: Target,   cor: 'text-orange-600', label: 'Regras e Metas — Garantias DAF', desc: 'Prazos e metas de cada aba (Na Oficina, Com Garantista, Títulos a Receber)' },
+  { key: 'tipos',  icon: FileText, cor: 'text-indigo-600', label: 'Tipos de Título',                desc: 'Tipos de título que contam como garantia em Títulos a Receber' },
 ]
 
-export default function EngrenagemRegras({ usuario, onSalvo, tiposExtras, onMetaSalva, abaInicial = 'garantista' }) {
+export default function EngrenagemRegras({ usuario, onSalvo, tiposExtras, onMetaSalva, abaInicial = 'garantista', podeRegras = false }) {
+  const { hasPermission } = useAuth()
   const [menuAberto, setMenuAberto] = useState(false)
-  const [janela, setJanela] = useState(null) // null | 'regras' | 'fontes'
+  const [janela, setJanela] = useState(null) // null | 'regras' | 'fontes' | 'tipos'
+  const itens = ITENS.filter(it => (it.key === 'tipos' ? hasPermission('garantia/tipo-titulo') : podeRegras))
+  if (itens.length === 0) return null
 
   return (
     <div className="relative">
       <button
         type="button"
         onClick={() => setMenuAberto(v => !v)}
-        aria-label="Regras, metas e fontes"
-        title="Regras, metas e fontes"
+        aria-label="Configurações"
+        title="Configurações"
         className={`flex items-center justify-center p-1.5 rounded-md text-white shadow-sm transition-colors ${menuAberto ? 'bg-orange-600' : 'bg-orange-500 hover:bg-orange-600'}`}
       >
         <Settings className="h-3.5 w-3.5" />
@@ -36,7 +44,7 @@ export default function EngrenagemRegras({ usuario, onSalvo, tiposExtras, onMeta
           {/* clique fora fecha */}
           <div className="fixed inset-0 z-30" onClick={() => setMenuAberto(false)} />
           <div className="absolute right-0 top-full mt-1.5 z-40 w-72 rounded-lg border border-slate-200 bg-white shadow-xl py-1">
-            {ITENS.map(it => (
+            {itens.map(it => (
               <button
                 key={it.key}
                 type="button"
@@ -66,6 +74,7 @@ export default function EngrenagemRegras({ usuario, onSalvo, tiposExtras, onMeta
         />,
         document.body
       )}
+      {janela === 'tipos' && <TiposTituloModal onClose={() => setJanela(null)} />}
       {janela === 'fontes' && createPortal(<FontesGarantiasModal onClose={() => setJanela(null)} />, document.body)}
     </div>
   )

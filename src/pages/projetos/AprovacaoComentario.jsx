@@ -44,29 +44,42 @@ export function SeloAprovacao({ c }) {
       {aprovado ? <ShieldCheck className="h-3 w-3 shrink-0 mt-px" /> : <ShieldOff className="h-3 w-3 shrink-0 mt-px" />}
       <span>
         {aprovado ? 'Aprovado' : 'Não aprovado'} por {c.aprovacao_respondida_por || '—'} em {dataHoraBr(c.aprovacao_respondida_em)}
-        {!aprovado && c.aprovacao_motivo && <span className="font-normal"> — {c.aprovacao_motivo}</span>}
+        {c.aprovacao_motivo && <span className="font-normal"> — {c.aprovacao_motivo}</span>}
       </span>
     </span>
   )
 }
 
+/** Abre a página de resposta: para o aprovador escolhido e, no lugar dele, para o administrador (10/12/2026). */
+export function BotaoResponder({ c }) {
+  const { usuarioId, isAdmin } = useAuth()
+  const navigate = useNavigate()
+  if (c?.aprovacao_status !== 'pendente') return null
+  const souAprovador = !!usuarioId && c.aprovador_id === usuarioId
+  if (!souAprovador && !isAdmin) return null
+  return (
+    <button type="button" onClick={e => { e.stopPropagation(); navigate(`/projetos/aprovar-comentario/${c.id}`) }}
+      className="no-print text-[10px] font-semibold underline underline-offset-2 text-violet-700 hover:text-violet-900" data-html2canvas-ignore>
+      {souAprovador ? 'Responder agora' : 'Responder como administrador'}
+    </button>
+  )
+}
+
 /**
  * Selo + ações: Pedir aprovação (comentário sem pedido ou não aprovado), Cancelar pedido (pendente),
- * Responder (se eu sou o aprovador). podePedir = ação "Criar / Editar / Excluir Comentários".
+ * Responder (aprovador ou administrador). podePedir = ação "Criar / Editar / Excluir Comentários".
  * autoAbrir: já abre o seletor de aprovador assim que montado — usado logo após salvar um
  * comentário novo (o botão "Pedir aprovação" ao lado do Salvar salva e já encadeia aqui).
  */
 export default function AprovacaoComentario({ comentario: c, podePedir: podePedirProp, onAtualizado, autoAbrir = false }) {
-  const { usuarioId, hasActionOrDefault } = useAuth()
+  const { hasActionOrDefault } = useAuth()
   const podePedir = podePedirProp ?? hasActionOrDefault('projetos', 'deliberacao')
-  const navigate = useNavigate()
   const [aberto, setAberto] = useState(false)
   const [opcoes, setOpcoes] = useState(null)
   const [aprovadorId, setAprovadorId] = useState('')
   const [enviando, setEnviando] = useState(false)
 
   const status = c?.aprovacao_status || null
-  const souAprovador = status === 'pendente' && usuarioId && c.aprovador_id === usuarioId
 
   const abrir = async () => {
     setAberto(true)
@@ -107,11 +120,7 @@ export default function AprovacaoComentario({ comentario: c, podePedir: podePedi
     <div className="flex flex-col gap-1 mt-1">
       <div className="flex items-center gap-2 flex-wrap">
         <SeloAprovacao c={c} />
-        {souAprovador && (
-          <button type="button" onClick={() => navigate(`/projetos/aprovar-comentario/${c.id}`)} className={`${linkCls} text-violet-700 hover:text-violet-900`}>
-            Responder agora
-          </button>
-        )}
+        <BotaoResponder c={c} />
         {podePedir && status === 'pendente' && (
           <button type="button" onClick={cancelar} className={`${linkCls} text-slate-500 hover:text-slate-700`}>Cancelar pedido</button>
         )}

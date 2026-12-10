@@ -19,6 +19,7 @@ export const CONFIG_PADRAO = {
   tarefa_no_dia_ativo: true,
   tarefa_inicio_ativo: true,
   tarefa_atraso_ativo: true, tarefa_atraso_dias: 1,
+  tarefa_atraso_semanal_ativo: false, // sem a coluna no banco não envia; a migration cria ligada
   tarefa_copiar_resp_projeto: false, tarefa_copia_emails: null,
   manif_lembrete_ativo: true, manif_lembrete_dias: [1, 2],
   manif_encerrar_auto: true,

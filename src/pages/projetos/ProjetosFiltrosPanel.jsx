@@ -1,5 +1,5 @@
 import React from 'react'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Search, X } from 'lucide-react'
 import { useProjetosFiltros } from '../../context/ProjetosFiltrosContext'
 
 const sel = (val) =>
@@ -33,7 +33,7 @@ function filtrarProjetos(projetos, { empresa, departamento, area, fase, sistema,
 // Mantido por compatibilidade mas não renderiza mais o botão toggle
 export function FiltrosCompactBar() { return null }
 
-export default function ProjetosFiltrosPanel({ projetos = [], children, showTrigger = true, hiddenFilters = [] }) {
+export default function ProjetosFiltrosPanel({ projetos = [], children, showTrigger = true, hiddenFilters = [], comBusca = false }) {
   const {
     filtroEmpresa,      setFiltroEmpresa,
     filtroDepartamento, setFiltroDepartamento,
@@ -46,10 +46,11 @@ export default function ProjetosFiltrosPanel({ projetos = [], children, showTrig
     filtroDataFim,      setFiltroDataFim,
     filtroDataProjIni,  setFiltroDataProjIni,
     filtroDataProjFim,  setFiltroDataProjFim,
+    filtroBusca,        setFiltroBusca,
     limparFiltros,      temFiltroAtivo,
   } = useProjetosFiltros()
 
-  const hasAnyFilter = temFiltroAtivo || Boolean(filtroDataIni) || Boolean(filtroDataFim) || Boolean(filtroDataProjIni) || Boolean(filtroDataProjFim)
+  const hasAnyFilter = temFiltroAtivo || Boolean(filtroDataIni) || Boolean(filtroDataFim) || Boolean(filtroDataProjIni) || Boolean(filtroDataProjFim) || (comBusca && Boolean(filtroBusca))
 
   const filtrosAtivos = {
     empresa: filtroEmpresa, departamento: filtroDepartamento, area: filtroArea,
@@ -135,6 +136,20 @@ export default function ProjetosFiltrosPanel({ projetos = [], children, showTrig
           <span className="text-[10px] text-slate-400 shrink-0">até</span>
           <input type="date" value={filtroDataFim} min={filtroDataIni || undefined} onChange={e => setFiltroDataFim(e.target.value)} onClick={e => e.target.showPicker?.()} className={dateClass(filtroDataFim)} />
         </div>
+        {comBusca && (
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className={`h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none ${filtroBusca ? 'text-indigo-500' : 'text-slate-400'}`} />
+            <input type="text" value={filtroBusca} onChange={e => setFiltroBusca(e.target.value)}
+              placeholder="Buscar projeto, tarefa, responsável ou comentário"
+              className={`w-full text-xs pl-7 pr-7 py-1.5 border rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${filtroBusca ? 'border-indigo-400 bg-indigo-50 text-indigo-700 font-semibold' : 'border-slate-200 bg-white'}`} />
+            {filtroBusca && (
+              <button type="button" onClick={() => setFiltroBusca('')} title="Limpar busca"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {hasAnyFilter && (
         <div className="mt-3">

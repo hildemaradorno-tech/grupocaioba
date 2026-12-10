@@ -4,7 +4,7 @@
  * Dois grupos de rota:
  *  - pedirRouter  (montado em /api/projetos, exige o módulo Projetos): opções de aprovador, pedir e cancelar.
  *  - aprovadorRouter (montado em /api/projetos-aprovacao, só login): a página do link do e-mail —
- *    o aprovador pode não ter acesso ao módulo Projetos. Só o aprovador escolhido consegue responder.
+ *    o aprovador pode não ter acesso ao módulo Projetos. Só o aprovador escolhido ou um administrador consegue responder.
  */
 import { Router } from 'express'
 import {

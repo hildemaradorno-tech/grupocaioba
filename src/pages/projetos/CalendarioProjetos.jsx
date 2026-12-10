@@ -25,8 +25,7 @@ import ProjetosNav from './ProjetosNav'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
 import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import jsPDF from 'jspdf'
-import { TextoFormatado } from './textoFormatado'
-import { SeloAprovacao } from './AprovacaoComentario'
+import ComentariosTarefa from './ComentariosTarefa'
 import html2canvas from 'html2canvas'
 import { apiService } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -582,21 +581,7 @@ export default function CalendarioProjetos() {
                           )}
                           <td className="px-4 py-2.5 font-medium text-slate-800">
                             <span>{t.nome}</span>
-                            {t.proj_deliberacoes?.length > 0 && (
-                              <div className="mt-1.5 space-y-1">
-                                {t.proj_deliberacoes.map(d => (
-                                  <div key={d.id} className="flex gap-1.5 text-[10px] bg-amber-50 border border-amber-200 rounded px-2 py-1">
-                                    <span className="text-amber-600 font-semibold shrink-0 whitespace-nowrap">
-                                      {d.data ? new Date(d.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}
-                                    </span>
-                                    <div className="min-w-0">
-                              <TextoFormatado texto={d.texto} className="text-slate-600 leading-snug" />
-                              {d.aprovacao_status && <div className="mt-0.5"><SeloAprovacao c={d} /></div>}
-                            </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                            <ComentariosTarefa comentarios={t.proj_deliberacoes} className="mt-1.5" />
                           </td>
                           {visualizacaoLista !== 'projeto' && (
                             <td className="px-4 py-2.5">

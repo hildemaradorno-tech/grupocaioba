@@ -58,6 +58,7 @@ function limparNome(n) {
 
 async function temAcao(req, acao) {
   if (req.perfil.is_admin) return true
+  if (req.spAcoes) return req.spAcoes.has(acao) // já lidas (frescas) no início deste pedido
   const d = ok(await getSupabaseAdmin().from('permissoes_grupo_acoes').select('acao')
     .eq('grupo_id', req.perfil.grupo_id).eq('menu_path', MENU).eq('acao', acao).limit(1))
   return d.length > 0
@@ -157,13 +158,21 @@ async function gravar(caminhoArquivo, buffer, conflito) {
 // grupo ou grupo sem o menu é barrado na hora. Nada desta tela roda sozinho: toda ação nasce de um clique na tela aberta.
 router.use(async (req, res, next) => {
   try {
+    // Desempenho (10/12/2026): cadastro, menu e ações do grupo lidos de uma vez (em paralelo), sempre frescos;
+    // as ações ficam em req.spAcoes para o resto do pedido (antes cada ação era uma consulta a mais, uma após a outra)
     const sb = getSupabaseAdmin()
-    const { data: u } = await sb.from("usuarios").select("id, grupo_id, ativo").ilike("email", req.user.email).limit(1).maybeSingle()
-    if (!u || u.ativo === false) return res.status(403).json({ error: "Usuário inativo ou sem cadastro no portal." })
-    if (u.grupo_id !== req.perfil.grupo_id) return res.status(403).json({ error: "Seu grupo de acesso mudou. Recarregue a página." })
+    const grupo = req.perfil.grupo_id
+    const [ru, rm, ra] = await Promise.all([
+      sb.from('usuarios').select('id, grupo_id, ativo').ilike('email', req.user.email).limit(1).maybeSingle(),
+      req.perfil.is_admin ? null : sb.from('permissoes_grupo').select('menu_path').eq('grupo_id', grupo).eq('menu_path', MENU).limit(1),
+      req.perfil.is_admin ? null : sb.from('permissoes_grupo_acoes').select('acao').eq('grupo_id', grupo).eq('menu_path', MENU),
+    ])
+    const u = ok(ru)
+    if (!u || u.ativo === false) return res.status(403).json({ error: 'Usuário inativo ou sem cadastro no portal.' })
+    if (u.grupo_id !== grupo) return res.status(403).json({ error: 'Seu grupo de acesso mudou. Recarregue a página.' })
     if (!req.perfil.is_admin) {
-      const { data: m } = await sb.from("permissoes_grupo").select("menu_path").eq("grupo_id", u.grupo_id).eq("menu_path", MENU).limit(1)
-      if (!m?.length) return res.status(403).json({ error: "Seu grupo de acesso não tem mais o menu Pasta SharePoint." })
+      if (!ok(rm)?.length) return res.status(403).json({ error: 'Seu grupo de acesso não tem mais o menu Pasta SharePoint.' })
+      req.spAcoes = new Set(ok(ra).map(a => a.acao))
     }
     next()
   } catch (e) { next(e) }

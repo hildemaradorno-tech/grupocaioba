@@ -5,6 +5,7 @@
  *   - No dia do vencimento                        — pode desligar
  *   - N dias após o vencimento (atraso)           — padrão 1, pode desligar
  *   - No dia do início (data_inicio)               — "Tarefa começa hoje", pode desligar (09/12/2026)
+ *   - toda segunda-feira: lista das tarefas em atraso, um e-mail por responsável (10/12/2026)
  *   - cópia para responsável(is) do projeto e/ou e-mails fixos
  * Roda uma vez por dia no horário configurado (fuso Campo Grande) — ver projetosEmailConfig.js.
  *
@@ -203,8 +204,9 @@ export async function verificarTarefas(config, hoje) {
  * com as tarefas EM ATRASO e as que VENCEM HOJE (não concluídas/canceladas). Não usa a trava de
  * "já enviado" dos avisos automáticos — cada clique envia de novo. Cópias seguem Configurar E-mails.
  * simular=true só devolve o resumo (quem vai receber), sem enviar.
+ * semanal=true (rotina de segunda-feira): só as EM ATRASO, sem quem já recebeu hoje o aviso individual de todas elas.
  */
-export async function enviarAvisosAgora({ simular = false, usuarioEmail = null } = {}) {
+export async function enviarAvisosAgora({ simular = false, usuarioEmail = null, semanal = false } = {}) {
   const supabase = getSupabaseAdmin()
   if (!supabase) throw new Error('Supabase não configurado no backend.')
   const config = await lerConfigEmails(supabase)
@@ -215,7 +217,7 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null }
     .select('id, nome, data_fim, status_kanban, projeto_id, responsavel_nome, proj_projetos(id, nome, responsavel_nome, responsavel2_nome, ativo)')
     .not('status_kanban', 'in', '("concluido","cancelado")')
     .not('data_fim', 'is', null)
-    .lte('data_fim', hoje)
+    [semanal ? 'lt' : 'lte']('data_fim', hoje)
   if (error) throw error
 
   const lista = (tarefas || []).filter(t => t.proj_projetos && t.proj_projetos.ativo !== false)
@@ -240,7 +242,10 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null }
     }
   }
 
-  const grupos = [...porResp.values()].sort((a, b) => a.nome.localeCompare(b.nome))
+  const avisadaHoje = (t) => config.tarefa_atraso_ativo && diasAte(t.data_fim, hoje) === Number(config.tarefa_atraso_dias)
+  const grupos = [...porResp.values()]
+    .filter(g => !semanal || !g.atrasadas.every(avisadaHoje))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
   const resumo = {
     data: hoje,
     total_atrasadas: grupos.reduce((s, g) => s + g.atrasadas.length, 0),
@@ -280,7 +285,7 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null }
         html: `
           <div style="font-family:sans-serif;max-width:700px;margin:0 auto;color:#1e293b">
             <div style="background:#1e293b;color:#fff;padding:16px 24px;border-radius:8px 8px 0 0">
-              <h2 style="margin:0;font-size:18px">Tarefas em atraso e vencendo hoje (${fmtData(hoje)})</h2>
+              <h2 style="margin:0;font-size:18px">${semanal ? 'Suas tarefas em atraso' : 'Tarefas em atraso e vencendo hoje'} (${fmtData(hoje)})</h2>
             </div>
             <div style="background:#fff;border:1px solid #e2e8f0;border-top:none;padding:20px 24px;border-radius:0 0 8px 8px">
               <p style="margin:0">Olá, <strong>${g.nome}</strong>. Estas são as suas tarefas que precisam de atenção:</p>
@@ -293,10 +298,10 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null }
       enviados++
     } catch (err) {
       erros.push({ email: g.email, erro: err.message })
-      console.error(`[Projetos] Envio manual: erro para "${g.email}":`, err.message)
+      console.error(`[Projetos] ${semanal ? 'Lista semanal de atrasadas' : 'Envio manual'}: erro para "${g.email}":`, err.message)
     }
   }
-  console.log(`[Projetos] Envio manual de avisos por ${usuarioEmail || '?'}: ${enviados} e-mail(s), ${erros.length} erro(s).`)
+  console.log(`[Projetos] ${semanal ? 'Lista semanal de atrasadas' : `Envio manual de avisos por ${usuarioEmail || '?'}`}: ${enviados} e-mail(s), ${erros.length} erro(s).`)
   return { ...resumo, enviados, erros }
 }
 
@@ -311,7 +316,11 @@ export function iniciarSchedulerProjetosTarefas() {
     batimento('projetos-tarefas') // Saúde do Sistema: prova de que o scheduler está vivo
     try {
       const r = await reservarExecucaoDoDia(supabase, 'ultima_exec_tarefas')
-      if (r) await registrar('projetos-tarefas', () => verificarTarefas(r.config, r.hoje))
+      if (r) await registrar('projetos-tarefas', async () => {
+        await verificarTarefas(r.config, r.hoje)
+        const segunda = new Date(r.hoje + 'T12:00:00Z').getUTCDay() === 1
+        if (segunda && r.config.tarefa_atraso_semanal_ativo) await enviarAvisosAgora({ semanal: true })
+      })
     } catch (err) {
       console.error('[Projetos] Erro no scheduler de tarefas:', err.message)
     }

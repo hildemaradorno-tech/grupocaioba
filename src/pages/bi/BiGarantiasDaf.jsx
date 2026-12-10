@@ -168,7 +168,7 @@ export default function BiGarantiasDaf() {
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${atualizandoDash ? 'animate-spin' : ''}`} />
                 </button>
-                {podeRegras && <EngrenagemRegras usuario={user?.email} abaInicial={{ oficina: 'oficina', titulos: 'titulos' }[abaAtual.key] || 'garantista'} onSalvo={recarregarDashboards} onMetaSalva={recarregarDashboards} />}
+                <EngrenagemRegras podeRegras={podeRegras} usuario={user?.email} abaInicial={{ oficina: 'oficina', titulos: 'titulos' }[abaAtual.key] || 'garantista'} onSalvo={recarregarDashboards} onMetaSalva={recarregarDashboards} />
                 {/* Manual de operação — livre para todos (não entra no Grupo de Acessos) */}
                 <button
                   type="button"

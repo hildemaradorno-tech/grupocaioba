@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useProjetosFiltros, aplicarFiltrosGlobais, _projetosSession } from '../../context/ProjetosFiltrosContext'
 import ProjetosNav from './ProjetosNav'
 import ProjetosFiltrosPanel, { FiltrosCompactBar } from './ProjetosFiltrosPanel'
+import { comentarioContem, projetoContem, tarefaContem } from './buscaProjetos'
 import ModalImportarProjeto, { baixarModeloExcel } from './ModalImportarProjeto'
 
 import EditorTextoRico, { renderNome, TextoFormatado } from './textoFormatado'
@@ -227,6 +228,7 @@ export default function ProjetosDashboard() {
   const [filtroHoje, setFiltroHoje] = useState(false)
   const [filtroRespProjeto] = useState(() => _dash.filtroRespProjeto ?? '')
   const filtroRespTarefa = ctx.filtroRespTarefa
+  const filtroBusca     = ctx.filtroBusca.trim()
   const filtroFase      = ctx.filtroFase
   const filtroSistema   = ctx.filtroSistema
   const filtroDataTermIni     = ctx.filtroDataIni
@@ -262,10 +264,11 @@ export default function ProjetosDashboard() {
         meuNomeResp != null && p.responsavel_nome === meuNomeResp
       )
     }
+    if (filtroBusca) lista = lista.filter(p => projetoContem(p, filtroBusca) || (p.proj_tarefas || []).some(t => tarefaContem(t, filtroBusca)))
     return lista
   }, [
     dados, ctx.filtroEmpresa, ctx.filtroDepartamento, ctx.filtroArea,
-    ctx.filtroFase, ctx.filtroSistema, ctx.filtroRespProjeto, ctx.filtroRespTarefa,
+    ctx.filtroFase, ctx.filtroSistema, ctx.filtroRespProjeto, ctx.filtroRespTarefa, filtroBusca,
     modoVerTodos, isAdminEfetivo, idEfetivo, responsaveis, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo,
   ])
 
@@ -746,6 +749,11 @@ export default function ProjetosDashboard() {
     setStatusesRecolhidos(new Set())
     const ids = dadosFiltrados.map(p => p.id)
     setExpandidos(new Set(ids))
+    await carregarTarefasDe(ids)
+  }
+
+  // busca as tarefas dos projetos que ainda não estão no cache da tela
+  const carregarTarefasDe = async (ids) => {
     const idsParaCarregar = ids.filter(id => {
       const c = tarefasPorProjeto[id]
       if (!c) return true
@@ -766,6 +774,31 @@ export default function ProjetosDashboard() {
     }))
   }
 
+  // Busca: abre sozinha os departamentos/status com resultado, os projetos achados por uma tarefa e os comentários
+  // achados. Ao limpar a busca, a lista volta a ficar aberta/recolhida como estava antes.
+  const antesDaBuscaRef = useRef(null)
+  useEffect(() => {
+    if (filtroBusca.length < 2) {
+      const antes = antesDaBuscaRef.current
+      if (!filtroBusca && antes) {
+        setDeptosExpandidos(antes.deptos); setStatusesRecolhidos(antes.statuses)
+        setExpandidos(antes.expandidos); setDeliberacoesExpandidas(antes.delibs)
+        antesDaBuscaRef.current = null
+      }
+      return
+    }
+    const timer = setTimeout(() => {
+      if (!antesDaBuscaRef.current) antesDaBuscaRef.current = { deptos: deptosExpandidos, statuses: statusesRecolhidos, expandidos, delibs: deliberacoesExpandidas }
+      const porTarefa = dadosFiltrados.filter(p => !projetoContem(p, filtroBusca))
+      setDeptosExpandidos(new Set(dadosFiltrados.map(p => p.departamento_nome || 'Sem Departamento')))
+      setStatusesRecolhidos(new Set())
+      setExpandidos(new Set(porTarefa.map(p => p.id)))
+      setDeliberacoesExpandidas(new Set(porTarefa.flatMap(p => p.proj_tarefas || [])
+        .filter(t => (t.proj_deliberacoes || []).some(c => comentarioContem(c, filtroBusca))).map(t => t.id)))
+      carregarTarefasDe(porTarefa.map(p => p.id))
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [filtroBusca]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const prePopularDelibs = (tarefas) => {
     setDeliberacoesPorTarefa(prev => {
@@ -1121,7 +1154,7 @@ export default function ProjetosDashboard() {
             </div>
           </>
         )}
-        <ProjetosFiltrosPanel projetos={dados} showTrigger={false} />
+        <ProjetosFiltrosPanel projetos={dados} showTrigger={false} comBusca />
       </div>
 
       {modoVerTodos && (
@@ -1330,7 +1363,10 @@ export default function ProjetosDashboard() {
                 const carregando = carregandoTarefas.has(p.id)
                 const isAtrasadaTarefa = (t) => t.status_kanban !== 'concluido' && t.data_fim && t.data_fim < hojeISO
                 const isHojeTarefa    = (t) => t.status_kanban !== 'concluido' && t.data_fim === hojeISO
+                // projeto achado pelo próprio nome/responsável mostra todas as tarefas; senão, só as que contêm a busca
+                const soAchadas = !!filtroBusca && !projetoContem(p, filtroBusca)
                 const tarefas = [...(tarefasPorProjeto[p.id] || [])]
+                  .filter(t => !soAchadas || tarefaContem(t, filtroBusca))
                   .filter(t => (filtroCards.size === 0 || filtroCards.has(t.status_kanban)) && (!filtroAtrasadas || isAtrasadaTarefa(t)) && (!filtroRespTarefa || (t.responsavel_nome || '') === filtroRespTarefa) && (!filtroFase || (t.fase_nome || '') === filtroFase) && (!filtroSistema || (t.sistema_nome || '') === filtroSistema))
                   .sort((a, b) => {
                     const ea = a.etapa ?? 9999; const eb = b.etapa ?? 9999

@@ -20,6 +20,7 @@ const _f = {
   filtroDataTipo: 'fim',
   filtroDataProjIni: '',
   filtroDataProjFim: '',
+  filtroBusca: '', // só a aba Projetos (10/12/2026)
   modoVerTodos: false,
 }
 
@@ -41,6 +42,7 @@ export function ProjetosFiltrosProvider({ children }) {
   const [filtroDataTipo,       setFiltroDataTipo]       = useState(() => _f.filtroDataTipo)
   const [filtroDataProjIni,    setFiltroDataProjIniState] = useState(() => _f.filtroDataProjIni)
   const [filtroDataProjFim,    setFiltroDataProjFimState] = useState(() => _f.filtroDataProjFim)
+  const [filtroBusca,          setFiltroBusca]            = useState(() => _f.filtroBusca)
   const [modoVerTodos,         setModoVerTodosState]      = useState(() => _f.modoVerTodos)
 
   const mk = (setter, key) => (v) => { setter(v); _f[key] = v }
@@ -57,6 +59,7 @@ export function ProjetosFiltrosProvider({ children }) {
     _f.filtroDataTipo = 'fim'; setFiltroDataTipo('fim')
     _f.filtroDataProjIni = ''; setFiltroDataProjIniState('')
     _f.filtroDataProjFim = ''; setFiltroDataProjFimState('')
+    _f.filtroBusca = ''; setFiltroBusca('')
   }
 
   const temFiltroAtivo = !!(filtroEmpresa || filtroDepartamento || filtroArea || filtroFase || filtroSistema || filtroRespProjeto || filtroRespTarefa)
@@ -85,6 +88,7 @@ export function ProjetosFiltrosProvider({ children }) {
       setFiltroDataProjIni: (v) => { setFiltroDataProjIniState(v); _f.filtroDataProjIni = v },
       filtroDataProjFim,
       setFiltroDataProjFim: (v) => { setFiltroDataProjFimState(v); _f.filtroDataProjFim = v },
+      filtroBusca,        setFiltroBusca:        mk(setFiltroBusca,        'filtroBusca'),
       modoVerTodos,
       setModoVerTodos: (v) => { setModoVerTodosState(v); _f.modoVerTodos = v },
       limparFiltros,

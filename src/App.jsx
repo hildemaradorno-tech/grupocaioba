@@ -67,7 +67,6 @@ import NfeSolicitacaoDetalhe from './pages/bpm/NfeSolicitacaoDetalhe'
 import TruckPagTitulos from './pages/truckpag/TruckPagTitulos'
 import TruckPagConciliacao from './pages/truckpag/TruckPagConciliacao'
 import TruckPagRepasses from './pages/truckpag/TruckPagRepasses'
-import TipoTituloGarantia from './pages/garantia/TipoTituloGarantia'
 import ExtratoPagamentoDaf from './pages/garantia/ExtratoPagamentoDaf'
 import ModelosNotaDebito from './pages/garantia/ModelosNotaDebito'
 import ProjetosDashboard from './pages/projetos/ProjetosDashboard'
@@ -321,7 +320,7 @@ export default function App() {
           { path: '/truckpag/titulos', element: <TruckPagTitulos />, menuPath: 'truckpag/titulos' },
           { path: '/truckpag/conciliacao', element: <TruckPagConciliacao />, menuPath: 'truckpag/conciliacao' },
           { path: '/truckpag/repasses', element: <TruckPagRepasses />, menuPath: 'truckpag/repasses' },
-          { path: '/garantia/tipo-titulo', element: <TipoTituloGarantia />, menuPath: 'garantia/tipo-titulo' },
+          { path: '/garantia/tipo-titulo', element: <Navigate to="/bi/garantias-daf?aba=titulos" replace /> },
           { path: '/garantia/extrato-pagamento-daf', element: <ExtratoPagamentoDaf />, menuPath: 'garantia/extrato-pagamento-daf' },
           { path: '/garantia/modelos-nota-debito', element: <ModelosNotaDebito />, menuPath: 'garantia/modelos-nota-debito' },
           // Garantias DAF ficou dentro de BI — Garantias DAF (Dashboard | Controle); as rotas antigas redirecionam.

@@ -5079,7 +5079,7 @@ export const apiService = {
   getProjetos: async (filtros = {}) => {
     let q = supabase
       .from('proj_projetos')
-      .select('*, proj_tarefas(id, progresso_pct, data_inicio, data_fim, status_kanban, responsavel_nome, fase_nome, sistema_nome, empresa_nome, proj_deliberacoes(id))')
+      .select('*, proj_tarefas(id, nome, descricao, progresso_pct, data_inicio, data_fim, status_kanban, responsavel_nome, fase_nome, sistema_nome, empresa_nome, proj_deliberacoes(id, texto))')
       .order('data_inicio', { ascending: false })
     if (filtros.status)              q = q.eq('status', filtros.status)
     if (filtros.responsavel_id)      q = q.eq('responsavel_id', filtros.responsavel_id)

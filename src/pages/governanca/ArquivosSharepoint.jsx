@@ -91,12 +91,16 @@ export default function ArquivosSharepoint() {
   useEffect(() => {
     setInicio(null); setItens(null); setSub(''); setEnvios([]); setErro(null); setPastaId(''); setGrupoVer('')
     setConfigAberta(false); setHistoricoAberto(false); setMovendo(null)
+    memoria.current = new Map() // outro usuário (Visualizar como) não aproveita a lista de quem estava antes
     carregarInicio()
   }, [emailEfetivo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Só vale a resposta do último pedido (10/12/2026): ao trocar de pasta rápido, uma resposta atrasada da pasta
   // anterior chegava depois e mostrava o conteúdo errado — clicar numa subpasta dela dava 404.
   const pedidoLista = useRef(0)
+  // Pastas já abertas ficam na memória da tela (10/12/2026): ao voltar, aparecem na hora e são atualizadas
+  // em seguida com o SharePoint (o ícone do Atualizar gira enquanto isso)
+  const memoria = useRef(new Map())
   const listar = async () => {
     const n = ++pedidoLista.current
     if (!pastaId) { setItens(null); return }
@@ -105,11 +109,14 @@ export default function ArquivosSharepoint() {
       setCarregando(false)
       setItens((inicio?.pastas || []).filter(p => p.id !== 'raiz' && (!ids || ids.has(p.id))).map(p => ({ nome: p.nome, pasta: true, raizId: p.id }))); return
     }
-    setCarregando(true); setErro(null); setItens(null)
+    const chave = `${pastaId}|${sub}`
+    setCarregando(true); setErro(null); setItens(memoria.current.get(chave) || null)
     try {
       const d = await api(`/listar?${qs({ pasta_id: pastaId, sub })}`)
+      memoria.current.set(chave, d.itens)
       if (n === pedidoLista.current) setItens(d.itens)
     } catch (e) {
+      memoria.current.delete(chave)
       if (n === pedidoLista.current) { setErro(e.message); setItens([]) }
     } finally { if (n === pedidoLista.current) setCarregando(false) }
   }

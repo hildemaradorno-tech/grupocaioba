@@ -269,7 +269,7 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            {canRegras && <EngrenagemRegras usuario={user?.email} />}
+            <EngrenagemRegras podeRegras={canRegras} usuario={user?.email} />
             <button
               onClick={() => window.open('/garantias-daf-manual', '_blank')}
               title="Manual de operação"

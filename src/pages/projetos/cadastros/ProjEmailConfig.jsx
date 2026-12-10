@@ -54,6 +54,7 @@ export default function ProjEmailConfig() {
         tarefa_no_dia_ativo: cfg.tarefa_no_dia_ativo,
         // coluna nova (09/12/2026): só envia se já existe no banco, para não quebrar o Salvar antes da migration
         ...('tarefa_inicio_ativo' in cfg ? { tarefa_inicio_ativo: cfg.tarefa_inicio_ativo } : {}),
+        ...('tarefa_atraso_semanal_ativo' in cfg ? { tarefa_atraso_semanal_ativo: cfg.tarefa_atraso_semanal_ativo } : {}),
         tarefa_atraso_ativo: cfg.tarefa_atraso_ativo,
         tarefa_atraso_dias: Math.min(30, Math.max(1, Number(cfg.tarefa_atraso_dias) || 1)),
         tarefa_copiar_resp_projeto: cfg.tarefa_copiar_resp_projeto,
@@ -109,7 +110,7 @@ export default function ProjEmailConfig() {
       {/* 1. Tarefas */}
       <section className="bg-white rounded-lg border border-slate-200 p-4 space-y-2">
         <h2 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" /> Aviso de início e vencimento de tarefa</h2>
-        <p className="text-[11px] text-slate-400">Vai para o responsável pela tarefa. Tarefas concluídas ou canceladas não recebem aviso. O mesmo aviso nunca é enviado duas vezes.</p>
+        <p className="text-[11px] text-slate-400">Vai para o responsável pela tarefa. Tarefas concluídas ou canceladas não recebem aviso. O mesmo aviso nunca é enviado duas vezes, exceto a lista de segunda-feira.</p>
         {'tarefa_inicio_ativo' in cfg && (
           <Linha ativo={cfg.tarefa_inicio_ativo} onAtivo={v => set('tarefa_inicio_ativo', v)} titulo="No dia do início"
             dica="Avisa que a tarefa começa hoje (Data Início = hoje)." />
@@ -125,6 +126,10 @@ export default function ProjEmailConfig() {
             onChange={e => set('tarefa_atraso_dias', e.target.value)} className={`${inputCls} w-16 text-center`} />
           dia(s) depois da data de término, avisando o atraso
         </Linha>
+        {'tarefa_atraso_semanal_ativo' in cfg && (
+          <Linha ativo={cfg.tarefa_atraso_semanal_ativo} onAtivo={v => set('tarefa_atraso_semanal_ativo', v)} titulo="Toda segunda-feira: lista das atrasadas"
+            dica="Um e-mail por responsável com todas as suas tarefas em atraso. Repete toda semana até a tarefa ser concluída." />
+        )}
 
         <div className="pt-2 space-y-2">
           <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Quem recebe em cópia</div>

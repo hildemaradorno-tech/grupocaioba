@@ -82,7 +82,7 @@ export const MENU_TREE = [
             ],
           },
           // Auditoria Externa › Tipos de Divergência saiu daqui em 10/12/2026: fica no botão engrenagem
-          // das telas da Auditoria Externa (key mantida em _gestao-projetos.auditoria-externa).
+          // das telas da Auditoria Externa (key mantida em _contabilidade.gestao.auditoria-externa).
           {
             key: '_cadastros.garantias',
             label: 'Tabelas de Garantia',
@@ -166,6 +166,21 @@ export const MENU_TREE = [
         key: '_contabilidade.gestao',
         label: 'Gestão',
         children: [
+          // Auditoria Externa veio de Gestão de Projetos em 10/12/2026 — keys das telas mantidas (permissões já dadas continuam).
+          {
+            key: '_contabilidade.gestao.auditoria-externa',
+            label: 'Auditoria Externa',
+            navTo: 'auditoria-externa/dashboard',
+            children: [
+              { key: 'auditoria-externa/dashboard', label: 'Dashboard' },
+              { key: 'auditoria-externa/ciclos', label: 'Ciclos de Auditoria' },
+              { key: 'auditoria-externa/divergencias', label: 'Divergências' },
+              { key: 'auditoria-externa/plano-acao', label: 'Plano de Ação' },
+              { key: 'auditoria-externa/tipos-acao', label: 'Tipos de Ação' },
+              // virtual (10/12/2026): veio de Configurações; abre pelo botão engrenagem das telas da Auditoria Externa
+              { key: 'auditoria-externa/tipos-divergencia', label: 'Tipos de Divergência', virtual: true },
+            ],
+          },
           // DRE (01/12/2026): recriação do Power BI da DRE. Página única com abas; cada permissão abre suas abas.
           // Planejamento (antigo Orçamentos) virou aba da DRE em 03/12/2026 — key gestao/orcamentos mantida (permissões já dadas continuam).
           {
@@ -328,13 +343,6 @@ export const MENU_TREE = [
       // (excluído a pedido do usuário em 29/10/2026); regras em Configurações → Departamentos → Peças.
       { key: '_pecas', label: 'Gestor de Peças 2.0 — Trucks', children: telasGestorPecas('pecas') },
       { key: '_pecas-motos', label: 'Gestor de Peças 2.0 — Motos', children: telasGestorPecas('pecas-motos') },
-      {
-        key: '_garantia.cadastros',
-        label: 'Cadastros de Garantia',
-        children: [
-          { key: 'garantia/tipo-titulo', label: 'Tipo de Título Garantia' },
-        ],
-      },
       // Calculadoras movidas para Controle de Processos em 31/10/2026 — key da tela mantida
       // (calculadoras/venda-servico), então as permissões já concedidas não mudam.
       {
@@ -358,20 +366,6 @@ export const MENU_TREE = [
       // Veio do BI - Dashboard › Gestão (13/11/2026) — key e endereço (/bi/projetos) mantidos.
       // virtual: fica dentro de Projetos (botão Dashboard | Controle), não aparece como menu próprio na Home
       { key: 'bi/projetos', label: 'BI — Gestão de Projetos', virtual: true },
-      {
-        key: '_gestao-projetos.auditoria-externa',
-        label: 'Auditoria Externa',
-        navTo: 'auditoria-externa/dashboard',
-        children: [
-          { key: 'auditoria-externa/dashboard', label: 'Dashboard' },
-          { key: 'auditoria-externa/ciclos', label: 'Ciclos de Auditoria' },
-          { key: 'auditoria-externa/divergencias', label: 'Divergências' },
-          { key: 'auditoria-externa/plano-acao', label: 'Plano de Ação' },
-          { key: 'auditoria-externa/tipos-acao', label: 'Tipos de Ação' },
-          // virtual (10/12/2026): veio de Configurações; abre pelo botão engrenagem das telas da Auditoria Externa
-          { key: 'auditoria-externa/tipos-divergencia', label: 'Tipos de Divergência', virtual: true },
-        ],
-      },
       {
         // virtual (16/11/2026): os cadastros ficam no botão engrenagem da tela Projetos; permissões mantidas
         key: '_gestao-projetos.cadastros',
@@ -490,6 +484,8 @@ export const MENU_TREE = [
           { key: 'garantias-daf', label: 'Controle — Com Garantista' },
           { key: 'garantias-daf-titulos', label: 'Controle — Títulos a Receber' },
           { key: 'garantias-daf-historicodeos', label: 'Controle — Histórico de O.S.' },
+          // Veio de Controle de Processos › Cadastros de Garantia (10/12/2026) — key mantida, só abre pela engrenagem
+          { key: 'garantia/tipo-titulo', label: 'Engrenagem — Tipos de Título' },
         ],
       },
       // Vieram do menu Pós-Vendas (13/11/2026, o menu foi removido) — keys e endereços (/pos-vendas/...) mantidos.

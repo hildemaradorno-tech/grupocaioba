@@ -40,8 +40,9 @@ function getActiveSectionKey(pathname) {
   if (pathname.startsWith('/governanca/monitor-sharepoint')) return '_documentacoes'
   if (pathname.startsWith('/governanca/arquivos-sharepoint')) return '_documentacoes'
   if (pathname.startsWith('/governanca/monitor-cloudflare')) return '_documentacoes'
+  if (pathname.startsWith('/auditoria-externa')) return '_contabilidade' // Contabilidade › Gestão (antes da regra /auditoria)
   if (pathname.startsWith('/auditoria') || pathname.startsWith('/garantia') || pathname.startsWith('/honda') || pathname.startsWith('/truckpag') || pathname.startsWith('/bpm')) return '_controle-processos'
-  if (pathname.startsWith('/projetos') || pathname.startsWith('/auditoria-externa') || pathname.startsWith('/bi/projetos')) return '_gestao-projetos'
+  if (pathname.startsWith('/projetos') || pathname.startsWith('/bi/projetos')) return '_gestao-projetos'
   if (pathname.startsWith('/frota')) return '_controle-processos'
   if (pathname.startsWith('/calculadoras')) return '_controle-processos'
   if (pathname.startsWith('/bi') || pathname.startsWith('/kpi')) return '_bi'
@@ -522,6 +523,10 @@ export default function SidebarLayout() {
             {canViewSection('_contabilidade.gestao') && (
               <>
                 <FlyGroup label="Gestão" />
+                {/* Auditoria Externa veio de Gestão de Projetos em 10/12/2026 */}
+                {(canView('auditoria-externa/ciclos') || canView('auditoria-externa/dashboard') || canView('auditoria-externa/divergencias') || canView('auditoria-externa/plano-acao') || canView('auditoria-externa/tipos-acao')) && (
+                  <FlyItem to="/auditoria-externa/dashboard" icon={ShieldAlert} onClose={closeFlyout}>Auditoria Externa</FlyItem>
+                )}
                 {/* DRE com abas (Resumo, DRE Gerencial, Orçamento, Análise de Resultado, Planejamento) — Planejamento é aba desde 03/12/2026 */}
                 {(canView('gestao/dre-gerencial') || canView('gestao/orcamentos')) && (
                   <FlyItem to={canView('gestao/dre-gerencial') ? '/gestao/dre-gerencial' : '/gestao/dre-gerencial?aba=planejamento'} icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>
@@ -597,8 +602,6 @@ export default function SidebarLayout() {
             {(canViewSection('_pecas') || canViewSection('_pecas-motos')) && <FlyGroup label="Gestor de Peças 2.0" />}
             {canViewSection('_pecas') && <FlyDrill icon={Package} onClick={() => setActiveSection('_pecas')}>Peças — Trucks</FlyDrill>}
             {canViewSection('_pecas-motos') && <FlyDrill icon={Bike} onClick={() => setActiveSection('_pecas-motos')}>Peças — Motos</FlyDrill>}
-            {canView('garantia/tipo-titulo') && <FlyGroup label="Cadastros de Garantia" />}
-            {canView('garantia/tipo-titulo') && <FlyItem to="/garantia/tipo-titulo" icon={FileText} onClose={closeFlyout}>Tipo de Título Garantia</FlyItem>}
             {canView('calculadoras/venda-servico') && <FlyGroup label="Calculadoras" />}
             {canView('calculadoras/venda-servico') && <FlyItem to="/calculadoras/venda-servico" icon={Calculator} onClose={closeFlyout}>Venda de Serviço Terceiro</FlyItem>}
           </>
@@ -613,9 +616,6 @@ export default function SidebarLayout() {
                 Quem só tem o BI (sem Projetos) entra por aqui direto no Dashboard. */}
             {!canView('projetos') && canView('bi/projetos') && <FlyItem to="/bi/projetos" icon={PieChart} onClose={closeFlyout}>Projetos</FlyItem>}
 
-            {(canView('auditoria-externa/ciclos') || canView('auditoria-externa/dashboard') || canView('auditoria-externa/divergencias') || canView('auditoria-externa/plano-acao') || canView('auditoria-externa/tipos-acao')) && (
-              <FlyItem to="/auditoria-externa/dashboard" icon={ShieldAlert} onClose={closeFlyout}>Auditoria Externa</FlyItem>
-            )}
             {/* Cadastros (Responsáveis, Fases, Status, Templates) ficam no botão engrenagem da tela Projetos (16/11/2026) */}
           </>
         )

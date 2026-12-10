@@ -212,8 +212,19 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
               value={busca}
               onChange={e => setBusca(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full text-sm pl-8 pr-2 py-2 focus:outline-none"
+              className="w-full text-sm pl-8 pr-8 py-2 focus:outline-none"
             />
+            {busca && (
+              <button
+                type="button"
+                title="Limpar busca"
+                onMouseDown={e => e.preventDefault()} // mantém o cursor no campo
+                onClick={() => setBusca('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="max-h-64 overflow-y-auto custom-scrollbar">
             {(() => {
