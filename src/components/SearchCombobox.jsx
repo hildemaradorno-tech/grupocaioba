@@ -27,7 +27,10 @@ export function SearchCombobox({ value, onChange, opcoes, placeholder, emptyOpti
     if (disabled) return
     if (!aberto && ref.current) {
       const r = ref.current.getBoundingClientRect()
-      setPos({ top: r.bottom + 4, left: r.left, width: r.width })
+      // perto do pé da tela a lista abre para cima, para os nomes ficarem visíveis (10/12/2026)
+      const PAINEL = 270
+      const paraCima = window.innerHeight - r.bottom < PAINEL && r.top > window.innerHeight - r.bottom
+      setPos(paraCima ? { bottom: window.innerHeight - r.top + 4, left: r.left, width: r.width } : { top: r.bottom + 4, left: r.left, width: r.width })
     }
     setAberto(v => !v)
   }
@@ -66,10 +69,10 @@ export function SearchCombobox({ value, onChange, opcoes, placeholder, emptyOpti
       {aberto && pos && createPortal(
         <div
           data-search-combobox-panel
-          style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
-          className="z-50 bg-white border border-slate-200 rounded-md shadow-lg overflow-hidden"
+          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width }}
+          className={`z-50 bg-white border border-slate-200 rounded-md shadow-lg overflow-hidden ${pos.bottom != null ? 'flex flex-col-reverse' : ''}`}
         >
-          <div className="relative border-b border-slate-100">
+          <div className={`relative ${pos.bottom != null ? 'border-t' : 'border-b'} border-slate-100`}>
             <Search className="h-3.5 w-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               autoFocus
@@ -131,7 +134,10 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
   const abrir = () => {
     if (!aberto && ref.current) {
       const r = ref.current.getBoundingClientRect()
-      setPos({ top: r.bottom + 4, left: r.left, width: r.width })
+      // perto do pé da tela a lista abre para cima, para os nomes ficarem visíveis (10/12/2026)
+      const PAINEL = 270
+      const paraCima = window.innerHeight - r.bottom < PAINEL && r.top > window.innerHeight - r.bottom
+      setPos(paraCima ? { bottom: window.innerHeight - r.top + 4, left: r.left, width: r.width } : { top: r.bottom + 4, left: r.left, width: r.width })
     }
     setAberto(v => !v)
   }
@@ -194,8 +200,8 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
           data-multi-combobox-panel
           // compacto: a lista cresce até caber o texto das opções numa linha (sem passar da janela)
           style={compacto
-            ? { position: 'fixed', top: pos.top, left: pos.left, minWidth: pos.width, width: 'max-content', maxWidth: window.innerWidth - pos.left - 8 }
-            : { position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
+            ? { position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: pos.width, width: 'max-content', maxWidth: window.innerWidth - pos.left - 8 }
+            : { position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width }}
           className="z-50 bg-white border border-slate-200 rounded-md shadow-lg overflow-hidden"
         >
           <div className="relative border-b border-slate-100">

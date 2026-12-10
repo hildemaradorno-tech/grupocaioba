@@ -12,7 +12,7 @@ const OUTRO = 'outro' // proprietário que não é empresa do grupo
 const VAZIO = {
   placa: '', modelo: '', ano_fabricacao: '', ano_modelo: '', data_emplacamento: '', uf_placa: 'MS', tipo: 'proprio', situacao: 'em_uso',
   empresa_id: '', proprietario_empresa_id: '', proprietario_nome: '', departamento_id: '', rastreador: '', cobli_codigo: '', cobli_financeiro: '',
-  truckpag_codigo: '', truckpag_custo: '', identificador: '', observacao: '',
+  truckpag_codigo: '', truckpag_custo: '', identificador: '', observacao: '', ipva_isento: false,
 }
 const simNao = (v) => (v === true ? 'sim' : v === false ? 'nao' : '')
 const deSimNao = (v) => (v === 'sim' ? true : v === 'nao' ? false : null)
@@ -40,7 +40,7 @@ function VeiculoForm({ veiculo, todos, empresas, funcionarios, departamentos, on
     ? [{ id: atual.funcionario_id, nome_funcionario: atual.funcionario_nome }, ...funcionarios] : funcionarios
   const [f, setF] = useState(() => {
     if (!veiculo) return VAZIO
-    const base = Object.fromEntries(Object.keys(VAZIO).map(k => [k, veiculo[k] ?? '']))
+    const base = Object.fromEntries(Object.keys(VAZIO).map(k => [k, veiculo[k] ?? VAZIO[k]]))
     return {
       ...base, rastreador: simNao(veiculo.rastreador), identificador: simNao(veiculo.identificador),
       proprietario_empresa_id: veiculo.proprietario_empresa_id || (veiculo.proprietario_nome ? OUTRO : ''),
@@ -118,6 +118,12 @@ function VeiculoForm({ veiculo, todos, empresas, funcionarios, departamentos, on
         <Campo label="Situação"><select {...campo('situacao')}>{Object.entries(SITUACAO).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></Campo>
         <Campo label="Rastreador">{selSimNao('rastreador')}</Campo>
         <Campo label="Identificador">{selSimNao('identificador')}</Campo>
+        <Campo label="IPVA" className="col-span-2">
+          <select value={f.ipva_isento ? 'sim' : 'nao'} onChange={e => setF(p => ({ ...p, ipva_isento: e.target.value === 'sim' }))} className={inputCls}
+            title="A isenção por idade (MS mais de 15 anos, SP mais de 20) já é automática; marque só os casos especiais">
+            <option value="nao">Paga (isenção por idade é automática)</option><option value="sim">Isento de IPVA (caso especial)</option>
+          </select>
+        </Campo>
         <Campo label="Código Cobli"><input {...campo('cobli_codigo')} /></Campo>
         <Campo label="Financeiro Cobli"><input {...campo('cobli_financeiro')} /></Campo>
         <Campo label="Código TruckPag"><input {...campo('truckpag_codigo')} /></Campo>

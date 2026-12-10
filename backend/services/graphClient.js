@@ -39,6 +39,15 @@ export async function graphGet(path) {
   return res.data
 }
 
+// Chamada genérica ao Graph com o token do app (Governança › Arquivos SharePoint, 10/12/2026): GET/POST/PATCH/DELETE.
+// responseType 'arraybuffer' para baixar conteúdo de arquivo.
+export async function graphRequest(method, path, { data, headers, responseType } = {}) {
+  const token = await getAccessToken()
+  const res = await axios({ method, url: `https://graph.microsoft.com/v1.0${path}`, data, responseType,
+    headers: { Authorization: `Bearer ${token}`, ...(headers || {}) }, maxBodyLength: Infinity, maxContentLength: Infinity })
+  return res.data
+}
+
 // Grava (cria ou substitui) um arquivo no SharePoint: PUT .../root:{caminho}:/content. Upload simples, até 4 MB
 // (acima disso o Graph exige sessão de upload). Precisa da permissão de aplicativo Files.ReadWrite.All (ou
 // Sites.ReadWrite.All) no Azure — sem ela o Graph responde 403.

@@ -32,11 +32,24 @@ export const ACOES_POR_MENU = [
       { value: 'gerenciar_participantes',  label: 'Gerenciar Participantes (Adicionar / Remover)' },
     ],
   },
+  // Pasta SharePoint (10/12/2026): sem as ações, só vê a lista da pasta liberada. Conferidas também no backend
+  {
+    menuPath: 'governanca/arquivos-sharepoint',
+    acoes: [
+      { value: 'navegar',           label: 'Abrir Subpastas (sem isto, só a pasta liberada)' },
+      { value: 'baixar',            label: 'Baixar Arquivos' },
+      { value: 'inserir',           label: 'Inserir Arquivos (botão e arrastar)' },
+      { value: 'substituir',        label: 'Substituir Arquivos (mantém o nome; versão anterior no SharePoint)' },
+      { value: 'editar',            label: 'Editar (Renomear) Arquivos' },
+      { value: 'excluir',           label: 'Excluir Arquivos (vai para a lixeira do SharePoint)' },
+      { value: 'configurar_pastas', label: 'Configurar Pastas (quais aparecem e para quais grupos)' },
+    ],
+  },
   // Controle de Frota (08/12/2026): sem as ações, só consulta. Conferidas também no banco (frota.sql)
   {
     menuPath: 'frota',
     acoes: [
-      { value: 'configurar', label: 'Configurar Prazos de Licenciamento e Alerta por E-mail' },
+      { value: 'configurar', label: 'Configurar Prazos de Licenciamento e de IPVA, Códigos de Infração e Alerta por E-mail' },
     ],
   },
   {
@@ -59,6 +72,26 @@ export const ACOES_POR_MENU = [
     acoes: [
       { value: 'anexar',   label: 'Anexar CRLV-e' },
       { value: 'conferir', label: 'Conferir CRLV-e (Conferido / Recusar) — nunca o que a própria pessoa anexou, exceto administrador' },
+    ],
+  },
+  {
+    menuPath: 'frota/ipva',
+    acoes: [
+      { value: 'anexar',   label: 'Anexar Comprovante de IPVA' },
+      { value: 'parcelar', label: 'Parcelar / Mudar Prazo do IPVA' },
+      { value: 'conferir', label: 'Conferir Comprovante de IPVA (Conferido / Recusar) — nunca o que a própria pessoa anexou, exceto administrador' },
+    ],
+  },
+  {
+    menuPath: 'frota/multas',
+    acoes: [
+      { value: 'criar',      label: 'Incluir Multa' },
+      { value: 'editar',     label: 'Editar Multa (condutor, prazos, protocolo da notificação) — Identificar condutor precisa também de Anexar' },
+      { value: 'excluir',    label: 'Excluir Multa (sem documento conferido)' },
+      { value: 'anexar',     label: 'Anexar Documentos da Multa (notificação com a identificação, comprovante de pagamento, vale assinado)' },
+      { value: 'conferir',   label: 'Conferir Documentos da Multa (pagamento e vale assinado; a notificação com a identificação não tem conferência) — nunca o que a própria pessoa anexou, exceto administrador' },
+      { value: 'gerar_vale', label: 'Gerar Vale da Multa' },
+      { value: 'excluir_info', label: 'Excluir Informações da Multa (notificação com a identificação, protocolo, vale) — na engrenagem' },
     ],
   },
   // Suporte › Manuais › Manual Sistema Dealer.net (04/12/2026): sem a ação, só lê o manual

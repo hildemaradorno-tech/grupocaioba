@@ -35,6 +35,7 @@ import extratoDafRoutes from './routes/extratoDaf.js'
 import railwayRoutes from './routes/railway.js'
 import supabaseMonitorRoutes from './routes/supabaseMonitor.js'
 import sharepointMonitorRoutes from './routes/sharepointMonitor.js'
+import sharepointArquivosRoutes from './routes/sharepointArquivos.js'
 import cloudflareMonitorRoutes from './routes/cloudflareMonitor.js'
 import saudeSistemaRoutes from './routes/saudeSistema.js'
 import ctbPlanoContasRoutes from './routes/ctbPlanoContas.js'
@@ -46,6 +47,7 @@ import { iniciarSchedulerProjetosTarefas } from './services/projetosTaskSchedule
 import { iniciarSchedulerHondaContasReceber } from './services/hondaContasReceber.js'
 import frotaRoutes from './routes/frota.js'
 import { iniciarSchedulerFrota } from './services/frotaAlertas.js'
+import { iniciarAtualizacaoInfracoes } from './services/frotaInfracoes.js'
 
 const app = express()
 app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Visualizar-Como'] }))
@@ -103,6 +105,8 @@ app.use('/api/extrato-daf', authMiddleware, requireMenu('garantia/extrato-pagame
 app.use('/api/railway', authMiddleware, requireMenu('governanca/monitor-railway'), railwayRoutes)
 app.use('/api/supabase-monitor', authMiddleware, requireMenu('governanca/monitor-supabase'), supabaseMonitorRoutes)
 app.use('/api/sharepoint-monitor', authMiddleware, requireMenu('governanca/monitor-sharepoint'), sharepointMonitorRoutes)
+// Governança › Arquivos SharePoint (10/12/2026): enviar/substituir/renomear/excluir arquivos em pastas liberadas (ações no Grupo de Acessos)
+app.use('/api/sharepoint-arquivos', authMiddleware, requireMenu('governanca/arquivos-sharepoint'), sharepointArquivosRoutes)
 app.use('/api/cloudflare-monitor', authMiddleware, requireMenu('governanca/monitor-cloudflare'), cloudflareMonitorRoutes)
 app.use('/api/saude-sistema', authMiddleware, requireMenu('governanca/saude-sistema'), saudeSistemaRoutes)
 
@@ -555,6 +559,7 @@ async function start() {
   iniciarSchedulerHondaContasReceber()
   iniciarSchedulerRazao()
   iniciarSchedulerFrota()
+  iniciarAtualizacaoInfracoes()
 }
 
 start().catch(console.error)

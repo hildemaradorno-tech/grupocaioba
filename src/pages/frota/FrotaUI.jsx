@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 
 export const inputCls = 'w-full text-xs p-2 border border-slate-200 rounded-md bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
@@ -47,6 +47,39 @@ export function Janela({ titulo, largura = 'w-[560px]', onFechar, onSalvar, salv
           )}
         </div>
       </form>
+    </div>
+  )
+}
+
+// Documento aberto na própria janela para conferir: PDF no visualizador do navegador, JPG/PNG como imagem
+export function VerDocumento({ link, titulo }) {
+  if (!link?.url) return null
+  return (
+    <>
+      <a href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline">Abrir em outra aba</a>
+      {link.tipo?.startsWith('image/')
+        ? <div className="h-[60vh] overflow-auto border border-slate-200 rounded-md bg-slate-50 flex items-start justify-center"><img src={link.url} alt={titulo} className="block max-w-full" /></div>
+        : <iframe title={titulo} src={link.url} className="w-full h-[60vh] border border-slate-200 rounded-md" />}
+    </>
+  )
+}
+
+// Prévia do arquivo escolhido, antes de enviar (PDF no visualizador do navegador, JPG/PNG como imagem)
+export function PreviaArquivo({ arquivo, className = '' }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!arquivo) return setUrl('')
+    const u = URL.createObjectURL(arquivo)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [arquivo])
+  if (!url) return null
+  const imagem = arquivo.type.startsWith('image/') || /\.(jpe?g|png)$/i.test(arquivo.name)
+  return (
+    <div className={className}>
+      {imagem
+        ? <div className="h-[50vh] overflow-auto border border-slate-200 rounded-md bg-slate-50 flex items-start justify-center"><img src={url} alt={arquivo.name} className="block max-w-full" /></div>
+        : <iframe title={arquivo.name} src={url} className="w-full h-[50vh] border border-slate-200 rounded-md" />}
     </div>
   )
 }

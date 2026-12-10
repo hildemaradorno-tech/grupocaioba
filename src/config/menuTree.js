@@ -314,7 +314,9 @@ export const MENU_TREE = [
           { key: 'frota', label: 'Tela Controle de Frota' },
           { key: 'frota/veiculos', label: 'Aba Veículos (cadastro e condutores)' },
           { key: 'frota/km', label: 'Aba KM' },
-          { key: 'frota/licenciamento', label: 'Aba Licenciamento' },
+          { key: 'frota/licenciamento', label: 'Aba Licenciamento (e ícone na aba Veículos)' },
+          { key: 'frota/ipva', label: 'Aba IPVA (e ícone na aba Veículos)' },
+          { key: 'frota/multas', label: 'Aba Multas' },
         ],
       },
       // Extrato de Pagamento DAF (19/11/2026) — planilha do SAP (Account-303920.xlsx) lida do SharePoint
@@ -568,6 +570,8 @@ export const MENU_TREE = [
       { key: 'governanca/monitor-cloudflare', label: 'Monitor Cloudflare' },
       { key: 'documentacoes', label: 'Documentações' },
       { key: 'ecossistema', label: 'Ecossistema' },
+      // Pasta SharePoint (10/12/2026): enviar/substituir/renomear/excluir arquivos em pastas liberadas (ações em acoesMenu)
+      { key: 'governanca/arquivos-sharepoint', label: 'Pasta SharePoint' },
     ],
   },
   {
@@ -592,6 +596,14 @@ export const MENU_TREE = [
         children: [
           { key: 'suporte/manual-dealernet', label: 'Manual Sistema Dealer.net' },
           { key: 'suporte/manual-dattos', label: 'Orientações Sistema Dattos' },
+        ],
+      },
+      {
+        // Ferramentas (10/12/2026): utilitários que rodam no navegador. Compactador de PDF não envia o arquivo ao servidor.
+        key: '_suporte.ferramentas',
+        label: 'Ferramentas',
+        children: [
+          { key: 'suporte/compactador-pdf', label: 'Compactador de PDF' },
         ],
       },
     ],

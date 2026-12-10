@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CalendarClock, Clock, Mail, Search, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, CalendarClock, Clock, Mail, Receipt, Search, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
 import { apiService } from '../../services/api'
@@ -9,14 +9,21 @@ import MenuEngrenagem from '../../components/MenuEngrenagem'
 import VeiculosAba from './VeiculosAba'
 import KmAba from './KmAba'
 import LicenciamentoAba from './LicenciamentoAba'
+import IpvaAba from './IpvaAba'
+import MultasAba from './MultasAba'
+import { licenciamentoPrincipal, naSituacao } from './Licenciamento'
+import { ipvaPrincipal, naSituacaoIpva } from './Ipva'
 import { VeiculoModais, excluirComConfirmacao } from './VeiculoModais'
-import { AlertaEmailModal, PrazosModal } from './ConfigFrotaModais'
+import { AlertaEmailModal, CodigosInfracaoModal, PrazosIpvaModal, PrazosModal } from './ConfigFrotaModais'
 import { carregarFrota, listarFuncionariosAtivos } from './frotaService'
 
+// Licenciamento e IPVA têm aba própria; na aba Veículos aparecem só como ícone de situação (10/12/2026)
 const ABAS = [
   { id: 'veiculos', label: 'Veículos' },
   { id: 'km', label: 'KM' },
   { id: 'licenciamento', label: 'Licenciamento' },
+  { id: 'ipva', label: 'IPVA' },
+  { id: 'multas', label: 'Multas' },
 ]
 const agrupar = (linhas) => {
   const m = new Map()
@@ -37,8 +44,8 @@ export default function ControleFrota() {
   const [busca, setBusca] = useState('')
   const buscaRef = useRef(null)
   const [empresaSel, setEmpresaSel] = useState('')
-  const [config, setConfig] = useState(null) // 'prazos' | 'email'
-  const [filtroLic, setFiltroLic] = useState({ filtro: '', n: 0 })
+  const [config, setConfig] = useState(null) // 'prazos' | 'prazos_ipva' | 'email'
+  const [filtroLic, setFiltroLic] = useState({ tipo: '', filtro: '', n: 0 })
   const [modal, setModal] = useState(null) // janela do veículo, aberta pela engrenagem de qualquer aba
 
   const recarregar = useCallback(async () => {
@@ -56,32 +63,71 @@ export default function ControleFrota() {
     if (!dados) return []
     const cond = agrupar(dados.condutores)
     const km = agrupar(dados.km)
+    const lic = agrupar(dados.licenciamentos || [])
+    const ipva = agrupar(dados.ipva || [])
     return dados.veiculos.filter(v => permiteId(v.empresa_id)).map(v => {
       const condutores = cond.get(v.id) || []
-      return { ...v, empresa: nomeEmpresa.get(v.empresa_id) || '—', condutores, condutor: condutores.find(c => !c.data_fim) || null, leituras: km.get(v.id) || [] }
+      const licenciamentos = lic.get(v.id) || []
+      const ipvaV = ipva.get(v.id) || []
+      return {
+        ...v, empresa: nomeEmpresa.get(v.empresa_id) || '—', condutores, condutor: condutores.find(c => !c.data_fim) || null, leituras: km.get(v.id) || [],
+        licenciamentos, lic: licenciamentoPrincipal(licenciamentos), ipva: ipvaV, ipvaLinha: ipvaPrincipal(ipvaV),
+      }
     })
   }, [dados, permiteId, nomeEmpresa])
   const filtrados = useMemo(() => veiculos.filter(v => (!empresaSel || v.empresa_id === empresaSel)
     && buscaComCoringa(`${v.placa} ${v.modelo} ${v.condutor?.funcionario_nome || ''}`, busca.trim())), [veiculos, empresaSel, busca])
+  // Multas: seguem a loja do veículo; a busca olha placa, modelo, auto de infração e condutor da multa
+  const multas = useMemo(() => {
+    if (!dados) return []
+    const anexos = agrupar((dados.multaAnexos || []).map(a => ({ ...a, veiculo_id: a.multa_id })))
+    return (dados.multas || []).filter(m => permiteId(m.empresa_id) && (!empresaSel || m.empresa_id === empresaSel)
+      && buscaComCoringa(`${m.placa} ${m.modelo} ${m.auto_infracao} ${m.funcionario_nome || ''}`, busca.trim()))
+      .map(m => ({ ...m, loja: nomeEmpresa.get(m.empresa_id) || '', anexos: anexos.get(m.id) || [] }))
+  }, [dados, permiteId, empresaSel, busca, nomeEmpresa])
   const lojas = useMemo(() => [...new Set(veiculos.map(v => v.empresa_id))].map(id => [id, nomeEmpresa.get(id) || '—'])
     .sort((a, b) => a[1].localeCompare(b[1])), [veiculos, nomeEmpresa])
-  const licenciamentos = useMemo(() => {
-    const porId = new Map(filtrados.map(v => [v.id, v]))
-    return (dados?.licenciamentos || []).filter(l => porId.has(l.veiculo_id)).map(l => ({ ...l, veiculo: porId.get(l.veiculo_id) }))
-  }, [dados, filtrados])
 
   // Alerta acima das abas: segue a loja escolhida, mas não a busca (digitar uma placa não esconde os vencidos)
+  // Conta veículos (igual aos cards da aba), pela situação principal de cada um
+  const verLic = hasPermission('frota/licenciamento')
+  const verIpva = hasPermission('frota/ipva')
+  const verMultas = hasPermission('frota/multas')
   const alertas = useMemo(() => {
-    const ids = new Set(veiculos.filter(v => !empresaSel || v.empresa_id === empresaSel).map(v => v.id))
-    const qtd = (s) => (dados?.licenciamentos || []).filter(l => l.status === s && ids.has(l.veiculo_id)).length
-    return { vencido: qtd('vencido'), a_vencer: qtd('a_vencer') }
-  }, [dados, veiculos, empresaSel])
-  const podeLicenciamento = abas.some(a => a.id === 'licenciamento')
+    const daLoja = veiculos.filter(v => v.situacao === 'em_uso' && (!empresaSel || v.empresa_id === empresaSel))
+    const lista = []
+    for (const [tipo, nome, na, pode] of [['lic', 'licenciamento', naSituacao, verLic], ['ipva', 'IPVA', naSituacaoIpva, verIpva]]) {
+      if (!pode) continue
+      for (const filtro of ['vencido', 'a_vencer']) {
+        const n = daLoja.filter(v => na(v, filtro)).length
+        if (n) lista.push({ tipo, filtro, n, texto: `${n === 1 ? 'veículo' : 'veículos'} com ${nome} ${filtro === 'vencido' ? 'vencido' : 'a vencer em até 30 dias'}` })
+      }
+    }
+    if (verMultas) {
+      const daLoja = (dados?.multas || []).filter(m => permiteId(m.empresa_id) && (!empresaSel || m.empresa_id === empresaSel))
+      for (const [filtro, campo, venc, texto] of [
+        ['ident_vencido', 'status_identificacao', true, 'com prazo para identificar o condutor vencido'],
+        ['pag_vencido', 'status_pagamento', true, 'com boleto vencido'],
+        ['ident_a_vencer', 'status_identificacao', false, 'para identificar o condutor em até 10 dias'],
+        ['pag_a_vencer', 'status_pagamento', false, 'com boleto a vencer em até 10 dias'],
+      ]) {
+        const n = daLoja.filter(m => m[campo] === (venc ? 'vencido' : 'a_vencer')).length
+        if (n) lista.push({ tipo: 'multa', filtro, venc, n, texto: `${n === 1 ? 'multa' : 'multas'} ${texto}` })
+      }
+    }
+    return lista.sort((a, b) => Number(b.venc ?? b.filtro === 'vencido') - Number(a.venc ?? a.filtro === 'vencido'))
+  }, [veiculos, dados, permiteId, empresaSel, verLic, verIpva, verMultas])
   // Clicar no alerta abre a aba já filtrada (n muda a key da aba, que recomeça com esse filtro)
-  const verAlerta = (filtro) => {
+  const verAlerta = (tipo, filtro) => {
     setBusca('')
-    setFiltroLic(p => ({ filtro, n: p.n + 1 }))
-    setParams({ aba: 'licenciamento' }, { replace: true })
+    setFiltroLic(p => ({ tipo, filtro, n: p.n + 1 }))
+    setParams({ aba: { lic: 'licenciamento', ipva: 'ipva', multa: 'multas' }[tipo] }, { replace: true })
+  }
+  // Ícone da aba Veículos: abre a aba Licenciamento/IPVA já buscando a placa
+  const irPara = (destino, placa) => {
+    setBusca(placa)
+    setFiltroLic(p => ({ tipo: '', filtro: '', n: p.n + 1 }))
+    setParams({ aba: destino }, { replace: true })
   }
   const abrir = (tipo, id) => (tipo === 'excluir' ? excluirComConfirmacao(veiculos.find(v => v.id === id), recarregar) : setModal({ tipo, id }))
 
@@ -92,7 +138,7 @@ export default function ControleFrota() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Controle de Frota</h1>
-          <p className="text-xs text-slate-500">Veículos, condutores, quilometragem e licenciamento.</p>
+          <p className="text-xs text-slate-500">Veículos, condutores, quilometragem, licenciamento, IPVA e multas.</p>
         </div>
         <div className="flex items-center gap-2">
           <select value={empresaSel} onChange={e => setEmpresaSel(e.target.value)} aria-label="Filtrar por loja" className="text-xs p-2 border border-slate-200 rounded-md bg-white">
@@ -101,36 +147,32 @@ export default function ControleFrota() {
           </select>
           {hasAction('frota', 'configurar') && (
             <MenuEngrenagem itens={[
-              { icon: CalendarClock, cor: 'text-amber-600', titulo: 'Prazos por final de placa', descricao: 'Mês limite do licenciamento, nacional e por estado', onClick: () => setConfig('prazos') },
-              { icon: Mail, cor: 'text-blue-600', titulo: 'Alerta por e-mail', descricao: 'Quem recebe os avisos de licenciamento', onClick: () => setConfig('email') },
+              { icon: CalendarClock, cor: 'text-amber-600', titulo: 'Prazo de Licenciamento', descricao: 'Data limite por final de placa, por estado e ano', onClick: () => setConfig('prazos') },
+              { icon: Receipt, cor: 'text-emerald-600', titulo: 'Prazo de IPVA', descricao: 'Vencimento da cota única por final de placa, por estado e ano; isenção por idade', onClick: () => setConfig('prazos_ipva') },
+              { icon: BookOpen, cor: 'text-purple-600', titulo: 'Códigos de infração', descricao: 'Tabela oficial para preencher a multa pelo código', onClick: () => setConfig('codigos') },
+              { icon: Mail, cor: 'text-blue-600', titulo: 'Alerta por e-mail', descricao: 'Quem recebe os avisos de licenciamento, IPVA e multas', onClick: () => setConfig('email') },
             ]} />
           )}
         </div>
       </div>
 
-      {podeLicenciamento && (alertas.vencido > 0 || alertas.a_vencer > 0) && (
+      {alertas.length > 0 && (
         <div className="flex flex-wrap gap-3" role="status">
-          {alertas.vencido > 0 && (
-            <button type="button" onClick={() => verAlerta('vencido')} className="flex-1 min-w-[280px] flex items-center gap-2 px-4 py-2.5 rounded-lg border border-red-300 bg-red-100 text-red-800 text-xs text-left hover:bg-red-200">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span><strong>{alertas.vencido}</strong> {alertas.vencido === 1 ? 'licenciamento vencido' : 'licenciamentos vencidos'}</span>
+          {alertas.map(a => (
+            <button key={`${a.tipo}|${a.filtro}`} type="button" onClick={() => verAlerta(a.tipo, a.filtro)}
+              className={`flex-1 min-w-[280px] flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs text-left ${(a.venc ?? a.filtro === 'vencido') ? 'border-red-300 bg-red-100 text-red-800 hover:bg-red-200' : 'border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200'}`}>
+              {(a.venc ?? a.filtro === 'vencido') ? <AlertTriangle className="h-4 w-4 shrink-0" /> : <Clock className="h-4 w-4 shrink-0" />}
+              <span><strong>{a.n}</strong> {a.texto}</span>
               <span className="ml-auto font-semibold underline">Ver</span>
             </button>
-          )}
-          {alertas.a_vencer > 0 && (
-            <button type="button" onClick={() => verAlerta('a_vencer')} className="flex-1 min-w-[280px] flex items-center gap-2 px-4 py-2.5 rounded-lg border border-amber-300 bg-amber-100 text-amber-800 text-xs text-left hover:bg-amber-200">
-              <Clock className="h-4 w-4 shrink-0" />
-              <span><strong>{alertas.a_vencer}</strong> {alertas.a_vencer === 1 ? 'licenciamento vence' : 'licenciamentos vencem'} em até 30 dias</span>
-              <span className="ml-auto font-semibold underline">Ver</span>
-            </button>
-          )}
+          ))}
         </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
         <div className="flex gap-1">
           {abas.map(a => (
-            <button key={a.id} type="button" onClick={() => { setFiltroLic(p => ({ ...p, filtro: '' })); setParams({ aba: a.id }, { replace: true }) }}
+            <button key={a.id} type="button" onClick={() => { setFiltroLic(p => ({ ...p, tipo: '', filtro: '' })); setParams({ aba: a.id }, { replace: true }) }}
               className={`px-4 py-2 text-[11px] font-semibold border-b-2 -mb-px ${aba === a.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{a.label}</button>
           ))}
         </div>
@@ -138,7 +180,7 @@ export default function ControleFrota() {
           <div className="relative">
             <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input ref={buscaRef} value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setBusca('') }} placeholder="Placa, modelo ou condutor" aria-label="Buscar veículo"
-              className="w-56 text-xs pl-8 pr-8 py-2 border border-slate-200 rounded-md focus:outline-none focus:border-blue-400" />
+              className="w-[28rem] text-xs pl-8 pr-8 py-2 border border-slate-200 rounded-md focus:outline-none focus:border-blue-400" />
             {busca && (
               <button type="button" title="Limpar busca" aria-label="Limpar busca" onClick={() => { setBusca(''); buscaRef.current?.focus() }}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
@@ -156,14 +198,18 @@ export default function ControleFrota() {
       {!erro && (!dados || !carregado) && <div className="text-xs text-slate-400">Carregando...</div>}
       {dados && carregado && (
         <>
-          {aba === 'veiculos' && <VeiculosAba veiculos={filtrados} abrir={abrir} />}
+          {aba === 'veiculos' && <VeiculosAba veiculos={filtrados} abrir={abrir} irPara={irPara} />}
+          {aba === 'licenciamento' && <LicenciamentoAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'lic' ? filtroLic.filtro : ''} veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
+          {aba === 'multas' && <MultasAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'multa' ? filtroLic.filtro : ''} multas={multas} veiculos={veiculos} funcionarios={funcionarios} recarregar={recarregar} />}
+          {aba === 'ipva' && <IpvaAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'ipva' ? filtroLic.filtro : ''} veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
           {aba === 'km' && <KmAba veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
-          {aba === 'licenciamento' && <LicenciamentoAba key={filtroLic.n} filtroInicial={filtroLic.filtro} linhas={licenciamentos} abrir={abrir} recarregar={recarregar} />}
         </>
       )}
 
       <VeiculoModais modal={modal} todos={veiculos} empresas={permitidas} funcionarios={funcionarios} departamentos={departamentos} onFechar={() => setModal(null)} recarregar={recarregar} />
       {config === 'prazos' && <PrazosModal onFechar={() => setConfig(null)} onSalvo={recarregar} />}
+      {config === 'prazos_ipva' && <PrazosIpvaModal onFechar={() => setConfig(null)} onSalvo={recarregar} />}
+      {config === 'codigos' && <CodigosInfracaoModal onFechar={() => setConfig(null)} />}
       {config === 'email' && <AlertaEmailModal onFechar={() => setConfig(null)} />}
     </div>
   )

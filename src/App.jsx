@@ -98,6 +98,7 @@ import Documentacoes from './pages/Documentacoes'
 import MonitorRailway from './pages/governanca/MonitorRailway'
 import MonitorSupabase from './pages/governanca/MonitorSupabase'
 import MonitorSharepoint from './pages/governanca/MonitorSharepoint'
+import ArquivosSharepoint from './pages/governanca/ArquivosSharepoint'
 import MonitorCloudflare from './pages/governanca/MonitorCloudflare'
 import SaudeSistema from './pages/governanca/SaudeSistema'
 import GradeTreinamentos from './pages/treinamentos/GradeTreinamentos'
@@ -106,6 +107,7 @@ import ApresentacaoPlayer from './pages/treinamentos/apresentacoes/ApresentacaoP
 import ControleFrota from './pages/frota/ControleFrota'
 import ManualDealernet from './pages/suporte/ManualDealernet'
 import ManualDattos from './pages/suporte/ManualDattos'
+import CompactadorPdf from './pages/suporte/CompactadorPdf'
 import GrupoAcessos from './pages/governanca/GrupoAcessos'
 import PerfisAcesso from './pages/governanca/PerfisAcesso'
 import Ecossistema from './pages/Ecossistema'
@@ -363,6 +365,7 @@ export default function App() {
           { path: '/governanca/monitor-railway', element: <MonitorRailway />, menuPath: 'governanca/monitor-railway' },
           { path: '/governanca/monitor-supabase', element: <MonitorSupabase />, menuPath: 'governanca/monitor-supabase' },
           { path: '/governanca/monitor-sharepoint', element: <MonitorSharepoint />, menuPath: 'governanca/monitor-sharepoint' },
+          { path: '/governanca/arquivos-sharepoint', element: <ArquivosSharepoint />, menuPath: 'governanca/arquivos-sharepoint' },
           { path: '/governanca/monitor-cloudflare', element: <MonitorCloudflare />, menuPath: 'governanca/monitor-cloudflare' },
           { path: '/governanca/saude-sistema', element: <SaudeSistema />, menuPath: 'governanca/saude-sistema' },
           { path: '/rpa/agendamentos', element: <Navigate to="/governanca/processos/rpa?modo=controle" replace /> },
@@ -371,6 +374,7 @@ export default function App() {
           { path: '/treinamentos/apresentacoes/:slug', element: <ApresentacaoPlayer />, menuPath: 'treinamentos/apresentacoes' },
           { path: '/suporte/manual-dealernet', element: <ManualDealernet />, menuPath: 'suporte/manual-dealernet' },
           { path: '/suporte/manual-dattos', element: <ManualDattos />, menuPath: 'suporte/manual-dattos' },
+          { path: '/suporte/compactador-pdf', element: <CompactadorPdf />, menuPath: 'suporte/compactador-pdf' },
           { path: '/governanca/grupo-acessos', element: <GrupoAcessos />, menuPath: 'governanca/grupo-acessos' },
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },
           { path: '/ecossistema', element: <Ecossistema />, menuPath: 'ecossistema' },
