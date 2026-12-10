@@ -460,13 +460,6 @@ export default function SidebarLayout() {
                 {canView('fornecedores') && <FlyItem to="/fornecedores" icon={Truck} onClose={closeFlyout}>Fornecedores</FlyItem>}
               </>
             )}
-            {canViewSection('_cadastros.auditoria-externa') && (
-              <>
-                <div className="mx-3 my-2 border-t border-blue-800/50" />
-                <FlyGroup label="Auditoria Externa" />
-                {canView('auditoria-externa/tipos-divergencia') && <FlyItem to="/auditoria-externa/tipos-divergencia" icon={ShieldAlert} onClose={closeFlyout}>Tipos de Divergência</FlyItem>}
-              </>
-            )}
             {canViewSection('_cadastros.garantias') && (
               <>
                 <div className="mx-3 my-2 border-t border-blue-800/50" />

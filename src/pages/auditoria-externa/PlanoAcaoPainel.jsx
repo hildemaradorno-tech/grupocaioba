@@ -5,7 +5,7 @@ import { Plus, Edit2, Trash2, CheckCircle2, RotateCcw, Clock, User, Eye, Chevron
 import { useSessionState } from '../../hooks/useSessionState'
 import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/api'
-import AuditoriaExternaNav from './AuditoriaExternaNav'
+import AuditoriaExternaNav, { AuditoriaExternaEngrenagem } from './AuditoriaExternaNav'
 import PlanoAcaoFormModal from './PlanoAcaoFormModal'
 import AchadoFormModal from './AchadoFormModal'
 import AchadoDetalheDrawer from './AchadoDetalheDrawer'
@@ -311,26 +311,27 @@ export default function PlanoAcaoPainel() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Plano de Ação</h1>
-            <p className="text-xs text-slate-500">Devolutiva da controladoria: causa raiz, ação corretiva, responsável e validação. Toda divergência cadastrada aparece aqui — cada divergência pode ter várias ações.</p>
+            <p className="text-xs text-slate-500">Devolutiva da controladoria: causa raiz, ação corretiva, responsável e validação.</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {canVerTodos && (
               <button
                 onClick={() => { setVerTodos(v => !v); if (!verTodos) handleLimparFiltros() }}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap ${verTodos ? 'bg-amber-50 text-amber-700 border-amber-300' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 shadow-sm'}`}
+                className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-semibold text-white shadow-sm transition-colors whitespace-nowrap ${verTodos ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'}`}
                 title={verTodos ? 'Voltar para minha visão' : 'Ver todas as Empresas e Departamentos'}
               >
-                <Users className="h-3.5 w-3.5" /> {verTodos ? '← Minha Visão' : 'Ver Todos'}
+                <Users className="h-4 w-4" /> {verTodos ? '← Minha Visão' : 'Ver Todos'}
               </button>
             )}
             {canVerTiposAcao && canCriarTipoAcao && (
               <Link
                 to="/auditoria-externa/tipos-acao"
-                className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-2 rounded-md shadow-sm border border-slate-200 transition-colors"
+                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm transition-colors whitespace-nowrap"
               >
-                <Plus className="h-4 w-4 text-indigo-500" /> Novo Tipo de Ação
+                <Plus className="h-4 w-4" /> Novo Tipo de Ação
               </Link>
             )}
+            <AuditoriaExternaEngrenagem />
           </div>
         </div>
         {verTodos && (

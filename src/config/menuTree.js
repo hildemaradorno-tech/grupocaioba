@@ -81,13 +81,8 @@ export const MENU_TREE = [
               { key: 'fornecedores', label: 'Fornecedores' },
             ],
           },
-          {
-            key: '_cadastros.auditoria-externa',
-            label: 'Auditoria Externa',
-            children: [
-              { key: 'auditoria-externa/tipos-divergencia', label: 'Tipos de Divergência' },
-            ],
-          },
+          // Auditoria Externa › Tipos de Divergência saiu daqui em 10/12/2026: fica no botão engrenagem
+          // das telas da Auditoria Externa (key mantida em _gestao-projetos.auditoria-externa).
           {
             key: '_cadastros.garantias',
             label: 'Tabelas de Garantia',
@@ -373,6 +368,8 @@ export const MENU_TREE = [
           { key: 'auditoria-externa/divergencias', label: 'Divergências' },
           { key: 'auditoria-externa/plano-acao', label: 'Plano de Ação' },
           { key: 'auditoria-externa/tipos-acao', label: 'Tipos de Ação' },
+          // virtual (10/12/2026): veio de Configurações; abre pelo botão engrenagem das telas da Auditoria Externa
+          { key: 'auditoria-externa/tipos-divergencia', label: 'Tipos de Divergência', virtual: true },
         ],
       },
       {

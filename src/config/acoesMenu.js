@@ -337,7 +337,6 @@ export const ACOES_POR_MENU = [
       { value: 'importar_divergencias',  label: 'Importar Divergências via Excel' },
       { value: 'gerenciar_evidencias',   label: 'Anexar / Remover Evidências (imagens)' },
       { value: 'usar_diagnostico_ia',    label: 'Usar Diagnóstico IA' },
-      { value: 'usar_chat_ia',           label: 'Usar Chat do Copiloto de Auditoria' },
     ],
   },
   {

@@ -1,6 +1,5 @@
 import { Router } from 'express'
 import { chamarIA } from '../services/auditAiService.js'
-import { buscarNormasRelevantes, formatarNormasParaPrompt } from '../services/normasContabeisKB.js'
 
 const router = Router()
 
@@ -43,36 +42,6 @@ Evidências: ${achado.evidencias || '—'}`
   res.json(resultado)
 }))
 
-// POST /api/audit-ai/chat — chat contextual: cruza a pergunta com normas
-// contábeis (base estática) e com achados relacionados que o FRONTEND já
-// buscou no Supabase (evita depender de SUPABASE_SERVICE_KEY nesta rota,
-// mesmo padrão usado em routes/projetosManifestacoes.js).
-router.post('/chat', wrap(async (req, res) => {
-  const { mensagem, achadosRelacionados = [], historico = [] } = req.body
-  if (!mensagem?.trim()) return res.status(400).json({ error: 'Campo "mensagem" é obrigatório.' })
-
-  const normas = buscarNormasRelevantes(mensagem)
-  const contextoNormas = formatarNormasParaPrompt(normas)
-
-  const contextoAchados = achadosRelacionados.length
-    ? achadosRelacionados.map(a =>
-        `- ${a.numero_codigo || ''} ${a.titulo || ''} (risco: ${a.classificacao_risco || '—'}, total apontado: ${fmtMoeda(a.total_apontado)})`
-      ).join('\n')
-    : '(nenhum achado relacionado encontrado na base)'
-
-  const systemPrompt = `Você é o Copiloto de Auditoria Externa de um grupo empresarial, especialista em normas contábeis brasileiras (NBC TG, NBC TA, CPC). Responda em português do Brasil, de forma direta e técnica. Use o contexto de normas e achados abaixo quando relevante, mas também pode responder com seu conhecimento geral de contabilidade quando o contexto não cobrir a pergunta.
-
-Normas contábeis relevantes:
-${contextoNormas}
-
-Achados relacionados já registrados no sistema:
-${contextoAchados}`
-
-  const historicoTexto = historico.slice(-6).map(h => `${h.role === 'user' ? 'Usuário' : 'Copiloto'}: ${h.text}`).join('\n')
-  const userPrompt = historicoTexto ? `${historicoTexto}\nUsuário: ${mensagem}` : mensagem
-
-  const resposta = await chamarIA({ systemPrompt, userPrompt, jsonMode: false })
-  res.json({ resposta })
-}))
+// O chat do Copiloto de Auditoria (POST /api/audit-ai/chat) foi retirado em 10/12/2026.
 
 export default router

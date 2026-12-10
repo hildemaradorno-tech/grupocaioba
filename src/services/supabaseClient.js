@@ -6331,17 +6331,6 @@ export const apiService = {
     if (!res.ok) throw new Error(body.error || 'Erro ao gerar diagnóstico.')
     return body
   },
-  chatAuditIA: async ({ mensagem, achadosRelacionados, historico }) => {
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
-    const res = await fetch(`${backendUrl}/api/audit-ai/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mensagem, achadosRelacionados, historico }),
-    })
-    const body = await res.json()
-    if (!res.ok) throw new Error(body.error || 'Erro ao consultar o copiloto.')
-    return body.resposta
-  },
 
   // Governança — Grupo de Acessos (Dealer.net / MicroWork)
   getGovernancaGrupos: async () => {

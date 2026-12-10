@@ -3,7 +3,7 @@ import { Plus, X, AlertTriangle, Tag } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import PermissionActionButtons from '../../components/PermissionActionButtons'
 import { apiService } from '../../services/api'
-import AuditoriaExternaNav from './AuditoriaExternaNav'
+import AuditoriaExternaNav, { AuditoriaExternaEngrenagem } from './AuditoriaExternaNav'
 
 export default function TiposAcaoAuditoria() {
   const [dados, setDados] = useState([])
@@ -80,11 +80,14 @@ export default function TiposAcaoAuditoria() {
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Tipos de Ação</h1>
             <p className="text-xs text-slate-500">Cadastro do tipo de ação tomada, usado no Plano de Ação.</p>
           </div>
-          {canEdit && (
-            <button onClick={abrirIncluir} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm transition-colors">
-              <Plus className="h-4 w-4" /> Novo Tipo de Ação
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {canEdit && (
+              <button onClick={abrirIncluir} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm transition-colors">
+                <Plus className="h-4 w-4" /> Novo Tipo de Ação
+              </button>
+            )}
+            <AuditoriaExternaEngrenagem />
+          </div>
         </div>
         <AuditoriaExternaNav />
       </div>

@@ -4,7 +4,7 @@ import { Plus, X, AlertTriangle, CalendarClock, Eye, Trash2, Upload, Users } fro
 import { useAuth } from '../../context/AuthContext'
 import PermissionActionButtons from '../../components/PermissionActionButtons'
 import { apiService } from '../../services/api'
-import AuditoriaExternaNav from './AuditoriaExternaNav'
+import AuditoriaExternaNav, { AuditoriaExternaEngrenagem } from './AuditoriaExternaNav'
 import ManifestacaoRichEditor from '../projetos/ManifestacaoRichEditor'
 import ImportarDivergenciasModal from './ImportarDivergenciasModal'
 import { CICLO_STATUS_MAP, Badge, fmtData, fmtMoeda, PercentualBar, calcularPercentualAtingidoAchado, empresaNoEscopo, nomeEmpresa } from './auditExtConstants'
@@ -198,15 +198,10 @@ export default function CiclosAuditoria() {
             {canVerTodos && (
               <button
                 onClick={() => setVerTodos(v => !v)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap ${verTodos ? 'bg-amber-50 text-amber-700 border-amber-300' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 shadow-sm'}`}
+                className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-semibold text-white shadow-sm transition-colors whitespace-nowrap ${verTodos ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'}`}
                 title={verTodos ? 'Voltar para minha visão' : 'Ver todas as Empresas'}
               >
-                <Users className="h-3.5 w-3.5" /> {verTodos ? '← Minha Visão' : 'Ver Todos'}
-              </button>
-            )}
-            {canImportar && (
-              <button onClick={() => setModalImportarAberto(true)} className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-2 rounded-md shadow-sm border border-slate-200 transition-colors">
-                <Upload className="h-4 w-4 text-emerald-600" /> Importar Excel
+                <Users className="h-4 w-4" /> {verTodos ? '← Minha Visão' : 'Ver Todos'}
               </button>
             )}
             {canEdit && (
@@ -214,6 +209,9 @@ export default function CiclosAuditoria() {
                 <Plus className="h-4 w-4" /> Novo Ciclo
               </button>
             )}
+            <AuditoriaExternaEngrenagem itensExtras={[
+              canImportar && { icon: Upload, cor: 'text-emerald-600', titulo: 'Importar Excel', descricao: 'Importar divergências de uma planilha Excel', onClick: () => setModalImportarAberto(true) },
+            ]} />
           </div>
         </div>
         {verTodos && (
