@@ -570,7 +570,16 @@ export const MENU_TREE = [
       { key: 'governanca/monitor-cloudflare', label: 'Monitor Cloudflare' },
       { key: 'documentacoes', label: 'Documentações' },
       { key: 'ecossistema', label: 'Ecossistema' },
-      // Pasta SharePoint (10/12/2026): enviar/substituir/renomear/excluir arquivos em pastas liberadas (ações em acoesMenu)
+    ],
+  },
+  {
+    // Pasta SharePoint (10/12/2026): enviar/substituir/renomear/excluir arquivos em pastas liberadas (ações em acoesMenu).
+    // Menu próprio (atalho abaixo da Home e bloco na Home que abre direto a tela) — é este que se libera no Grupo de
+    // Acessos. A key/rota continuam governanca/arquivos-sharepoint (o item também aparece no flyout da Governança).
+    key: '_pasta-sharepoint',
+    label: 'Pasta SharePoint',
+    navTo: 'governanca/arquivos-sharepoint',
+    children: [
       { key: 'governanca/arquivos-sharepoint', label: 'Pasta SharePoint' },
     ],
   },
