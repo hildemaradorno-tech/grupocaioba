@@ -51,6 +51,17 @@ router.get('/sharepoint/encerrada', wrap(async (req, res) => {
   res.json(data)
 }))
 
+// GET /api/garantias/sharepoint/os-criacao?os=N — data de criação da O.S. de garantia nos arquivos ROF001_OSAberta_Excel
+// (todas as empresas que tiverem esse nº). Usado para já preencher o período do Importar O.S. Faturadas.
+router.get('/sharepoint/os-criacao', wrap(async (req, res) => {
+  if (!isConfigured()) return res.status(503).json({ error: 'sharepoint_not_configured' })
+  const os = String(req.query.os || '').trim()
+  if (!os) return res.json({ rows: [] })
+  const { rows, outras } = await getOsEncerradas()
+  res.json({ rows: [...rows, ...outras].filter(r => r.os_numero === os)
+    .map(r => ({ empresa_nome: r.empresa_nome, tipo_os_sigla: r.tipo_os_sigla, data_criacao: r.data_criacao, situacao: r.situacao })) })
+}))
+
 // POST /api/garantias/sharepoint/encerrada/refresh — invalida cache e recarrega
 router.post('/sharepoint/encerrada/refresh', wrap(async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'sharepoint_not_configured' })

@@ -18,10 +18,12 @@ const ABAS_REGRAS = [
       { campo: 'dias_digitacao', curto: 'Digitação', inicio: 'fechamento da OS', controla: 'Até o prazo fica em A Digitar; depois, em Digitação Atrasada.' },
       { campo: 'dias_solucao', curto: 'Solução', inicio: 'digitação da garantia', controla: 'Dentro / Fora do prazo do card Aguardando Aprovação DAF.' },
       { campo: 'dias_recusa', curto: 'Recusa', inicio: 'Data Final Avaliação', controla: 'No prazo / Fora do prazo do card Recusas.' },
+      { campo: 'dias_faturar', curto: 'Faturar', inicio: 'aprovação do faturamento (dia em que virou FA)', controla: 'No prazo / Fora do prazo do card Aprovada e o KPI Aprovada sem Faturamento da Matriz (só as fora do prazo).' },
     ] },
   { key: 'titulos', label: 'Títulos a Receber', icon: DollarSign,
     mensais: [{ campo: 'dias_nf_envio', curto: 'Envio da NF', inicio: 'emissão da NF', controla: 'NF não enviada à fábrica a partir desse prazo entra em NF sem envio.' }] },
 ]
+const grupoDoTipo = (agrupamento) => (/moto/i.test(agrupamento || '') ? 'Motos' : 'Trucks')
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
 // '' → null · inteiro > 0 → número · outro → NaN (inválido)
@@ -92,16 +94,19 @@ export default function RegrasSistemaModal({ onClose, onSalvo, usuario, tiposExt
   })
 
   // Todos os tipos de garantia do cadastro de Tipos de OS + os que só existem nas garantias.
+  // Aba da lista de tipos (Trucks | Motos), pelo agrupamento do cadastro de Tipos de OS
+  const [grupoTipos, setGrupoTipos] = useState('Trucks')
   const tipos = useMemo(() => {
     const map = new Map()
     for (const t of tiposDim) {
       const sigla = String(t.sigla).trim().toUpperCase()
-      if (!map.has(sigla)) map.set(sigla, t.tipo_os || sigla)
+      if (!map.has(sigla)) map.set(sigla, { descricao: t.tipo_os || sigla, grupo: grupoDoTipo(t.agrupamento_nome) })
     }
+    // Tipos que só existem nas garantias (fora do cadastro) ficam em Trucks — Garantias DAF é da Caiobá Trucks
     for (const [sigla, descricao] of (tiposExtras || new Map())) {
-      if (!map.has(sigla)) map.set(sigla, descricao)
+      if (!map.has(sigla)) map.set(sigla, { descricao, grupo: 'Trucks' })
     }
-    return Array.from(map, ([sigla, descricao]) => ({ sigla, descricao }))
+    return Array.from(map, ([sigla, v]) => ({ sigla, ...v }))
       .sort((a, b) => a.sigla.localeCompare(b.sigla, 'pt-BR'))
   }, [tiposDim, tiposExtras])
 
@@ -349,8 +354,20 @@ export default function RegrasSistemaModal({ onClose, onSalvo, usuario, tiposExt
                                     <input type="checkbox" checked={!porTipo} onChange={e => marcarMesmoPrazo(idx, e.target.checked)} /> Todos os tipos
                                   </label>
                                 </div>
+                                <div className="flex items-center gap-1 mb-2 border-b border-indigo-100">
+                                  {['Trucks', 'Motos'].map(gr => {
+                                    const qtd = tipos.filter(x => x.grupo === gr).length
+                                    return (
+                                      <button key={gr} type="button" onClick={() => setGrupoTipos(gr)} disabled={qtd === 0}
+                                        className={`px-3 py-1 -mb-px border-b-2 text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+                                          grupoTipos === gr ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+                                        {gr} ({qtd})
+                                      </button>
+                                    )
+                                  })}
+                                </div>
                                 <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                                  {tipos.map(({ sigla, descricao }) => (
+                                  {tipos.filter(x => x.grupo === grupoTipos).map(({ sigla, descricao }) => (
                                     <label key={sigla} className="flex items-center gap-2">
                                       {porTipo && <input type="checkbox" checked={selecionadosTipos.has(sigla)} onChange={() => toggleSelecionado(sigla)} className="shrink-0" />}
                                       <span className="flex-1 text-[11px] text-slate-600 truncate" title={descricao}>{descricao}</span>

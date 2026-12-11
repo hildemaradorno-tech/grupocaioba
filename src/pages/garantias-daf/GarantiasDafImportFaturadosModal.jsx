@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo } from 'react'
 import {
   X, Download, CheckSquare, Square, Loader2,
   CheckCircle2, AlertCircle, Search, Receipt, Calendar, Info,
@@ -43,15 +43,17 @@ async function fetchFaturados(dataInicio, dataFim, numeroOS = null) {
   return res.json()
 }
 
-export default function GarantiasDafImportFaturadosModal({ onClose, onImported, osJaImportadas }) {
+// osInicial / periodoInicial { de, ate } (11/12/2026): aberta pelo aviso de Títulos a Receber → já busca a O.S. com a
+// Data Criação preenchida (criação da O.S. até a emissão da NF) — só lê os arquivos de faturamento desses anos.
+export default function GarantiasDafImportFaturadosModal({ onClose, onImported, osJaImportadas, osInicial = '', periodoInicial = null }) {
   const { user }    = useAuth()
   // Só as empresas do usuário (inclusive em "Visualizar como") aparecem para importar.
   const { permiteNome, permiteId } = useEmpresasGarantias()
   const defaults    = defaultPeriodo()
 
   // ── Estado de datas ────────────────────────────────────
-  const [dataInicio, setDataInicio] = useState(defaults.ini)
-  const [dataFim,    setDataFim]    = useState(defaults.fim)
+  const [dataInicio, setDataInicio] = useState(osInicial ? (periodoInicial?.de || '') : defaults.ini)
+  const [dataFim,    setDataFim]    = useState(osInicial ? (periodoInicial?.ate || '') : defaults.fim)
 
   // ── Estado de dados ────────────────────────────────────
   const [shareRows,  setShareRows]  = useState(null)   // null = ainda não buscou
@@ -60,7 +62,7 @@ export default function GarantiasDafImportFaturadosModal({ onClose, onImported, 
 
   // ── Filtros da tabela (após a busca) ───────────────────
   const [filtroEmpresa, setFiltroEmpresa] = useState('')
-  const [filtroOS,      setFiltroOS]      = useState('')
+  const [filtroOS,      setFiltroOS]      = useState(String(osInicial || ''))
 
   // ── Seleção e importação ───────────────────────────────
   const [selecionados,  setSelecionados]  = useState(new Set())
@@ -141,6 +143,8 @@ export default function GarantiasDafImportFaturadosModal({ onClose, onImported, 
   }
 
   // ── Busca ───────────────────────────────────────────────
+  useEffect(() => { if (osInicial) buscarDados() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const buscarDados = async () => {
     setError(null)
     setSelecionados(new Set())

@@ -1,15 +1,17 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Settings, Target, Database, FileText } from 'lucide-react'
+import { Settings, Target, Database, FileText, Factory } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import RegrasMetasGarantiasModal from './RegrasMetasGarantiasModal'
 import FontesGarantiasModal from './FontesGarantiasModal'
 import TiposTituloModal from './TiposTituloModal'
+import RegrasFabricaModal from './RegrasFabricaModal'
 
 // Engrenagem da Garantias DAF — menu suspenso (mesmo modelo do menu da Auditoria O.S. Aberta), com:
 //   • Regras e Metas: janela única com uma aba por tela (Na Oficina, Com Garantista, Títulos a
 //     Receber), juntando os prazos e as metas daquela tela (inclusive as que vão para a Matriz de KPIs).
 //   • Fontes de dados: arquivos do SharePoint usados, pasta e data da última atualização (só consulta).
+//   • Regras da Fábrica: limites da DAF (Guia de Bolso 2026), um valor só, sem mês/ano — mesma permissão de Regras e Metas.
 //   • Tipos de Título: quais tipos do RFN003 contam como garantia (permissão própria: garantia/tipo-titulo).
 // podeRegras libera Fontes e Regras e Metas (ação "regras"); sem nenhum item liberado a engrenagem não aparece.
 // Usada no Dashboard e no Controle de todas as abas. onSalvo recebe a configuração gravada; onMetaSalva, metas.
@@ -17,6 +19,7 @@ import TiposTituloModal from './TiposTituloModal'
 const ITENS = [
   { key: 'fontes', icon: Database, cor: 'text-sky-600',    label: 'Fontes de dados',                desc: 'Arquivos do SharePoint usados, pasta e data da última atualização' },
   { key: 'regras', icon: Target,   cor: 'text-orange-600', label: 'Regras e Metas', desc: 'Prazos e metas de cada aba (Na Oficina, Com Garantista, Títulos a Receber)' },
+  { key: 'fabrica', icon: Factory, cor: 'text-red-600',   label: 'Regras da Fábrica', desc: 'Limites da DAF: prazos do SHC, pré-autorização e guarda de peças' },
   { key: 'tipos',  icon: FileText, cor: 'text-indigo-600', label: 'Tipos de Título',                desc: 'Tipos de título que contam como garantia em Títulos a Receber' },
 ]
 
@@ -75,6 +78,7 @@ export default function EngrenagemRegras({ usuario, onSalvo, tiposExtras, onMeta
         document.body
       )}
       {janela === 'tipos' && <TiposTituloModal onClose={() => setJanela(null)} />}
+      {janela === 'fabrica' && <RegrasFabricaModal usuario={usuario} onClose={() => setJanela(null)} />}
       {janela === 'fontes' && createPortal(<FontesGarantiasModal onClose={() => setJanela(null)} />, document.body)}
     </div>
   )

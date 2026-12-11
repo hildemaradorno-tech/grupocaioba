@@ -246,11 +246,11 @@ export async function getOsEncerradas() {
   for (const r of porOs.values()) {
     // Encerrada sem valor (sem serviço e sem peça) não entra — o antigo ROF001_OSABERTA_ENCERRADA já não trazia
     if (SITUACOES_COM_GARANTISTA.has(r.situacao) && !(Number(r.total) > 0)) {
-      outras.push({ os_numero: r.os_numero, tipo_os_sigla: r.tipo_os_sigla, empresa_nome: r.empresa_nome, situacao: `${r.situacao} sem valor` })
+      outras.push({ os_numero: r.os_numero, tipo_os_sigla: r.tipo_os_sigla, empresa_nome: r.empresa_nome, data_criacao: r.data_criacao, situacao: `${r.situacao} sem valor` })
       continue
     }
     if (SITUACOES_COM_GARANTISTA.has(r.situacao)) rows.push({ ...r, tipo_os_descricao: tipos?.get(r.tipo_os_sigla) || r.tipo_os_sigla })
-    else outras.push({ os_numero: r.os_numero, tipo_os_sigla: r.tipo_os_sigla, empresa_nome: r.empresa_nome, situacao: r.situacao })
+    else outras.push({ os_numero: r.os_numero, tipo_os_sigla: r.tipo_os_sigla, empresa_nome: r.empresa_nome, data_criacao: r.data_criacao, situacao: r.situacao })
   }
 
   _cacheEncerrada = { rows, outras, lastModified, arquivos: arquivos.map(a => a.name).sort() }

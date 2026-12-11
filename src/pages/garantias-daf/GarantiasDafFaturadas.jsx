@@ -1,11 +1,11 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useSessionState } from '../../hooks/useSessionState'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Search, Eye, ShieldAlert,
   RotateCcw, Download,
-  XCircle, RefreshCw, Settings, BookOpen,
+  XCircle, RefreshCw, Settings, BookOpen, Package,
 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import MenuEngrenagem from '../../components/MenuEngrenagem'
@@ -13,6 +13,7 @@ import { useAuth } from '../../context/AuthContext'
 import GarantiasDafImportFaturadosModal from './GarantiasDafImportFaturadosModal'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import EngrenagemRegras from './EngrenagemRegras'
+import { useRegrasFabrica, guardaPecas } from './regrasFabrica'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 
@@ -72,6 +73,15 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
   const [filtros, setFiltros] = useSessionState('daf_fat_filtros', FILTROS_VAZIOS)
   const [modalExcluir, setModalExcluir] = useState(false)
   const [modalImportarFaturados, setModalImportarFaturados] = useState(false)
+  // ?importar_os=N (vindo do aviso "Vincule a O.S." de Títulos a Receber): abre o Importar já buscando a O.S.
+  const [osImportar, setOsImportar] = useState(null) // { os, de, ate }
+  const [params, setParams] = useSearchParams()
+  const osPedida = params.get('importar_os')
+  useEffect(() => {
+    if (!osPedida) return
+    if (canImportar) { setOsImportar({ os: osPedida, de: params.get('de') || '', ate: params.get('ate') || '' }); setModalImportarFaturados(true) }
+    const p = new URLSearchParams(params); ['importar_os', 'de', 'ate'].forEach(k => p.delete(k)); setParams(p, { replace: true })
+  }, [osPedida]) // eslint-disable-line react-hooks/exhaustive-deps
   const [filtroEmpresaDash, setFiltroEmpresaDash] = useSessionState('daf_fat_empresa', '')
   const [filtroTipoOsDash, setFiltroTipoOsDash] = useSessionState('daf_fat_tipo_os', '')
   const [selecionados, setSelecionados] = useState(new Set())
@@ -229,8 +239,18 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
     else { setSortCol(col); setSortDir('asc') }
   }
 
+  // Regras da Fábrica → guarda das peças: N dias do fim do reparo (fechamento da O.S.) antes de descartar.
+  // Card "Peças em guarda" filtra a tabela (filtroGuarda: '' | 'guarda' | 'liberadas').
+  const regrasFab = useRegrasFabrica()
+  const [filtroGuarda, setFiltroGuarda] = useState('')
+  const guardaDe = (g) => guardaPecas(g, regrasFab)
+  const qtdGuarda = dadosBase.filter(g => guardaDe(g)?.emGuarda).length
+  const qtdLiberadas = dadosBase.filter(g => { const x = guardaDe(g); return x && !x.emGuarda }).length
+
   const sortedDados = useMemo(() => {
-    const arr = [...dadosBase]
+    const arr = filtroGuarda
+      ? dadosBase.filter(g => { const x = guardaPecas(g, regrasFab); return x && (filtroGuarda === 'guarda' ? x.emGuarda : !x.emGuarda) })
+      : [...dadosBase]
     arr.sort((a, b) => {
       if (sortCol === 'total') {
         const va = Number(a.valor_pecas || 0) + Number(a.valor_servicos || 0)
@@ -243,7 +263,7 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
       return sortDir === 'asc' ? cmp : -cmp
     })
     return arr
-  }, [dadosBase, sortCol, sortDir])
+  }, [dadosBase, sortCol, sortDir, filtroGuarda, regrasFab])
 
   if (error) return (
     <div className="p-6">
@@ -372,6 +392,29 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
           </form>
       </div>
 
+      {/* ── PEÇAS EM GUARDA (Regras da Fábrica) ── */}
+      {!loading && (qtdGuarda > 0 || qtdLiberadas > 0) && (
+        <div className="flex flex-wrap gap-3">
+          {[
+            { key: 'guarda', n: qtdGuarda, titulo: `${qtdGuarda} O.S. com peças em guarda`, sub: `Guardar identificadas por ${regrasFab.fab_dias_guarda_pecas} dias do fim do reparo — não descartar ainda.`,
+              cx: 'bg-sky-50 border-sky-300', ring: 'ring-sky-500', ico: 'bg-sky-100 text-sky-600', tx: 'text-sky-800', sx: 'text-sky-700' },
+            { key: 'liberadas', n: qtdLiberadas, titulo: `${qtdLiberadas} O.S. com prazo de guarda cumprido`, sub: 'Peças já podem ser descartadas.',
+              cx: 'bg-slate-50 border-slate-300', ring: 'ring-slate-500', ico: 'bg-slate-200 text-slate-600', tx: 'text-slate-800', sx: 'text-slate-600' },
+          ].filter(a => a.n > 0).map(a => (
+            <div key={a.key} onClick={() => setFiltroGuarda(v => (v === a.key ? '' : a.key))}
+              title={filtroGuarda === a.key ? 'Clique para mostrar todas as O.S.' : 'Clique para filtrar a tabela só com estas O.S.'}
+              className={`flex flex-1 items-center gap-3 border rounded-lg px-4 py-3 cursor-pointer transition-all hover:shadow-sm ${a.cx} ${filtroGuarda === a.key ? 'ring-2 ' + a.ring : ''}`}>
+              <div className={`p-1.5 rounded-md shrink-0 ${a.ico}`}><Package className="h-4 w-4" /></div>
+              <div className="flex-1 min-w-0">
+                <p className={`text-xs font-bold ${a.tx}`}>{a.titulo}</p>
+                <p className={`text-[10px] mt-0.5 ${a.sx}`}>{a.sub}</p>
+              </div>
+              <span className={`shrink-0 text-[10px] font-bold ${a.sx}`}>{filtroGuarda === a.key ? 'Limpar filtro' : 'Ver na tabela'}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* ── TABELA ── */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
         {loading ? (
@@ -398,6 +441,7 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
                   { col: 'tipo_garantia_descricao',  label: 'Tipo OS',              cls: 'whitespace-nowrap' },
                   { col: 'cliente',                  label: 'Proprietário Veículo', cls: 'whitespace-nowrap min-w-[200px]' },
                   { col: 'chassi',                   label: 'Nº Chassi',            cls: 'whitespace-nowrap' },
+                  { col: 'data_fechamento_os',       label: 'Descartar peças a partir de', cls: 'whitespace-nowrap' },
                   { col: 'total',                    label: 'Total',                cls: 'whitespace-nowrap text-right w-full' },
                 ].map(({ col, label, cls }) => (
                   <th key={col} onClick={() => handleSort(col)}
@@ -414,7 +458,7 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
               {sortedDados.length === 0 ? (
-                <tr><td colSpan={canExcluirOS ? 9 : 8} className="p-10 text-center text-slate-400">Nenhuma garantia faturada encontrada.</td></tr>
+                <tr><td colSpan={canExcluirOS ? 10 : 9} className="p-10 text-center text-slate-400">Nenhuma garantia faturada encontrada.</td></tr>
               ) : sortedDados.map(item => {
                 const vt = Number(item.valor_pecas || 0) + Number(item.valor_servicos || 0)
                 const dc = diasSemEnvio(item)
@@ -445,6 +489,16 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
                     <td className="p-3 text-slate-600 whitespace-nowrap" title={item.tipo_garantia_descricao || item.tipo_os_sigla}>{item.tipo_garantia_descricao || item.tipo_os_sigla || '—'}</td>
                     <td className="p-3 text-slate-700 whitespace-nowrap">{item.cliente || '—'}</td>
                     <td className="p-3 font-mono text-slate-500 whitespace-nowrap">{item.chassi ? item.chassi.slice(-8) : '—'}</td>
+                    <td className="p-3 whitespace-nowrap">
+                      {(() => {
+                        const x = guardaDe(item)
+                        if (!x) return <span className="text-slate-300">—</span>
+                        const d = new Date(x.descartarApartir + 'T12:00:00').toLocaleDateString('pt-BR')
+                        return x.emGuarda
+                          ? <span className="text-sky-700" title={`Peças em guarda — faltam ${x.diasRestantes} dia(s)`}>{d}</span>
+                          : <span className="text-slate-400" title="Prazo de guarda cumprido — pode descartar">{d} ✓</span>
+                      })()}
+                    </td>
                     <td className="p-3 text-right font-semibold text-slate-900 whitespace-nowrap">{vt > 0 ? fmt(vt) : '—'}</td>
                   </tr>
                 )
@@ -461,7 +515,8 @@ export default function GarantiasDafFaturadas({ slotAcoes, onLastModified } = {}
       {modalImportarFaturados && (
         <GarantiasDafImportFaturadosModal
           osJaImportadas={dadosTodos}
-          onClose={() => setModalImportarFaturados(false)}
+          osInicial={osImportar?.os || ''} periodoInicial={osImportar}
+          onClose={() => { setModalImportarFaturados(false); setOsImportar(null) }}
           onImported={() => { loadData(filtros) }}
         />
       )}

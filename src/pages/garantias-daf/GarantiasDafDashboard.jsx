@@ -9,9 +9,11 @@ import { useAuth } from '../../context/AuthContext'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import EngrenagemRegras from './EngrenagemRegras'
 import { situacaoPrazoRecusa } from './prazoRecusa'
+import { useDatasAprovacao, situacaoFaturamento } from './aprovacaoFaturamento'
 import { useEncerramentoMecanico, comMecanico, situacaoMecanico, resumoMecanico, fmtEncerramento } from './encerramentoMecanico'
 import { carregarRegrasMes, regraDoMes, prazoSolucaoDoMes, textoFaixaDias } from './regrasGarantiasMes'
 import { confirmar } from '../../components/AvisoGlobal'
+import { useRegrasFabrica, foraPrazoFabrica, acimaPreAutorizacao, valorTotal, fmtMoedaBR } from './regrasFabrica'
 
 const STATUS_MAP = {
   A:  { label: 'Em Análise',                      cor: 'bg-blue-100 text-blue-700' },
@@ -164,14 +166,21 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   const [diasSolucao, setDiasSolucao] = useState(14)
   const [diasSolucaoPorTipo, setDiasSolucaoPorTipo] = useState({})
   const [diasRecusa, setDiasRecusa] = useState(15)
+  const [diasFaturar, setDiasFaturar] = useState(2)
   // Regras por mês (gar_regras_mes): cada OS usa a do mês em que a contagem começa; mês vazio = geral
   const [regrasMes, setRegrasMes] = useState({})
+  // Dia em que cada garantia Aprovada (FA) foi aprovada — card Aprovada (Com Garantista)
+  const datasAprovacao = useDatasAprovacao(dados, !isAndamento)
+  // Regras da Fábrica (engrenagem): prazos da DAF e valor de pré-autorização — avisos em Com Garantista e Na Oficina
+  const regrasFab = useRegrasFabrica()
+  const [filtroPreAut, setFiltroPreAut] = useState(false) // Na Oficina: só as O.S. acima do valor de pré-autorização
   // Cores da coluna Dias (tabela Com Garantista) — engrenagem → Regras — Com Garantista
   const [diasCorAmarelo, setDiasCorAmarelo] = useState(20)
   const [diasCorVermelho, setDiasCorVermelho] = useState(30)
 
   const aplicarRegras = (cfg, meses) => {
     setDiasRecusa(cfg?.dias_recusa ?? 15)
+    setDiasFaturar(cfg?.dias_faturar ?? 2)
     setDiasDigitacao(cfg?.dias_digitacao ?? 14)
     setDiasOficina(cfg?.dias_oficina ?? 14)
     setDiasMecanico(cfg?.dias_encerrar_mecanico ?? 2)
@@ -369,6 +378,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
       ? spAndamentoFiltrado.filter(r => diasAberto(r) > oficinaDe(r))
       : spAndamentoFiltrado
     if (filtroMecanico) base = base.filter(r => r.dias_mecanico != null)
+    if (filtroPreAut) base = base.filter(r => acimaPreAutorizacao(r.total, regrasFab))
     if (filtroTipoOSCard) base = base.filter(r => (r.tipo_os_sigla?.trim() || '—') === filtroTipoOSCard)
     const arr = [...base]
     arr.sort((a, b) => {
@@ -388,7 +398,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
       return sortDirAnd === 'asc' ? cmp : -cmp
     })
     return arr
-  }, [spAndamentoFiltrado, filtroMais14, filtroTipoOSCard, sortColAnd, sortDirAnd, diasOficina, filtroMecanico, regrasMes]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spAndamentoFiltrado, filtroMais14, filtroTipoOSCard, sortColAnd, sortDirAnd, diasOficina, filtroMecanico, regrasMes, filtroPreAut, regrasFab]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tiposOsDisponiveis = useMemo(
     () => Array.from(new Set(dadosTodos.map(d => d.tipo_garantia_descricao).filter(Boolean))).sort(),
@@ -740,12 +750,25 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
       ? `${prazosAnd[0]} dia${prazosAnd[0] === 1 ? '' : 's'}`
       : `${prazosAnd[0]} a ${prazosAnd[prazosAnd.length - 1]} dias`
   const grpAprovada  = dadosBase.filter(g => g.status_codigo === 'FA')
+  // Aprovada: prazo para faturar, contado do dia em que virou FA (regra do mês desse dia)
+  const faturarDe = (g) => regraDoMes(regrasMes, 'dias_faturar', datasAprovacao.get(g.id), diasFaturar)
+  const grpAprovPrazo = grpAprovada.filter(g => situacaoFaturamento(datasAprovacao.get(g.id), faturarDe(g)) === 'prazo')
+  const grpAprovFora  = grpAprovada.filter(g => situacaoFaturamento(datasAprovacao.get(g.id), faturarDe(g)) === 'fora')
+  const faturarTexto = textoFaixaDias(grpAprovada.map(faturarDe), regraDoMes(regrasMes, 'dias_faturar', new Date(), diasFaturar))
   const grpRecusas   = dadosBase.filter(g => ['FR','Z'].includes(g.status_codigo))
   // Prazo para tratar recusa (Regras do Sistema), contado da Data Final Avaliação
   const grpRecPrazo  = grpRecusas.filter(g => situacaoPrazoRecusa(g, recusaDe(g)) === 'prazo')
   const grpRecFora   = grpRecusas.filter(g => situacaoPrazoRecusa(g, recusaDe(g)) === 'fora')
   // Textos dos cards: um prazo só, ou a faixa quando as OS caem em meses com regras diferentes
   const digitacaoTexto = textoFaixaDias(dadosBase.filter(g => g.status_codigo === 'A').map(digitacaoDe), regraDoMes(regrasMes, 'dias_digitacao', new Date(), diasDigitacao))
+  // Regras da Fábrica: O.S. que passaram do limite da DAF (SHC, documentos fiscais, reapresentação) e acima do
+  // valor de pré-autorização — avisos clicáveis no topo (filtroNaBase 'fab_prazo' / 'fab_preaut')
+  const foraFabMap = new Map()
+  for (const g of dadosBase) { const f = foraPrazoFabrica(g, regrasFab, datasAprovacao.get(g.id)); if (f.length) foraFabMap.set(g.id, f) }
+  const grpForaFabrica = !isAndamento ? dadosBase.filter(g => foraFabMap.has(g.id)) : []
+  const grpPreAut = !isAndamento ? dadosBase.filter(g => acimaPreAutorizacao(valorTotal(g), regrasFab)) : []
+  const contaForaFab = { shc: 0, fiscal: 0, reapresentacao: 0 }
+  for (const l of foraFabMap.values()) for (const f of l) contaForaFab[f.chave]++
   const recusaTexto = textoFaixaDias(grpRecusas.map(recusaDe), regraDoMes(regrasMes, 'dias_recusa', new Date(), diasRecusa))
 
   const sumValor = (arr) => arr.reduce((s, g) => s + Number(g.valor_pecas||0) + Number(g.valor_servicos||0), 0)
@@ -766,6 +789,8 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
         case 'andamento15': base = grpAnd15; break
         case 'andamento_em_dia': base = grpAndEmDia; break
         case 'aprovada':    base = grpAprovada; break
+        case 'aprovada_prazo': base = grpAprovPrazo; break
+        case 'aprovada_fora':  base = grpAprovFora; break
         case 'recusas':     base = grpRecusas; break
         case 'recusas_prazo': base = grpRecPrazo; break
         case 'recusas_fora':  base = grpRecFora; break
@@ -774,6 +799,8 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
     } else {
       base = statusFiltro ? dadosBase.filter(g => g.status_codigo === statusFiltro) : dadosBase
     }
+    if (filtroNaBase === 'fab_prazo') return base.filter(g => foraFabMap.has(g.id))
+    if (filtroNaBase === 'fab_preaut') return base.filter(g => acimaPreAutorizacao(valorTotal(g), regrasFab))
     if (filtroNaBase === 'sim') return base.filter(g => isNaBase(g))
     if (filtroNaBase === 'nao') return base.filter(g => !isNaBase(g) && !idsExcluirSemFat.has(g.id) && !idsReabertas.has(g.id))
     if (filtroNaBase === 'reabertas') return base.filter(g => idsReabertas.has(g.id))
@@ -833,7 +860,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
     },
     {
       key: 'aprovada', label: 'Aprovada', icon: CheckCircle, items: grpAprovada,
-      regra: 'Realizar Faturamento',
+      regra: `Realizar Faturamento · prazo ${faturarTexto} após a aprovação`,
       st: { bg: 'bg-green-50', border: 'border-green-200', ring: 'ring-green-300', icoBg: 'bg-green-100', icoTxt: 'text-green-600', numTxt: 'text-green-700', labelTxt: 'text-green-500', divider: 'border-green-200' },
     },
     {
@@ -914,8 +941,27 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
       )}
 
       {/* ── ALERTAS ── */}
-      {!isAndamento && (grpNaoEncontrado.length > 0 || grpExcluirSemFat.length > 0 || grpReabertas.length > 0 || importandoPend || !!erroImportLote) && (
+      {!isAndamento && (grpForaFabrica.length > 0 || grpPreAut.length > 0 || grpNaoEncontrado.length > 0 || grpExcluirSemFat.length > 0 || grpReabertas.length > 0 || importandoPend || !!erroImportLote) && (
         <div className="flex flex-wrap gap-3">
+          {/* Regras da Fábrica — limites da DAF (engrenagem → Regras da Fábrica) */}
+          {[
+            { key: 'fab_prazo', grp: grpForaFabrica, icon: AlertTriangle, cx: 'bg-orange-50 border-orange-300', ring: 'ring-orange-500', ico: 'bg-orange-100 text-orange-600', tx: 'text-orange-800', sx: 'text-orange-700',
+              titulo: (n) => `${n} O.S. fora do prazo da DAF`,
+              sub: [contaForaFab.shc > 0 && `${contaForaFab.shc} sem lançar no SHC`, contaForaFab.fiscal > 0 && `${contaForaFab.fiscal} sem documentos fiscais`, contaForaFab.reapresentacao > 0 && `${contaForaFab.reapresentacao} sem reapresentar`].filter(Boolean).join(' · ') + ' — risco de perder o valor.' },
+            { key: 'fab_preaut', grp: grpPreAut, icon: ShieldAlert, cx: 'bg-amber-50 border-amber-300', ring: 'ring-amber-500', ico: 'bg-amber-100 text-amber-600', tx: 'text-amber-800', sx: 'text-amber-700',
+              titulo: (n) => `${n} O.S. acima de ${fmtMoedaBR(regrasFab.fab_valor_pre_autorizacao)}`,
+              sub: 'Exigem pré-autorização da DAF antes de seguir.' },
+          ].filter(a => a.grp.length > 0).map(a => (
+            <div key={a.key} onClick={() => clicarAviso(a.key)}
+              title={filtroNaBase === a.key ? 'Clique para limpar o filtro e mostrar todas as O.S.' : 'Clique para filtrar a tabela abaixo só com estas O.S.'}
+              className={`flex flex-1 items-center gap-3 border rounded-lg px-4 py-3 cursor-pointer transition-all hover:shadow-sm ${a.cx} ${filtroNaBase === a.key ? 'ring-2 ' + a.ring : ''}`}>
+              <div className={`p-1.5 rounded-md shrink-0 ${a.ico}`}><a.icon className="h-4 w-4" /></div>
+              <div className="flex-1 min-w-0">
+                <p className={`text-xs font-bold ${a.tx}`}>{a.titulo(a.grp.length)}</p>
+                <p className={`text-[10px] mt-0.5 ${a.sx}`}>{a.sub}</p>
+              </div>
+            </div>
+          ))}
           {[
             { key: 'canceladas', grp: grpCanceladas, titulo: (n) => `${n} O.S. Cancelada(s)`, sub: 'Verificar as O.S. no sistema antes de excluir.' },
             { key: 'pend_cancel', grp: grpPendCancel, titulo: (n) => `${n} O.S. Pendente(s) de Autorização de Cancelamento`, sub: 'Verificar as O.S. no sistema antes de excluir.' },
@@ -1036,6 +1082,9 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
               rodapeRows={c.key === 'andamento' ? [
                 { label: `Dentro do prazo (${prazoAndTexto})`, qtd: grpAndEmDia.length, valor: sumValor(grpAndEmDia), onClick: () => handleCardClick('andamento_em_dia'), ativo: filtroCard === 'andamento_em_dia' },
                 { label: 'Fora do prazo', qtd: grpAnd15.length, valor: sumValor(grpAnd15), onClick: () => handleCardClick('andamento15'), ativo: filtroCard === 'andamento15' },
+              ] : c.key === 'aprovada' ? [
+                { label: `No prazo (até ${faturarTexto})`, qtd: grpAprovPrazo.length, valor: sumValor(grpAprovPrazo), onClick: () => handleCardClick('aprovada_prazo'), ativo: filtroCard === 'aprovada_prazo' },
+                { label: `Fora do prazo (+ de ${faturarTexto})`, qtd: grpAprovFora.length, valor: sumValor(grpAprovFora), onClick: () => handleCardClick('aprovada_fora'), ativo: filtroCard === 'aprovada_fora' },
               ] : c.key === 'recusas' ? [
                 { label: `No prazo (até ${recusaTexto})`, qtd: grpRecPrazo.length, valor: sumValor(grpRecPrazo), onClick: () => handleCardClick('recusas_prazo'), ativo: filtroCard === 'recusas_prazo' },
                 { label: `Fora do prazo (+ de ${recusaTexto})`, qtd: grpRecFora.length, valor: sumValor(grpRecFora), onClick: () => handleCardClick('recusas_fora'), ativo: filtroCard === 'recusas_fora' },
@@ -1271,6 +1320,8 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
             <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             Filtros
             {filtroNaBase === 'sim' && <span className="px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-bold">● Encontrado</span>}
+            {filtroNaBase === 'fab_prazo' && <span className="px-1.5 py-0.5 bg-orange-100 text-orange-700 rounded text-[10px] font-bold">● Fora do prazo da DAF</span>}
+            {filtroNaBase === 'fab_preaut' && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded text-[10px] font-bold">● Pré-autorização</span>}
             {filtroNaBase === 'nao' && <span className="px-1.5 py-0.5 bg-red-100 text-red-700 rounded text-[10px] font-bold">● Faturadas</span>}
             {filtroNaBase === 'pend_cancel' && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold">● Pendente de Autorização de Cancelamento</span>}
             {filtroNaBase === 'reabertas' && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold">● Reabertas</span>}
@@ -1388,6 +1439,24 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
         </div>
       </div>}
 
+      {/* Regras da Fábrica: O.S. na oficina acima do valor de pré-autorização da DAF (clique filtra a tabela) */}
+      {isAndamento && !spLoading && (() => {
+        const n = spAndamentoFiltrado.filter(r => acimaPreAutorizacao(r.total, regrasFab)).length
+        if (!n && !filtroPreAut) return null
+        return (
+          <div onClick={() => setFiltroPreAut(v => !v)}
+            title={filtroPreAut ? 'Clique para mostrar todas as O.S.' : 'Clique para filtrar a tabela só com estas O.S.'}
+            className={`flex items-center gap-3 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 cursor-pointer transition-all hover:shadow-sm ${filtroPreAut ? 'ring-2 ring-amber-500' : ''}`}>
+            <div className="p-1.5 rounded-md shrink-0 bg-amber-100 text-amber-600"><ShieldAlert className="h-4 w-4" /></div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-amber-800">{n} O.S. na oficina acima de {fmtMoedaBR(regrasFab.fab_valor_pre_autorizacao)}</p>
+              <p className="text-[10px] mt-0.5 text-amber-700">Peça a pré-autorização da DAF antes de executar (troca de conjunto principal e casos complexos também exigem).</p>
+            </div>
+            <span className="shrink-0 text-[10px] font-bold text-amber-700">{filtroPreAut ? 'Limpar filtro' : 'Ver na tabela'}</span>
+          </div>
+        )
+      })()}
+
       {/* ── TABELA ANDAMENTO (SharePoint) ── */}
       {isAndamento && (
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
@@ -1452,7 +1521,10 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                     <td className="p-3 text-slate-700 whitespace-nowrap" title={r.proprietario_veiculo || ''}>{r.proprietario_veiculo || '—'}</td>
                     <td className="p-3 font-mono text-slate-500 whitespace-nowrap">{r.veiculo_chassi ? r.veiculo_chassi.slice(-8) : '—'}</td>
                     <td className="p-3 font-mono text-slate-500 whitespace-nowrap">{r.veiculo_placa || '—'}</td>
-                    <td className="p-3 text-right font-semibold text-slate-900 whitespace-nowrap">{r.total > 0 ? fmt(r.total) : '—'}</td>
+                    <td className="p-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                      {acimaPreAutorizacao(r.total, regrasFab) && <span title="Acima do valor de pré-autorização da DAF" className="mr-1.5 px-1 py-0.5 rounded bg-amber-100 text-amber-700 text-[9px] font-bold">Pré-aut.</span>}
+                      {r.total > 0 ? fmt(r.total) : '—'}
+                    </td>
                   </tr>
                   )
                 })}
@@ -1548,7 +1620,11 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                       <td className="p-3 text-slate-600">{item.consultor_nome || '—'}</td>
                       <td className="p-3 truncate max-w-[200px]" title={item.cliente}>{item.cliente || '—'}</td>
                       <td className="p-3 font-mono text-slate-500" title={item.chassi}>{item.chassi ? item.chassi.slice(-8) : '—'}</td>
-                      <td className="p-3 text-right font-semibold text-slate-900">{vt > 0 ? fmt(vt) : '—'}</td>
+                      <td className="p-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                        {foraFabMap.has(item.id) && <span title={foraFabMap.get(item.id).map(f => f.texto).join('\n')} className="mr-1 px-1 py-0.5 rounded bg-orange-100 text-orange-700 text-[9px] font-bold">Prazo DAF</span>}
+                        {acimaPreAutorizacao(vt, regrasFab) && <span title="Acima do valor de pré-autorização da DAF" className="mr-1.5 px-1 py-0.5 rounded bg-amber-100 text-amber-700 text-[9px] font-bold">Pré-aut.</span>}
+                        {vt > 0 ? fmt(vt) : '—'}
+                      </td>
                       <td className="p-3">
                         {item.data_fechamento_os
                           ? <span className="text-[11px] font-semibold text-green-700">{new Date(item.data_fechamento_os + 'T12:00:00').toLocaleDateString('pt-BR')}</span>

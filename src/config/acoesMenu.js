@@ -276,9 +276,9 @@ export const ACOES_POR_MENU = [
   {
     menuPath: 'garantias-daf-titulos',
     acoes: [
-      { value: 'editar', label: 'Editar Título (observação)' },
-      { value: 'editar_garantia', label: 'Editar Faturamento (vincular OS / envio à fábrica)' },
-      { value: 'emitir_nota_debito', label: 'Emitir Nota de Débito (dentro de Editar Faturamento)' },
+      { value: 'editar', label: 'Observações do título (em Visualizar título)' },
+      { value: 'editar_garantia', label: 'Informar Envio (vincular OS / NF / envio à fábrica)' },
+      { value: 'emitir_nota_debito', label: 'Emitir Nota de Débito (dentro de Informar Envio)' },
       { value: 'excluir_nota_debito', label: 'Excluir Nota de Débito já emitida' },
     ],
   },

@@ -3,11 +3,13 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import {
   ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Save, ArrowLeft,
   Building2, Wrench, BarChart2, XCircle, History, Lock,
-  Search, CheckCircle, AlertCircle, Loader2, Eye, FileText,
+  Search, CheckCircle, AlertCircle, AlertTriangle, Loader2, Eye, FileText,
 } from 'lucide-react'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 import { apiService } from '../../services/api'
+import { pendenciasGarantia } from './pendenciasTitulo'
+import { CHECKLIST_SHC, checklistCompleto, useRegrasFabrica, guardaPecas } from './regrasFabrica'
 import { useAuth } from '../../context/AuthContext'
 import RegistroHistoricoPanel from './RegistroHistoricoPanel'
 import EmitirNotaDebitoModal from './EmitirNotaDebitoModal'
@@ -112,10 +114,39 @@ const ReadOnlyField = ({ value, placeholder = '—' }) => (
   </div>
 )
 
+// Regras da Fábrica (11/12/2026): conferência antes de lançar no SHC (Guia DAF 10.1) — vai antes do Nº SG.
+// Obrigatória ao informar um Nº SG novo; SG já gravado não é bloqueado. Mostra também até quando guardar as peças.
+const ChecklistShc = ({ valor, onChange, disabled, guarda }) => {
+  const completo = checklistCompleto(valor)
+  return (
+    <div className={`rounded-lg border p-3 ${completo ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'}`}>
+      <p className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${completo ? 'text-green-700' : 'text-amber-700'}`}>
+        Antes de lançar no SHC {completo ? '— conferido' : '— confira os 5 itens'}
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5">
+        {CHECKLIST_SHC.map(i => (
+          <label key={i.chave} className={`flex items-start gap-2 text-[11px] select-none ${disabled ? '' : 'cursor-pointer'}`}>
+            <input type="checkbox" checked={!!valor?.[i.chave]} disabled={disabled}
+              onChange={e => onChange({ ...(valor || {}), [i.chave]: e.target.checked })}
+              className="mt-0.5 accent-green-600 w-3.5 h-3.5 shrink-0" />
+            <span><span className="font-semibold text-slate-700">{i.texto}</span> <span className="text-slate-400">— {i.detalhe}</span></span>
+          </label>
+        ))}
+      </div>
+      {guarda && (
+        <p className="mt-2 pt-2 border-t border-dashed border-slate-200 text-[10px] text-slate-500">
+          Peças da garantia: guardar identificadas até <strong className="text-slate-700">{new Date(guarda.descartarApartir + 'T12:00:00').toLocaleDateString('pt-BR')}</strong>
+          {guarda.emGuarda ? ' — não descartar antes.' : ' — prazo cumprido, pode descartar.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
 const InputField = (props) => (
   <input
     {...props}
-    className="w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none"
+    className="w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
   />
 )
 
@@ -241,6 +272,9 @@ export default function GarantiasDafForm() {
     return FORM_VAZIO
   })
   const [statusAnterior, setStatusAnterior] = useState(null)
+  const [sgOriginal, setSgOriginal] = useState('') // Nº SG já gravado (checklist do SHC só é exigido para SG novo)
+  const regrasFab = useRegrasFabrica()
+  const [envioOriginal, setEnvioOriginal] = useState('') // Data de Envio já gravada (não bloqueia salvar registros antigos)
   const [wCamposOriginais, setWCamposOriginais] = useState({ nf_peca_numero: '', nf_peca_data: '', observacoes: '' })
   const [empresas, setEmpresas] = useState([])
   const [tiposOS, setTiposOS] = useState([])
@@ -286,6 +320,8 @@ export default function GarantiasDafForm() {
           ])
 
           setStatusAnterior(garantia.status_codigo)
+          setEnvioOriginal(garantia.data_envio_fabrica || '')
+          setSgOriginal(garantia.numero_sg || '')
           setWCamposOriginais({
             nf_peca_numero: garantia.nf_peca_numero || '',
             nf_peca_data:   garantia.nf_peca_data   || '',
@@ -312,7 +348,12 @@ export default function GarantiasDafForm() {
             const nums = garantia.numero_nf.split('/').map(n => n.trim()).filter(Boolean)
             setNfList(nums.map(numero => ({ numero, data_faturamento: garantia.data_emissao_nf || null })))
           }
-          if (['FA', 'E', 'F'].includes(statusInicial)) setEtapa(3)
+          // Aberta por Títulos a Receber → Informar Envio: entra na aba da primeira pendência (ex.: Análise sem Nº SG),
+          // junto com o quadro "Pendências deste título"; sem pendência, segue a regra pelo status
+          const primeiraPendencia = vindoDeTitulos && !modoVisualizar
+            ? pendenciasGarantia(garantia, !!garantia.data_envio_fabrica).find(p => p.etapa) : null
+          if (primeiraPendencia) setEtapa(primeiraPendencia.etapa)
+          else if (['FA', 'E', 'F'].includes(statusInicial)) setEtapa(3)
           else if (statusInicial === 'FR') setEtapa(5)
           else if (garantia.numero_sg?.trim()) setEtapa(2)
         }
@@ -326,6 +367,7 @@ export default function GarantiasDafForm() {
     if (modoEdicao || loading) return
     try { localStorage.setItem('daf_novo_form', JSON.stringify(form)) } catch {}
   }, [form, modoEdicao, loading])
+
 
   useEffect(() => {
     if (modoEdicao || loading) return
@@ -487,6 +529,21 @@ export default function GarantiasDafForm() {
     if (!form.data_sg?.trim()) {
       alert('Preencha a Data SG antes de salvar.')
       setEtapa(modoEdicao ? 2 : 1)
+      return
+    }
+
+    // Nº SG novo: só com a conferência antes do SHC completa (Regras da Fábrica)
+    if (!String(sgOriginal || '').trim() && !checklistCompleto(form.checklist_shc)) {
+      alert('Antes de informar o Nº SG, confira os 5 itens de "Antes de lançar no SHC" (diagnóstico, reparo, falha eliminada, documentação e peças/evidências).')
+      setEtapa(modoEdicao ? 2 : 1)
+      return
+    }
+
+    // Data de Envio só depois de resolver as outras pendências (Nº/Data SG e NF) — 11/12/2026
+    const outrasPendencias = pendenciasGarantia(form, true)
+    if (form.data_envio_fabrica && form.data_envio_fabrica !== envioOriginal && outrasPendencias.length) {
+      alert(`Resolva as pendências antes de informar a Data de Envio:\n\n${outrasPendencias.map(p => `• Aba ${p.aba}: ${p.texto}`).join('\n')}`)
+      setEtapa(outrasPendencias[0].etapa || etapa)
       return
     }
 
@@ -658,6 +715,46 @@ export default function GarantiasDafForm() {
         })}
       </div>
 
+      {/* PENDÊNCIAS — aberta por Títulos a Receber → Informar Envio (11/12/2026): o que falta em cada aba para o título
+          sair de NF não enviado e ir para Aguard. Pagto. Clicar num item leva para a aba. */}
+      {vindoDeTitulos && modoEdicao && !modoVisualizar && !loading && (() => {
+        // Mesma lista da situação da tabela de Títulos a Receber (pendenciasTitulo.js)
+        const pendencias = pendenciasGarantia(form, !!form.data_envio_fabrica)
+        const recusada = ['FR', 'Z'].includes(form.status_codigo)
+        if (pendencias.length === 0 && !recusada) {
+          return (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+              <CheckCircle className="h-4 w-4 shrink-0" /> Nada pendente: NF e envio à fábrica registrados — o título sai de Pendente e fica em Aguard. Pagto.
+            </div>
+          )
+        }
+        return (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
+            <p className="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <AlertTriangle className="h-4 w-4 shrink-0" /> Pendências deste título ({pendencias.length})
+            </p>
+            {recusada && (
+              <p className="mt-1.5 text-[11px] text-red-700">Garantia recusada (status {form.status_codigo}): o status não avança sozinho ao salvar.</p>
+            )}
+            <ul className="mt-2 space-y-1">
+              {pendencias.map((p, i) => (
+                <li key={i}>
+                  <button type="button" onClick={() => setEtapa(p.etapa)}
+                    className="w-full text-left flex items-start gap-2 rounded px-2 py-1 text-[11px] text-slate-700 hover:bg-amber-100 transition-colors">
+                    <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 font-bold text-[10px]">Aba {p.aba}</span>
+                    <span>{p.texto}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[10px] text-amber-800">
+              Depois clique em <strong>Salvar</strong>: com a NF e a Data de Envio preenchidas, o status passa sozinho para
+              F — Enviado para Fábrica, e o título vai para Aguard. Pagto.
+            </p>
+          </div>
+        )
+      })()}
+
       {/* CORPO DO FORMULÁRIO */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
 
@@ -784,6 +881,12 @@ export default function GarantiasDafForm() {
                 </div>
               </div>
 
+              {/* Conferência antes do SHC (Regras da Fábrica) */}
+              <div className="col-span-3">
+                <ChecklistShc valor={form.checklist_shc} disabled={modoVisualizar}
+                  onChange={v => setForm(f => ({ ...f, checklist_shc: v }))} guarda={guardaPecas(form, regrasFab)} />
+              </div>
+
               {/* Separador SG */}
               <div className="col-span-3 border-t border-dashed border-blue-100 pt-2 mt-1 flex items-center justify-between">
                 <span className="text-[10px] font-bold text-blue-500 uppercase tracking-wider">Solicitação de Garantia</span>
@@ -845,6 +948,12 @@ export default function GarantiasDafForm() {
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3.5">
+
+              {/* Conferência antes do SHC (Regras da Fábrica) */}
+              <div className="md:col-span-2 lg:col-span-3">
+                <ChecklistShc valor={form.checklist_shc} disabled={modoVisualizar}
+                  onChange={v => setForm(f => ({ ...f, checklist_shc: v }))} guarda={guardaPecas(form, regrasFab)} />
+              </div>
 
               {/* Linha SG — layout muda conforme Nova/Reapresentada */}
               {form.sg_reapresentada === 'S' ? (
@@ -1219,7 +1328,20 @@ export default function GarantiasDafForm() {
                 <div className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
                   <div className="flex flex-col gap-1">
                     <LabelField>Data de Envio</LabelField>
-                    <InputField type="date" name="data_envio_fabrica" value={form.data_envio_fabrica} onChange={handleChange} />
+                    {(() => {
+                      // Só libera depois de resolver as outras pendências (Nº/Data SG e NF)
+                      const outras = pendenciasGarantia(form, true)
+                      const bloqueado = outras.length > 0 && !form.data_envio_fabrica
+                      return (<>
+                        <InputField type="date" name="data_envio_fabrica" value={form.data_envio_fabrica} onChange={handleChange}
+                          disabled={bloqueado} title={bloqueado ? 'Resolva as pendências antes de informar a Data de Envio' : undefined} />
+                        {bloqueado && (
+                          <p className="mt-1.5 text-[10px] text-amber-700 leading-snug">
+                            Liberado depois de: {outras.map(p => p.aba === 'Análise' ? 'Nº SG e Data SG' : 'buscar a NF').join(' e ')}.
+                          </p>
+                        )}
+                      </>)
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1229,7 +1351,7 @@ export default function GarantiasDafForm() {
               {/* Título a Receber localizado (RFN003) por OS + Nota Fiscal — abaixo de Data de Envio.
                   Nº Título / Nº Lançamento / Data de Vencimento caem no fallback gravado na OS
                   quando o título some do RFN003 (ex: já liquidado). Observações vêm direto de
-                  gar_titulos_observacoes, mesma fonte usada em "Editar Título" (Títulos a Receber). */}
+                  gar_titulos_observacoes, mesma fonte usada em "Informar Envio" (Títulos a Receber). */}
               {(() => {
                 const nroTitulo = tituloEncontrado?.nro_titulo || form.numero_titulo
                 if (!nroTitulo) return null

@@ -6,7 +6,8 @@
  *   Digitação Atrasada        — status A com OS fechada há mais de dias_digitacao dias.
  *   Aguardando Aprovação DAF  — status B..Y (grupo "Aguardando Aprovação DAF") há dias_solucao
  *   fora do prazo               (ou o prazo do tipo de OS) dias ou mais desde a digitação (criado_em).
- *   Aprovada sem Faturamento  — status FA (Financeiro APROVADO), ainda não faturada (card "Aprovada").
+ *   Aprovada sem Faturamento  — status FA (Financeiro APROVADO) há mais de dias_faturar dias desde a aprovação
+ *                               (card "Aprovada › Fora do prazo"; antes de 11/12/2026 contava todas as FA).
  *   Garantias Recusadas       — status FR ou Z há mais de dias_recusa dias, contados da Data Final da
  *   fora do Prazo               Avaliação (sem ela, da Data SG; sem nenhuma, conta como fora) —
  *                               card "Recusas › Fora do prazo" (prazoRecusa.js).
@@ -135,8 +136,8 @@ async function calcularIndicadoresGarantia(ano, empresaKey, { incluirHoje = fals
 
   // Todas as garantias (inclusive as já encerradas hoje: em datas passadas podiam estar em aberto) + log de status.
   const [cfgRes, mesesRes, empresas, garantias, logs] = await Promise.all([
-    admin.from('gar_configuracoes').select('dias_digitacao, dias_solucao, dias_solucao_por_tipo, dias_recusa').limit(1).maybeSingle(),
-    admin.from('gar_regras_mes').select('ano, mes, dias_digitacao, dias_solucao, dias_solucao_por_tipo, dias_recusa'),
+    admin.from('gar_configuracoes').select('dias_digitacao, dias_solucao, dias_solucao_por_tipo, dias_recusa, dias_faturar').limit(1).maybeSingle(),
+    admin.from('gar_regras_mes').select('ano, mes, dias_digitacao, dias_solucao, dias_solucao_por_tipo, dias_recusa, dias_faturar'),
     fetchTudo(() => admin.from('dim_empresas').select('id, empresa_fantasia, nome_empresa_sistema').order('id')),
     fetchTudo(() => admin.from('gar_garantias')
       .select('id, empresa_id, empresa_nome, status_codigo, data_fechamento_os, data_abertura_os, criado_em, tipo_os_sigla, data_final_avaliacao, data_sg').order('id')),
@@ -148,6 +149,7 @@ async function calcularIndicadoresGarantia(ano, empresaKey, { incluirHoje = fals
   const diasSolucao = cfg.dias_solucao ?? 14
   const porTipo = cfg.dias_solucao_por_tipo ?? {}
   const diasRecusa = cfg.dias_recusa ?? 15
+  const diasFaturar = cfg.dias_faturar ?? 2
   // Regras por mês (gar_regras_mes) — mesma regra das telas (regrasGarantiasMes.js): cada garantia usa a
   // do mês em que a contagem começa; mês não gravado = último mês gravado antes dele; sem nenhum = gar_configuracoes.
   const meses = new Map((mesesRes.data || []).map(r => [`${r.ano}-${String(r.mes).padStart(2, '0')}`, r]))
@@ -216,7 +218,11 @@ async function calcularIndicadoresGarantia(ano, empresaKey, { incluirHoje = fals
       } else if (STATUS_ANDAMENTO.has(s) && g.criado_em) {
         if (diasDesde(new Date(g.criado_em), data) >= prazoSolucaoDe(g)) foraPrazo++
       } else if (s === 'FA') {
-        aprovada++
+        // Só as fora do prazo de faturar (circular 01, 11/12/2026): dias desde que virou FA (último registro FA até a
+        // data) acima do prazo do mês da aprovação. Sem registro no histórico = conta (não some do controle).
+        const fa = [...(historico.get(g.id) || [])].reverse().find(x => x.t <= data && x.status === 'FA')
+        const inicio = fa ? new Date(fa.t.getTime() - 4 * 3600 * 1000).toISOString().slice(0, 10) : null
+        if (!inicio || diasDesde(new Date(inicio + 'T12:00:00'), data) > doMes('dias_faturar', inicio, diasFaturar)) aprovada++
       } else if (STATUS_RECUSADA.has(s)) {
         // Dias desde a recusa (Data Final da Avaliação; sem ela, Data SG); sem data = fora do prazo.
         const inicio = String(g.data_final_avaliacao || g.data_sg || '').slice(0, 10)

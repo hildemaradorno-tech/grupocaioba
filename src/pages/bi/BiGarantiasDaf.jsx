@@ -182,14 +182,14 @@ export default function BiGarantiasDaf() {
               </div>
             )}
             </div>
-            {/* Modo de visualização (Dashboard | Controle) — no cabeçalho, abaixo dos botões */}
+            {/* Modo de visualização (Controle | Dashboard) — no cabeçalho, abaixo dos botões */}
             <div className="flex items-center gap-2 mt-2">
               <span className="text-[11px] font-semibold text-white whitespace-nowrap">Modo de visualização</span>
               <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5">
-                {botaoModo('dashboard', 'Dashboard', BarChart2, podeDashboard(abaAtual),
-                  !abaAtual.dashboard ? 'Esta aba não tem dashboard' : !hasPermission('bi/garantias-daf') ? 'Sem permissão para o dashboard' : 'Ver indicadores')}
                 {botaoModo('controle', 'Controle', ClipboardList, podeControle(abaAtual),
                   podeControle(abaAtual) ? 'Ver e editar as garantias' : 'Sem permissão para o controle desta aba')}
+                {botaoModo('dashboard', 'Dashboard', BarChart2, podeDashboard(abaAtual),
+                  !abaAtual.dashboard ? 'Esta aba não tem dashboard' : !hasPermission('bi/garantias-daf') ? 'Sem permissão para o dashboard' : 'Ver indicadores')}
               </div>
             </div>
           </div>

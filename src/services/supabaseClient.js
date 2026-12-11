@@ -3956,10 +3956,14 @@ export const apiService = {
   getGarantias: async (filtros = {}) => {
     // Non-admin with no empresa permissions → nothing to show (prevent full-table leak)
     if (filtros.empresa_ids !== undefined && filtros.empresa_ids.length === 0) return []
+    // Lê em páginas de 1.000 (o banco devolve no máximo 1.000 linhas por consulta) — antes de 11/12/2026 as
+    // garantias mais antigas ficavam de fora (ex.: título da O.S. 471 aparecia como sem vínculo).
+    const montar = () => {
     let q = supabase
       .from('gar_garantias')
       .select('*')
       .order('data_abertura_os', { ascending: false })
+      .order('id', { ascending: true })
     if (filtros.status_codigo)        q = q.eq('status_codigo', filtros.status_codigo)
     if (filtros.status_neq)           q = q.neq('status_codigo', filtros.status_neq)
     if (filtros.status_in)            q = q.in('status_codigo', filtros.status_in)
@@ -3976,9 +3980,17 @@ export const apiService = {
     if (filtros.data_fechamento_inicio) q = q.gte('data_fechamento_os', filtros.data_fechamento_inicio)
     if (filtros.data_fechamento_fim)    q = q.lte('data_fechamento_os', filtros.data_fechamento_fim)
     if (filtros.sem_fechamento)       q = q.is('data_fechamento_os', null)
-    const { data, error } = await q
-    if (error) throw error
-    return data || []
+    return q
+    }
+    const PAGE = 1000
+    const todas = []
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await montar().range(from, from + PAGE - 1)
+      if (error) throw error
+      todas.push(...(data || []))
+      if (!data || data.length < PAGE) break
+    }
+    return todas
   },
 
   getGarantiaById: async (id) => {
@@ -4059,6 +4071,21 @@ export const apiService = {
     if (error) throw error
     if (!data || data.length === 0) throw new Error(`Registro ${id} não foi removido (0 linhas afetadas — verifique as políticas de RLS em gar_garantias no Supabase)`)
     return { success: true }
+  },
+
+  // Dia (local) em que cada garantia entrou por último no status informado — Map id → 'aaaa-mm-dd'
+  getDatasStatusGarantias: async (ids, status) => {
+    const out = new Map()
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await supabase.from('gar_garantias_log')
+        .select('garantia_id, alterado_em').eq('campo', 'status_codigo').eq('valor_depois', status).in('garantia_id', ids.slice(i, i + 200))
+      if (error) throw error
+      for (const r of data || []) {
+        const dia = new Date(r.alterado_em).toLocaleDateString('sv')
+        if (!out.has(r.garantia_id) || dia > out.get(r.garantia_id)) out.set(r.garantia_id, dia)
+      }
+    }
+    return out
   },
 
   getGarantiaLog: async (garantiaId) => {

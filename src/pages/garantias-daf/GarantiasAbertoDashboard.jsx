@@ -4,6 +4,7 @@ import { apiService } from '../../services/api'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import { useEmpresaDoLink } from '../../hooks/useEmpresaDoLink'
 import { situacaoPrazoRecusa } from './prazoRecusa'
+import { useDatasAprovacao, situacaoFaturamento } from './aprovacaoFaturamento'
 import { carregarRegrasMes, regraDoMes, prazoSolucaoDoMes, textoFaixaDias } from './regrasGarantiasMes'
 
 const fmtMoeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -432,8 +433,11 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
   // Empresas do usuário (inclusive em "Visualizar como")
   const { filtrosEmpresa } = useEmpresasGarantias()
   const [dados, setDados] = useState([])
+  // Dia em que cada garantia Aprovada (FA) foi aprovada — linhas No prazo / Fora do prazo de faturar
+  const datasAprovacao = useDatasAprovacao(dados)
   const [diasDigitacaoGeral, setDiasDigitacao] = useState(14)
   const [diasRecusa, setDiasRecusa] = useState(15)
+  const [diasFaturar, setDiasFaturar] = useState(2)
   const [diasSolucao, setDiasSolucao] = useState(14)
   const [diasSolucaoPorTipo, setDiasSolucaoPorTipo] = useState({})
   // Regras por mês (gar_regras_mes): cada OS usa a do mês em que a contagem começa; mês vazio = geral
@@ -442,6 +446,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
     apiService.getConfiguracoesGarantias().then(cfg => {
       setDiasDigitacao(cfg?.dias_digitacao ?? 14)
       setDiasRecusa(cfg?.dias_recusa ?? 15)
+      setDiasFaturar(cfg?.dias_faturar ?? 2)
       setDiasSolucao(cfg?.dias_solucao ?? 14)
       setDiasSolucaoPorTipo(cfg?.dias_solucao_por_tipo ?? {})
     }).catch(() => {})
@@ -462,8 +467,12 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
     return dias < prazoSolucao(g) ? 'prazo' : 'fora'
   }
   // Situação de prazo de um card que tem linhas No prazo / Fora do prazo
+  // Aprovada: prazo para faturar, contado do dia em que virou FA (regra do mês desse dia)
+  const faturarDe = (g) => regraDoMes(regrasMes, 'dias_faturar', datasAprovacao.get(g.id), diasFaturar)
   const situacaoPrazoDoGrupo = (grupo, g) =>
-    grupo === 'recusada' ? situacaoPrazoRecusa(g, recusaDe(g)) : situacaoPrazoSolucao(g)
+    grupo === 'recusada' ? situacaoPrazoRecusa(g, recusaDe(g))
+      : grupo === 'aprovada' ? situacaoFaturamento(datasAprovacao.get(g.id), faturarDe(g))
+      : situacaoPrazoSolucao(g)
   const [loading, setLoading] = useState(true)
   const [encerradaLastModified, setEncerradaLastModified] = useState(null)
 
@@ -691,7 +700,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
   // Cards Aguardando Aprovação DAF e Recusas: no prazo / fora do prazo (mesma base dos cards)
   const prazosPorGrupo = useMemo(() => {
     const novo = () => ({ prazo: { qtd: 0, valor: 0 }, fora: { qtd: 0, valor: 0 } })
-    const out = { digitada: novo(), recusada: novo() }
+    const out = { digitada: novo(), aprovada: novo(), recusada: novo() }
     for (const g of dadosSemGrupo) {
       const grupo = classificarStatus(g, diasDigitacao)
       if (!out[grupo]) continue
@@ -700,7 +709,8 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
       s.valor += Number(g.valor_pecas || 0) + Number(g.valor_servicos || 0)
     }
     return out
-  }, [dadosSemGrupo, diasDigitacao, diasRecusa, diasSolucao, diasSolucaoPorTipo, regrasMes]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dadosSemGrupo, diasDigitacao, diasRecusa, diasSolucao, diasSolucaoPorTipo, regrasMes, datasAprovacao, diasFaturar]) // eslint-disable-line react-hooks/exhaustive-deps
+  const faturarTexto = textoFaixaDias(dadosSemGrupo.filter(g => g.status_codigo === 'FA').map(faturarDe), regraDoMes(regrasMes, 'dias_faturar', new Date(), diasFaturar))
 
   // Texto do prazo de solução: um só quando todas as OS do card têm o mesmo; senão a faixa.
   const prazoSolucaoTexto = useMemo(
@@ -969,7 +979,8 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
           { card: 'Em andamento', filtro: 'andamento', cor: 'border-t-indigo-600', barras: [
             { filtro: 'digitada_prazo', label: `Aguardando DAF — dentro do prazo (${prazoSolucaoTexto})`, cor: '#60a5fa', ...p('digitada', 'prazo') },
             { filtro: 'digitada_fora', label: 'Aguardando DAF — fora do prazo', cor: '#3730a3', ...p('digitada', 'fora') },
-            { filtro: 'aprovada', label: 'Aprovada', cor: '#0d9488', ...pivot.aprovada.total },
+            { filtro: 'aprovada_prazo', label: `Aprovada — no prazo de faturar (até ${faturarTexto})`, cor: '#2dd4bf', ...p('aprovada', 'prazo') },
+            { filtro: 'aprovada_fora', label: `Aprovada — fora do prazo de faturar (+ de ${faturarTexto})`, cor: '#0f766e', ...p('aprovada', 'fora') },
           ] },
           { card: 'Recusas', filtro: 'recusada', cor: 'border-t-rose-700', barras: [
             { filtro: 'recusada_prazo', label: `No prazo (até ${recusaTexto})`, cor: '#fb7185', ...p('recusada', 'prazo') },

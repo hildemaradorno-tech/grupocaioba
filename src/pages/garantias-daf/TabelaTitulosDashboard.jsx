@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { apiService } from '../../services/api'
+import { pendenciasGarantia, garantiaPorOs } from './pendenciasTitulo'
 
 // Tabela de títulos do Dashboard de Títulos a Receber — mesmas colunas, situação e ordenação da
 // tabela do Controle, só para consulta (sem a coluna Ações). Recebe as linhas já filtradas
@@ -15,7 +16,7 @@ const parseNFServico = (v) => {
 const ROTULO_SITUACAO = {
   os_nao_vinculado: 'OS não vinculado',
   faturamento_pendente: 'Faturamento pendente',
-  nf_nao_enviado: 'NF não enviado',
+  nf_nao_enviado: 'Pendente',
   aguardando_pagamento: 'Aguard. Pagto',
 }
 const COR_SITUACAO = {
@@ -77,13 +78,11 @@ export default function TabelaTitulosDashboard({ rows, filtrosEmpresa, filtroEmp
     const os = String(r.os_numero || '').trim()
     return envioMap.get(`${os}||${String(r.nota_fiscal || '').trim()}`) ?? envioMap.get(os) ?? null
   }, [envioMap])
-  const situacaoDe = useCallback((r) => {
-    const os = String(r.os_numero ?? '').trim()
-    if (!garantiasOsSet.has(os)) return 'os_nao_vinculado'
-    if (!historicoOsSet.has(os)) return 'faturamento_pendente'
-    if (!dataEnvioDe(r)) return 'nf_nao_enviado'
-    return 'aguardando_pagamento'
-  }, [garantiasOsSet, historicoOsSet, dataEnvioDe])
+  // Mesma regra do Controle (pendenciasTitulo.js): falta qualquer coisa = Pendente; completo e enviado = Aguard. Pagto
+  const garantiaDaOs = useMemo(() => garantiaPorOs(garantias), [garantias])
+  const situacaoDe = useCallback((r) => (
+    pendenciasGarantia(garantiaDaOs.get(String(r.os_numero ?? '').trim()) || null, !!dataEnvioDe(r)).length ? 'nf_nao_enviado' : 'aguardando_pagamento'
+  ), [garantiaDaOs, dataEnvioDe])
 
   const hojeISO = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
 

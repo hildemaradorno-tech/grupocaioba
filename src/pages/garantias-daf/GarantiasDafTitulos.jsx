@@ -2,13 +2,15 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
-  Search, RefreshCw, Loader2, Eye, X, ArrowDown, Receipt, XCircle, Link2, Link2Off, AlertTriangle, Info, Clock, Edit2, Settings, BookOpen,
+  Search, RefreshCw, Loader2, Eye, X, ArrowDown, Receipt, XCircle, Link2, Link2Off, AlertTriangle, Info, Clock, Edit2, Settings, BookOpen, FileText, ShieldCheck,
 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import MenuEngrenagem from '../../components/MenuEngrenagem'
 import { useAuth } from '../../context/AuthContext'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import EngrenagemRegras from './EngrenagemRegras'
+import { pendenciasGarantia } from './pendenciasTitulo'
+import { confirmar } from '../../components/AvisoGlobal'
 import { EVENTO_TIPOS_TITULO } from './TiposTituloModal'
 import { carregarRegrasMes, regraDoMes, textoFaixaDias } from './regrasGarantiasMes'
 import RegistroHistoricoPanel from './RegistroHistoricoPanel'
@@ -25,7 +27,7 @@ const parseNFServico = (v) => {
 const ROTULO_SITUACAO = {
   os_nao_vinculado: 'OS não vinculado',
   faturamento_pendente: 'Faturamento pendente',
-  nf_nao_enviado: 'NF não enviado',
+  nf_nao_enviado: 'Pendente',
   aguardando_pagamento: 'Aguard. Pagto',
 }
 const COR_SITUACAO = {
@@ -61,16 +63,21 @@ const COLUNAS_TITULOS = [
 // Mesmo modelo dos cards da aba Com Garantista (título, regra, quantidade e valor abaixo da barrinha).
 const ESTILO_CARD = {
   vencido:   { bg: 'bg-red-50',    border: 'border-red-200',    ring: 'ring-red-300',    icoBg: 'bg-red-100',    icoTxt: 'text-red-500',    numTxt: 'text-red-600',    labelTxt: 'text-red-400',    divider: 'border-red-100' },
-  venceHoje: { bg: 'bg-yellow-50', border: 'border-yellow-200', ring: 'ring-yellow-300', icoBg: 'bg-yellow-100', icoTxt: 'text-yellow-600', numTxt: 'text-yellow-700', labelTxt: 'text-yellow-600', divider: 'border-yellow-200' },
+  venceHoje: { bg: 'bg-sky-50',    border: 'border-sky-200',    ring: 'ring-sky-300',    icoBg: 'bg-sky-100',    icoTxt: 'text-sky-600',    numTxt: 'text-sky-700',    labelTxt: 'text-sky-600',    divider: 'border-sky-200' },
+  pendencia: { bg: 'bg-yellow-50', border: 'border-yellow-300', ring: 'ring-yellow-400', icoBg: 'bg-yellow-100', icoTxt: 'text-yellow-700', numTxt: 'text-yellow-800', labelTxt: 'text-yellow-700', divider: 'border-yellow-200' },
+  pendenciaFora: { bg: 'bg-orange-50', border: 'border-orange-300', ring: 'ring-orange-400', icoBg: 'bg-orange-100', icoTxt: 'text-orange-600', numTxt: 'text-orange-700', labelTxt: 'text-orange-600', divider: 'border-orange-200' },
   aVencer:   { bg: 'bg-green-50',  border: 'border-green-200',  ring: 'ring-green-300',  icoBg: 'bg-green-100',  icoTxt: 'text-green-600',  numTxt: 'text-green-700',  labelTxt: 'text-green-500',  divider: 'border-green-200' },
 }
 
-function CardTitulo({ icon: Icon, label, regra, qtd, valor, ativo, filtrado, onClick, st }) {
+// rodapeRows (opcional): linhas clicáveis abaixo da quantidade — [{ label, qtd, valor, ativo, onClick }]
+function CardTitulo({ icon: Icon, label, regra, qtd, valor, ativo, filtrado, onClick, st, rodapeRows }) {
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className={`rounded-lg border p-3 text-left transition-all hover:shadow-md w-full ${st.bg} ${st.border} ${ativo ? 'ring-2 ring-offset-1 ' + st.ring + ' shadow-md' : 'shadow-sm'}`}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() } }}
+      className={`cursor-pointer rounded-lg border p-3 text-left transition-all hover:shadow-md w-full ${st.bg} ${st.border} ${ativo ? 'ring-2 ring-offset-1 ' + st.ring + ' shadow-md' : 'shadow-sm'}`}
     >
       <div className="flex items-center gap-1.5 mb-2">
         <div className={`p-1 rounded ${st.icoBg}`}>
@@ -85,14 +92,26 @@ function CardTitulo({ icon: Icon, label, regra, qtd, valor, ativo, filtrado, onC
       <div className={`border-t ${st.divider} mt-2 pt-1.5`}>
         <p className={`text-[11px] font-bold ${st.numTxt}`}>Qtde Títulos {qtd}</p>
       </div>
-    </button>
+      {rodapeRows && (
+        <div className={`border-t ${st.divider} mt-2 pt-1.5 space-y-1`}>
+          {rodapeRows.map(r => (
+            <button key={r.label} type="button" onClick={e => { e.stopPropagation(); r.onClick() }}
+              title="Clique para filtrar a tabela só com estes títulos"
+              className={`w-full text-left rounded px-1.5 py-1 transition-colors ${r.ativo ? 'bg-white ring-1 ' + st.ring : 'hover:bg-white/70'}`}>
+              <span className={`block text-[10px] leading-tight ${st.labelTxt}`}>{r.label}</span>
+              <span className={`flex justify-between text-[10px] font-bold ${st.numTxt}`}><span>{r.qtd} títulos</span><span>{fmtMoeda(r.valor)}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
 export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) {
   // slotAcoes: espaço na linha das abas de Garantias DAF onde ficam os botões desta tela.
   const naLinhaDasAbas = (el) => (slotAcoes ? createPortal(el, slotAcoes) : el)
-  const { user, hasActionOrDefault } = useAuth()
+  const { user, hasActionOrDefault, hasPermission } = useAuth()
   // Empresas do usuário (inclusive em "Visualizar como"): filtra garantias e os títulos do RFN003.
   const { permiteNome, filtrosEmpresa } = useEmpresasGarantias()
   const canEditarTitulo = hasActionOrDefault('garantias-daf-titulos', 'editar')
@@ -264,16 +283,22 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
     return !!(envioMap.get(`${osKey}||${danfeKey}`) ?? envioMap.get(osKey) ?? null)
   }, [envioMap])
 
+  // Dias corridos pelo calendário (emitida ontem = 1, anteontem = 2), sem depender da hora do dia — antes de
+  // 11/12/2026 contava horas e, de manhã, a NF de anteontem ainda aparecia como 1 dia (no prazo)
   const diasDesdeEmissao = (r) => {
     if (!r.data_emissao) return null
-    return Math.floor((new Date() - new Date(r.data_emissao + 'T12:00:00')) / 86400000)
+    const hoje = new Date().toLocaleDateString('sv')
+    return Math.round((new Date(hoje + 'T12:00:00') - new Date(String(r.data_emissao).slice(0, 10) + 'T12:00:00')) / 86400000)
   }
 
   // Crítico: NF sem envio à fábrica e emitida há N dias ou mais (com base na data de Emissão).
   // N = "Dias para Envio da NF" (engrenagem → Títulos a Receber; gar_configuracoes.dias_nf_envio, padrão 4).
   // Regra do mês da emissão (gar_regras_mes); mês sem regra = geral.
   const nfEnvioDe = (r) => regraDoMes(regrasMes, 'dias_nf_envio', r.data_emissao, diasNfEnvio)
-  const ehCritico = (r) => !temEnvioTitulo(r) && (diasDesdeEmissao(r) ?? -1) >= nfEnvioDe(r)
+  // Pendências (11/12/2026): todo título cuja NF ainda não foi enviada à fábrica, sem esperar o prazo
+  const ehCritico = (r) => situacaoDeLinha(r) === 'nf_nao_enviado'
+  // Regra de envio (Envio da NF): 'prazo' = emitida há até N dias · 'fora' = mais de N dias (sem data de emissão = fora)
+  const prazoEnvioDe = (r) => { const d = diasDesdeEmissao(r); return d !== null && d <= nfEnvioDe(r) ? 'prazo' : 'fora' }
 
   // Vencido / Vence Hoje / A Vencer: pela Data de Vencimento comparada à data de hoje — não pela
   // coluna "Atr." do RFN003, que fica travada em 0 para títulos já vencidos (campo do Dealer.net
@@ -288,11 +313,16 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
   // status E/F); 3) NF enviada à fábrica; 4) com tudo OK, "Aguard. Pagto".
   const situacaoDeLinha = useCallback((r) => {
     const osKey = String(r.os_numero ?? '').trim()
-    if (!garantiasOsSet.has(osKey)) return 'os_nao_vinculado'
-    if (!historicoOsSet.has(osKey)) return 'faturamento_pendente'
-    if (!temEnvioTitulo(r)) return 'nf_nao_enviado'
-    return 'aguardando_pagamento'
-  }, [garantiasOsSet, historicoOsSet, temEnvioTitulo])
+    // (11/12/2026) Sem O.S. vinculada também é NF não enviado (não tem onde registrar o envio); a tabela mostra
+    // só "Pendente"; o Informar Envio e o Visualizar pedem para vincular a O.S. antes de prosseguir
+    // (11/12/2026) "Faturamento pendente" saiu: se há título, a NF foi emitida — fica em NF não enviado até o envio
+    // Pendente = falta qualquer coisa (O.S. vinculada, Nº/Data SG, NF ou envio); completo e enviado = Aguard. Pagto
+    return pendenciasDoTitulo(r).length ? 'nf_nao_enviado' : 'aguardando_pagamento'
+  }, [garantiasOsSet, temEnvioTitulo, garantiaIdByOS, garantiaById]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pendenciasDoTitulo = (r) => {
+    const id = garantiaIdByOS.get(String(r.os_numero ?? '').trim())
+    return pendenciasGarantia(id ? garantiaById.get(id) : null, temEnvioTitulo(r))
+  }
 
   // Aplica somente os filtros de base (tipo cadastrado, empresa, período, busca) — usado para os
   // cards de alerta, que devem refletir contagens absolutas independentes dos filtros de situação.
@@ -319,7 +349,8 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
   const aplicarFiltrosComuns = useCallback((rows) => {
     let out = aplicarFiltrosBase(rows)
     if (filtroSituacao) out = out.filter(r => situacaoDeLinha(r) === filtroSituacao)
-    if (filtroCritico) out = out.filter(ehCritico)
+    // filtroCritico: true = todas as pendências · 'prazo' / 'fora' = pela regra de envio
+    if (filtroCritico) out = out.filter(r => ehCritico(r) && (filtroCritico === true || prazoEnvioDe(r) === filtroCritico))
     if (filtroCardSemVinculo) out = out.filter(r => !garantiasOsSet.has(String(r.os_numero ?? '').trim()))
     if (filtroCardVencido) out = out.filter(ehVencido)
     if (filtroCardVenceHoje) out = out.filter(ehVenceHoje)
@@ -338,7 +369,8 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
     [titulosRows, aplicarFiltrosBase]
   )
   const grpNfCritica = useMemo(() => baseAlerta.filter(ehCritico), [baseAlerta, diasNfEnvio, regrasMes, temEnvioTitulo]) // eslint-disable-line react-hooks/exhaustive-deps
-  const nfEnvioTexto = textoFaixaDias(baseAlerta.filter(r => r.data_emissao).map(nfEnvioDe), regraDoMes(regrasMes, 'dias_nf_envio', new Date(), diasNfEnvio))
+  // Texto dos cards: o prazo em vigor neste mês (NF antigas usam o prazo do mês delas, mas já estão fora do prazo)
+  const nfEnvioTexto = textoFaixaDias([], regraDoMes(regrasMes, 'dias_nf_envio', new Date(), diasNfEnvio))
   // Títulos cuja OS ainda não está vinculada (cadastrada) em Histórico de O.S.
   const grpNaoVinculado = useMemo(
     () => baseAlerta.filter(r => !garantiasOsSet.has(String(r.os_numero ?? '').trim())),
@@ -399,7 +431,11 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
   const valorGrpVenceHoje = useMemo(() => grpVenceHoje.reduce((s, r) => s + (r.saldo || 0), 0), [grpVenceHoje])
   const valorGrpAVencer = useMemo(() => grpAVencer.reduce((s, r) => s + (r.saldo || 0), 0), [grpAVencer])
 
-  const toggleFiltroCritico = () => setFiltroCritico(v => !v)
+  const toggleFiltroCritico = () => setFiltroCritico(v => (v === true ? false : true))
+  const toggleFiltroPrazoEnvio = (s) => setFiltroCritico(v => (v === s ? false : s))
+  const pendPrazo = grpNfCritica.filter(r => prazoEnvioDe(r) === 'prazo')
+  const pendFora = grpNfCritica.filter(r => prazoEnvioDe(r) === 'fora')
+  const somaSaldo = (l) => l.reduce((s, r) => s + (r.saldo || 0), 0)
   const toggleFiltroNaoVinculado = () => setFiltroCardSemVinculo(v => !v)
   // Vencidos/Vence Hoje/A Vencer são mutuamente exclusivos — ativar um desativa os outros dois.
   const toggleFiltroVencido = () => {
@@ -443,10 +479,32 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
   // ── Edição de observações do título (gar_titulos_observacoes) ──────────
   const [modalEditarTitulo, setModalEditarTitulo] = useState(null) // linha do título sendo editado
 
-  const abrirEdicaoTitulo = (row) => setModalEditarTitulo(row)
+  // Título sem O.S. no portal: o OK do aviso leva para Histórico de O.S. → Importar O.S. Faturadas já buscando a O.S.
+  const podeImportarOS = hasPermission('garantias-daf-historicodeos') && hasActionOrDefault('garantias-daf-historicodeos', 'importar')
+  const vincularOS = async (os, titulo) => {
+    const texto = `Vincule a O.S. antes de prosseguir.\n\nA O.S. ${os || ''} deste título ainda não está cadastrada no portal.`
+    if (!podeImportarOS) {
+      alert(`${texto} Peça a quem tem acesso ao Histórico de O.S. para importá-la (Importar O.S. Faturadas) e depois volte em Informar Envio.`)
+      return
+    }
+    if (await confirmar(`${texto}\n\nClique em OK para abrir o Histórico de O.S. → Importar O.S. Faturadas já buscando a O.S. ${os || ''}. Depois de importar, volte aqui em Informar Envio para buscar a NF e informar o envio à fábrica.`)) {
+      // Período do Importar já com a data de criação da O.S. (ROF001_OSAberta_Excel) até a emissão da NF: só abre os
+      // arquivos de faturamento desses anos. Sem a data da O.S., do começo do ano anterior à emissão.
+      const ate = titulo?.data_emissao || new Date().toLocaleDateString('sv')
+      let de = `${Number(ate.slice(0, 4)) - 1}-01-01`
+      try {
+        const r = await fetch(`${BACKEND_URL}/api/garantias/sharepoint/os-criacao?os=${encodeURIComponent(os || '')}`)
+        const lista = r.ok ? (await r.json()).rows || [] : []
+        const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
+        const achou = lista.find(x => norm(x.empresa_nome) === norm(titulo?.empresa)) || lista[0]
+        if (achou?.data_criacao && achou.data_criacao <= ate) de = achou.data_criacao
+      } catch { /* segue com o período padrão */ }
+      navigate(`/bi/garantias-daf?aba=historico&modo=controle&importar_os=${encodeURIComponent(os || '')}&de=${de}&ate=${ate}`)
+    }
+  }
+  const [abaVisualizar, setAbaVisualizar] = useState('titulo') // Título | O.S. | Garantia
+  const abrirEdicaoTitulo = (row) => { setAbaVisualizar('titulo'); setModalEditarTitulo(row) }
 
-  // ── Visualização da OS/Garantia vinculada, sem sair da tela de Títulos ──
-  const [modalVisualizarOS, setModalVisualizarOS] = useState(null) // garantia (gar_garantias) sendo visualizada
 
   return (
     <div className="space-y-5 max-w-screen-2xl">
@@ -480,42 +538,16 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
 
       {/* ── CARDS: PENDÊNCIAS + VENCIDOS + VENCE HOJE + A VENCER + RESUMO GERAL ── */}
       {/* Colunas = cards visíveis, para a linha ocupar toda a largura mesmo quando algum card não aparece */}
-      <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${[grpNaoVinculado.length > 0 || grpNfCritica.length > 0, grpVencidos.length > 0, true, grpAVencer.length > 0, true].filter(Boolean).length}, minmax(0, 1fr))` }}>
-        {(grpNaoVinculado.length > 0 || grpNfCritica.length > 0) && (
-          <div className="text-left rounded-lg border p-4 shadow-sm bg-slate-100 border-slate-300">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <div className="p-1 rounded bg-slate-200"><AlertTriangle className="h-3.5 w-3.5 text-slate-600" /></div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Pendências</p>
-              </div>
-              {filtrosComunsAtivos && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[9px] font-bold">filtrado</span>}
-            </div>
-            <button
-              type="button"
-              onClick={toggleFiltroNaoVinculado}
-              className={`w-full text-left rounded-md px-2 py-1.5 mb-1.5 transition-all hover:bg-slate-200 ${filtroCardSemVinculo ? 'bg-slate-200 ring-2 ring-slate-400' : ''}`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Link2Off className="h-3 w-3 text-slate-500 shrink-0" />
-                <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Sem OS vinculada</span>
-              </div>
-              <p className="text-xs font-bold text-slate-800 leading-tight">{fmtMoeda(valorGrpNaoVinculado)}</p>
-              <p className="text-[10px] font-semibold text-slate-600">Qtde Títulos {grpNaoVinculado.length}</p>
-            </button>
-            <button
-              type="button"
-              onClick={toggleFiltroCritico}
-              className={`w-full text-left rounded-md px-2 py-1.5 transition-all hover:bg-slate-200 ${filtroCritico ? 'bg-slate-200 ring-2 ring-slate-400' : ''}`}
-              title={`NF sem envio à fábrica (Emissão ≥ ${nfEnvioTexto})`}
-            >
-              <div className="flex items-center gap-1.5">
-                <ArrowDown className="h-3 w-3 text-slate-500 shrink-0" />
-                <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">NF sem envio</span>
-              </div>
-              <p className="text-xs font-bold text-slate-800 leading-tight">{fmtMoeda(valorGrpNfCritica)}</p>
-              <p className="text-[10px] font-semibold text-slate-600">Qtde Títulos {grpNfCritica.length}</p>
-            </button>
-          </div>
+      <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${[pendPrazo.length > 0, pendFora.length > 0, grpVencidos.length > 0, true, grpAVencer.length > 0, true].filter(Boolean).length}, minmax(0, 1fr))` }}>
+        {/* Pendências: todos os títulos que ainda não estão completos e enviados (pendenciasTitulo.js), separados pela
+            regra de envio da NF — cada linha filtra a tabela */}
+        {pendPrazo.length > 0 && (
+          <CardTitulo icon={AlertTriangle} label="Pendências" regra={`No prazo · até ${nfEnvioTexto}`} qtd={pendPrazo.length}
+            valor={somaSaldo(pendPrazo)} ativo={filtroCritico === 'prazo'} filtrado={filtrosComunsAtivos} onClick={() => toggleFiltroPrazoEnvio('prazo')} st={ESTILO_CARD.pendencia} />
+        )}
+        {pendFora.length > 0 && (
+          <CardTitulo icon={AlertTriangle} label="Pendências" regra={`Fora do prazo · + de ${nfEnvioTexto}`} qtd={pendFora.length}
+            valor={somaSaldo(pendFora)} ativo={filtroCritico === 'fora'} filtrado={filtrosComunsAtivos} onClick={() => toggleFiltroPrazoEnvio('fora')} st={ESTILO_CARD.pendenciaFora} />
         )}
 
         {grpVencidos.length > 0 && (
@@ -535,23 +567,23 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
           type="button"
           onClick={limparFiltrosCards}
           title={algumCardFiltroAtivo ? 'Limpar filtro do card selecionado' : undefined}
-          className={`text-left rounded-lg border p-4 shadow-sm transition-all bg-indigo-50 border-indigo-200 ${algumCardFiltroAtivo ? 'hover:shadow-md hover:bg-indigo-100 cursor-pointer' : 'cursor-default'}`}
+          className={`text-left rounded-lg border p-4 shadow-sm transition-all bg-[#1a4d8f] border-[#1a4d8f] ${algumCardFiltroAtivo ? 'hover:shadow-md hover:bg-[#163f75] cursor-pointer' : 'cursor-default'}`}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
-              <div className="p-1 rounded bg-indigo-100"><Receipt className="h-3.5 w-3.5 text-indigo-600" /></div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-500">Resumo Geral</p>
+              <div className="p-1 rounded bg-white/15"><Receipt className="h-3.5 w-3.5 text-white" /></div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-white/80">Resumo Geral</p>
             </div>
             {algumCardFiltroAtivo && (
-              <span className="flex items-center gap-1 px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded text-[9px] font-bold">
+              <span className="flex items-center gap-1 px-1.5 py-0.5 bg-white/20 text-white rounded text-[9px] font-bold">
                 <X className="h-2.5 w-2.5" /> limpar
               </span>
             )}
           </div>
           {/* Saldo em destaque, depois a quantidade (mesmo modelo dos outros cards) */}
-          <p className="text-base font-bold text-indigo-900 leading-none whitespace-nowrap">{fmtMoeda(totalSaldo)}</p>
-          <div className="border-t border-indigo-200 mt-2 pt-1.5">
-            <p className="text-[11px] font-bold text-indigo-900">Qtde Títulos {titulosFiltrados.length}</p>
+          <p className="text-base font-bold text-white leading-none whitespace-nowrap">{fmtMoeda(totalSaldo)}</p>
+          <div className="border-t border-white/20 mt-2 pt-1.5">
+            <p className="text-[11px] font-bold text-white">Qtde Títulos {titulosFiltrados.length}</p>
           </div>
         </button>
       </div>
@@ -655,17 +687,9 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
             className={`whitespace-nowrap px-2.5 py-1 text-[11px] font-bold rounded-full border transition-colors ${!filtroSituacao ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'}`}
           >Todos</button>
           <button type="button"
-            onClick={() => toggleFiltroSituacao('os_nao_vinculado')}
-            className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full border transition-colors ${filtroSituacao === 'os_nao_vinculado' ? 'bg-orange-600 text-white border-orange-600' : 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'}`}
-          ><Link2Off className="h-3 w-3" /> OS não vinculado</button>
-          <button type="button"
-            onClick={() => toggleFiltroSituacao('faturamento_pendente')}
-            className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full border transition-colors ${filtroSituacao === 'faturamento_pendente' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'}`}
-          ><Receipt className="h-3 w-3" /> Faturamento pendente</button>
-          <button type="button"
             onClick={() => toggleFiltroSituacao('nf_nao_enviado')}
             className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full border transition-colors ${filtroSituacao === 'nf_nao_enviado' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'}`}
-          ><ArrowDown className="h-3 w-3" /> NF não enviado</button>
+          ><ArrowDown className="h-3 w-3" /> Pendente</button>
           <button type="button"
             onClick={() => toggleFiltroSituacao('aguardando_pagamento')}
             className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-full border transition-colors ${filtroSituacao === 'aguardando_pagamento' ? 'bg-blue-600 text-white border-blue-600' : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'}`}
@@ -718,21 +742,15 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
                 const corSituacao = COR_SITUACAO[sitKey]
                 const irParaOS = () => {
                   if (garantiaId) navigate(`/garantias-daf/${garantiaId}`, { state: { from: '/garantias-daf-titulos' } })
-                  else alert(`A OS ${osKey || ''} deste título ainda não está cadastrada no sistema.`)
-                }
-                const abrirVisualizarOS = () => {
-                  if (!garantiaId) { alert(`A OS ${osKey || ''} deste título ainda não está cadastrada no sistema.`); return }
-                  const g = garantiaById.get(garantiaId)
-                  if (g) setModalVisualizarOS(g)
+                  else vincularOS(osKey, r)
                 }
                 return (
                   <tr key={i} className={`transition-colors hover:bg-slate-50/70 ${atrasado ? 'bg-red-50/30' : ''}`}>
                     <td className="p-3">
                       <div className="flex justify-center">
                         <MenuEngrenagem compacto itens={[
-                          canEditarGarantia && { icon: Edit2, cor: 'text-blue-600', titulo: 'Editar Faturamento', descricao: 'Vincular OS e informar envio à fábrica', onClick: irParaOS },
-                          { icon: Eye, cor: titulosComObsSet.has(r.nro_titulo) ? 'text-indigo-600' : 'text-slate-500', titulo: 'Visualizar título', descricao: titulosComObsSet.has(r.nro_titulo) ? 'Informações do título (tem observações)' : 'Informações do título', onClick: () => abrirEdicaoTitulo({ ...r, _dataEnvio: dataEnvio }) },
-                          { icon: Receipt, cor: 'text-indigo-600', titulo: 'Visualizar OS e Garantia', descricao: 'Abertura, Análise e Faturamento da OS vinculada', onClick: abrirVisualizarOS },
+                          canEditarGarantia && { icon: Edit2, cor: 'text-blue-600', titulo: 'Informar Envio', descricao: 'Vincular OS, buscar a NF e informar o envio à fábrica', onClick: irParaOS },
+                          { icon: Eye, cor: titulosComObsSet.has(r.nro_titulo) ? 'text-indigo-600' : 'text-slate-500', titulo: 'Visualizar', descricao: titulosComObsSet.has(r.nro_titulo) ? 'Título, O.S. e Garantia (o título tem observações)' : 'Título, O.S. e Garantia', onClick: () => abrirEdicaoTitulo({ ...r, _dataEnvio: dataEnvio }) },
                         ]} />
                       </div>
                     </td>
@@ -775,7 +793,7 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
         )}
       </div>
 
-      {/* Modal Editar Título */}
+      {/* Modal Visualizar (11/12/2026) — uma janela só, com as abas Título, O.S. e Garantia */}
       {modalEditarTitulo && (() => {
         const t = modalEditarTitulo
         const osKey = String(t.os_numero ?? '').trim()
@@ -803,72 +821,15 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
           { label: 'Valor',            valor: t.valor > 0 ? fmtMoeda(t.valor) : '—' },
           { label: 'Saldo',            valor: t.saldo > 0 ? fmtMoeda(t.saldo) : '—' },
         ]
-        return (
-          <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg border border-slate-200 w-[640px] max-h-[85vh] shadow-xl overflow-hidden flex flex-col">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
-                <h3 className="text-sm font-bold text-slate-900">Título a Receber</h3>
-                <button onClick={() => setModalEditarTitulo(null)} className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="p-5 space-y-4 overflow-y-auto">
-                <div className="flex items-center gap-4 text-xs text-slate-500">
-                  <span>Título: <strong className="text-slate-800 font-mono">{t.nro_titulo}</strong></span>
-                  <span>OS: <strong className="text-slate-800 font-mono">{t.os_numero || '—'}</strong></span>
-                </div>
-                {garantiaId ? (
-                  <div className="flex items-center gap-1.5 text-[11px] text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-md px-2.5 py-1.5">
-                    <Link2 className="h-3 w-3 shrink-0" />
-                    Vinculado a OS em Histórico de O.S. — as observações também aparecem lá.
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-[11px] text-orange-600 bg-orange-50 border border-orange-200 rounded-md px-2.5 py-1.5">
-                    <Link2Off className="h-3 w-3 shrink-0" />
-                    Sem vínculo com OS — vincule a OS {osKey || 'deste título'} em Histórico de O.S. antes de adicionar observações. Toda informação do título deve estar gravada na OS.
-                  </div>
-                )}
-                <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
-                  {campos.map(({ label, valor, span, destaque }) => (
-                    <div key={label} className={span ? 'col-span-3' : ''}>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
-                      <p className={`text-xs font-semibold truncate ${destaque ? 'text-red-600' : 'text-slate-700'}`} title={valor || ''}>{valor || '—'}</p>
-                    </div>
-                  ))}
-                </div>
-                {t.observacao && (
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Observação do Arquivo (RFN003)</label>
-                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">{t.observacao}</p>
-                  </div>
-                )}
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Observações</label>
-                  <RegistroHistoricoPanel
-                    itens={titulosObs.filter(o => o.nro_titulo === t.nro_titulo)}
-                    podeEditar={canEditarTitulo}
-                    bloqueado={!garantiaId}
-                    bloqueadoMsg="Vincule este título a uma OS em Histórico de O.S. antes de adicionar observações."
-                    placeholder="Adicionar nova observação..."
-                    onCreate={(texto) => apiService.createTituloObservacao(t.nro_titulo, texto, user?.email).then(loadTitulosObs)}
-                    onUpdate={(id, texto) => apiService.updateTituloObservacao(id, texto, user?.email).then(loadTitulosObs)}
-                    onDelete={(id) => apiService.deleteTituloObservacao(id).then(loadTitulosObs)}
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 px-4 py-3 bg-slate-50 border-t border-slate-100 shrink-0">
-                <button onClick={() => setModalEditarTitulo(null)} className="px-4 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">Fechar</button>
-              </div>
-            </div>
+        const g = garantiaId ? garantiaById.get(garantiaId) : null
+        const semVinculo = (
+          <div className="flex items-center gap-1.5 text-[11px] text-orange-600 bg-orange-50 border border-orange-200 rounded-md px-2.5 py-2">
+            <Link2Off className="h-3 w-3 shrink-0" />
+            Sem vínculo com O.S. — vincule a O.S. {osKey || 'deste título'} antes (Histórico de O.S. → Importar O.S. Faturadas).
           </div>
         )
-      })()}
-
-      {/* Modal Visualizar OS e Garantia — mesmo padrão do modal de Título, sem sair da tela */}
-      {modalVisualizarOS && (() => {
-        const g = modalVisualizarOS
-        const valorTotal = Number(g.valor_pecas || 0) + Number(g.valor_servicos || 0)
-        const camposAbertura = [
+        const valorTotal = g ? Number(g.valor_pecas || 0) + Number(g.valor_servicos || 0) : 0
+                const camposAbertura = !g ? [] : [
           { label: 'Empresa',            valor: g.empresa_nome },
           { label: 'Consultor',          valor: g.consultor_nome },
           { label: 'Tipo de OS',         valor: g.tipo_garantia_descricao || g.tipo_os_sigla },
@@ -882,7 +843,7 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
           { label: 'Valor Serviços',     valor: g.valor_servicos > 0 ? fmtMoeda(g.valor_servicos) : '—' },
           { label: 'Valor Total',        valor: valorTotal > 0 ? fmtMoeda(valorTotal) : '—' },
         ]
-        const camposAnalise = [
+        const camposAnalise = !g ? [] : [
           { label: 'Status',                valor: g.status_codigo },
           { label: 'Data Final Avaliação',  valor: fmtData(g.data_final_avaliacao) },
           { label: 'SG Reapresentada',      valor: g.sg_reapresentada === 'S' ? 'Sim' : 'Não' },
@@ -894,75 +855,139 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
           { label: 'Nº NF Envio de Peça',   valor: g.nf_peca_numero },
           { label: 'Data NF Envio de Peça', valor: fmtData(g.nf_peca_data) },
         ]
-        const camposFaturamento = [
+        const camposFaturamento = !g ? [] : [
           { label: 'Nº NF',              valor: g.numero_nf },
           { label: 'Emissão NF',         valor: fmtData(g.data_emissao_nf) },
           { label: 'Envio Fábrica',      valor: fmtData(g.data_envio_fabrica) },
+        ]
+        const ABAS_VIS = [
+          { key: 'titulo', label: 'Título', icon: Receipt },
+          { key: 'os', label: 'O.S.', icon: FileText },
+          { key: 'garantia', label: 'Garantia', icon: ShieldCheck },
         ]
         return (
           <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
             <div className="bg-white rounded-lg border border-slate-200 w-[640px] max-h-[85vh] shadow-xl overflow-hidden flex flex-col">
               <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
-                <h3 className="text-sm font-bold text-slate-900">Ordem de Serviço e Garantia — OS {g.numero_os}</h3>
-                <button onClick={() => setModalVisualizarOS(null)} className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors">
+                <h3 className="text-sm font-bold text-slate-900">Visualizar — Título {t.nro_titulo} · O.S. {t.os_numero || '—'}</h3>
+                <button onClick={() => setModalEditarTitulo(null)} className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors">
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              <div className="flex items-center gap-1 px-4 pt-3 border-b border-slate-100 shrink-0">
+                {ABAS_VIS.map(a => (
+                  <button key={a.key} type="button" onClick={() => setAbaVisualizar(a.key)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 -mb-px border-b-2 text-xs font-semibold transition-colors ${
+                      abaVisualizar === a.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+                    <a.icon className="h-3.5 w-3.5" /> {a.label}
+                  </button>
+                ))}
+              </div>
               <div className="p-5 space-y-4 overflow-y-auto">
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">1 — Abertura</p>
-                  <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
-                    {camposAbertura.map(({ label, valor, span }) => (
-                      <div key={label} className={span ? 'col-span-3' : ''}>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
-                        <p className="text-xs font-semibold text-slate-700 truncate" title={valor || ''}>{valor || '—'}</p>
-                      </div>
-                    ))}
+                {abaVisualizar === 'titulo' && (<>
+                  <div className="flex items-center gap-4 text-xs text-slate-500">
+                    <span>Título: <strong className="text-slate-800 font-mono">{t.nro_titulo}</strong></span>
+                    <span>OS: <strong className="text-slate-800 font-mono">{t.os_numero || '—'}</strong></span>
                   </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">2 — Análise</p>
-                  <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
-                    {camposAnalise.map(({ label, valor, span }) => (
-                      <div key={label} className={span ? 'col-span-3' : ''}>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
-                        <p className="text-xs font-semibold text-slate-700 truncate" title={valor || ''}>{valor || '—'}</p>
-                      </div>
-                    ))}
-                  </div>
-                  {g.observacoes && (
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Informações (Aguardando Material)</label>
-                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">{g.observacoes}</p>
+                  {garantiaId ? (
+                    <div className="flex items-center gap-1.5 text-[11px] text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-md px-2.5 py-1.5">
+                      <Link2 className="h-3 w-3 shrink-0" />
+                      Vinculado a OS em Histórico de O.S. — as observações também aparecem lá.
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[11px] text-orange-600 bg-orange-50 border border-orange-200 rounded-md px-2.5 py-1.5">
+                      <Link2Off className="h-3 w-3 shrink-0" />
+                      Sem vínculo com OS — vincule a OS {osKey || 'deste título'} em Histórico de O.S. antes de adicionar observações. Toda informação do título deve estar gravada na OS.
                     </div>
                   )}
-                  {g.resposta_shc && (
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Resposta SHC</label>
-                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">{g.resposta_shc}</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">3 — Faturamento</p>
                   <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
-                    {camposFaturamento.map(({ label, valor, span }) => (
+                    {campos.map(({ label, valor, span, destaque }) => (
                       <div key={label} className={span ? 'col-span-3' : ''}>
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
-                        <p className="text-xs font-semibold text-slate-700 truncate" title={valor || ''}>{valor || '—'}</p>
+                        <p className={`text-xs font-semibold truncate ${destaque ? 'text-red-600' : 'text-slate-700'}`} title={valor || ''}>{valor || '—'}</p>
                       </div>
                     ))}
                   </div>
-                </div>
+                  {t.observacao && (
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Observação do Arquivo (RFN003)</label>
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">{t.observacao}</p>
+                    </div>
+                  )}
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Observações</label>
+                    <RegistroHistoricoPanel
+                      itens={titulosObs.filter(o => o.nro_titulo === t.nro_titulo)}
+                      podeEditar={canEditarTitulo}
+                      bloqueado={!garantiaId}
+                      bloqueadoMsg="Vincule este título a uma OS em Histórico de O.S. antes de adicionar observações."
+                      placeholder="Adicionar nova observação..."
+                      onCreate={(texto) => apiService.createTituloObservacao(t.nro_titulo, texto, user?.email).then(loadTitulosObs)}
+                      onUpdate={(id, texto) => apiService.updateTituloObservacao(id, texto, user?.email).then(loadTitulosObs)}
+                      onDelete={(id) => apiService.deleteTituloObservacao(id).then(loadTitulosObs)}
+                    />
+                  </div>
+                </>)}
+                {abaVisualizar === 'os' && (g ? (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">1 — Abertura</p>
+                    <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
+                      {camposAbertura.map(({ label, valor, span }) => (
+                        <div key={label} className={span ? 'col-span-3' : ''}>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
+                          <p className="text-xs font-semibold text-slate-700 truncate" title={valor || ''}>{valor || '—'}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                ) : semVinculo)}
+                {abaVisualizar === 'garantia' && (g ? (<>
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">2 — Análise</p>
+                    <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
+                      {camposAnalise.map(({ label, valor, span }) => (
+                        <div key={label} className={span ? 'col-span-3' : ''}>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
+                          <p className="text-xs font-semibold text-slate-700 truncate" title={valor || ''}>{valor || '—'}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {g.observacoes && (
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Informações (Aguardando Material)</label>
+                        <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">{g.observacoes}</p>
+                      </div>
+                    )}
+                    {g.resposta_shc && (
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block">Resposta SHC</label>
+                        <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">{g.resposta_shc}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">3 — Faturamento</p>
+                    <div className="grid grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-100 rounded-lg px-4 py-3">
+                      {camposFaturamento.map(({ label, valor, span }) => (
+                        <div key={label} className={span ? 'col-span-3' : ''}>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
+                          <p className="text-xs font-semibold text-slate-700 truncate" title={valor || ''}>{valor || '—'}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>) : semVinculo)}
               </div>
               <div className="flex justify-end gap-2 px-4 py-3 bg-slate-50 border-t border-slate-100 shrink-0">
-                <button
-                  onClick={() => navigate(`/garantias-daf/${g.id}`, { state: { from: '/garantias-daf-titulos' } })}
-                  className="px-4 py-1.5 rounded-md text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition-colors"
-                >Abrir tela completa</button>
-                <button onClick={() => setModalVisualizarOS(null)} className="px-4 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">Fechar</button>
+                {g && (
+                  <button
+                    onClick={() => navigate(`/garantias-daf/${g.id}`, { state: { from: '/garantias-daf-titulos' } })}
+                    className="px-4 py-1.5 rounded-md text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition-colors"
+                  >Abrir tela completa</button>
+                )}
+                <button onClick={() => setModalEditarTitulo(null)} className="px-4 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200/60 transition-colors">Fechar</button>
               </div>
             </div>
           </div>

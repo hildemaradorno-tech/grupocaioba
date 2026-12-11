@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen, Settings, Activity, FileText, DollarSign, Receipt, Edit2, ListChecks, Database, Loader2,
-  RefreshCw, Eye, BarChart2, ClipboardList, Search, AlertTriangle, FileSignature, Target,
+  RefreshCw, Eye, BarChart2, ClipboardList, Search, AlertTriangle, FileSignature, Target, Factory,
 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { anoMesDe, carregarRegrasMes, prazosDoMes } from './regrasGarantiasMes'
+import { ITENS_REGRAS_FABRICA, CHECKLIST_SHC, regrasFabricaDe, fmtMoedaBR } from './regrasFabrica'
 
 const SECOES = [
   { id: 'visao-geral',  label: 'Visão geral',               icon: BookOpen },
   { id: 'regras',       label: 'Regras do Sistema',         icon: Settings },
+  { id: 'fabrica',      label: 'Regras da Fábrica',         icon: Factory },
   { id: 'editar',       label: 'Editar Garantia',           icon: Edit2 },
   { id: 'historico',    label: 'Histórico de O.S.',         icon: Receipt },
   { id: 'receber',      label: 'Títulos a Receber',         icon: DollarSign },
@@ -138,6 +140,7 @@ export default function GarantiasDafManual() {
   const diasOficina = cfg?.dias_oficina ?? 14
   const diasMecanico = cfg?.dias_encerrar_mecanico ?? 2
   const diasRecusa = cfg?.dias_recusa ?? 15
+  const diasFaturar = cfg?.dias_faturar ?? 2
   const diasNfEnvio = cfg?.dias_nf_envio ?? 4
   const diasCorAmarelo = cfg?.dias_cor_amarelo ?? 20
   const diasCorVermelho = cfg?.dias_cor_vermelho ?? 30
@@ -290,6 +293,17 @@ export default function GarantiasDafManual() {
                     </table>
                   </div>
                 </Sub>
+                <Sub titulo="Card - Aprovada">
+                  <p>Prazo neste mês: <Valor>{diasFaturar} dia{diasFaturar === 1 ? '' : 's'}</Valor></p>
+                  <p>
+                    Garantias em <strong>FA — Financeiro APROVADO</strong>, aguardando o faturamento. Contado a partir do <strong>dia em que a
+                    garantia foi aprovada</strong> (virou FA no histórico de status):
+                  </p>
+                  <ul className="space-y-1 pl-1">
+                    <li>• <strong>No prazo</strong>: até <Valor>{diasFaturar} dia{diasFaturar === 1 ? '' : 's'}</Valor></li>
+                    <li>• <strong>Fora do prazo</strong>: a partir de <Valor>{diasFaturar + 1} dias</Valor> — são as que contam no KPI Aprovada sem Faturamento da Matriz.</li>
+                  </ul>
+                </Sub>
                 <Sub titulo="Card - Recusas">
                   <p>Prazo neste mês: <Valor>{diasRecusa} dia{diasRecusa === 1 ? '' : 's'}</Valor></p>
                   <p>
@@ -332,6 +346,34 @@ export default function GarantiasDafManual() {
             )}
           </Secao>
 
+          <Secao id="fabrica" icon={Factory} titulo="Regras da Fábrica">
+            <p>
+              Limites da DAF, do Guia de Bolso do Concessionário 2026. Ficam em <Btn icon={Settings}>Engrenagem</Btn> → <strong>Regras da Fábrica</strong>,
+              com um valor só para cada regra (não mudam por mês). As Regras do Sistema acima são as metas internas, mais curtas:
+              passar da meta é atraso; passar do limite da fábrica é risco de perder o valor da garantia.
+            </p>
+            {(() => {
+              const rf = regrasFabricaDe(cfg)
+              return (
+                <Itens itens={ITENS_REGRAS_FABRICA.map(it => [
+                  it.titulo,
+                  <>{it.tipo === 'valor' ? <Valor>{fmtMoedaBR(rf[it.campo])}</Valor> : <Valor>{rf[it.campo]} dias</Valor>} {it.regra}. {it.onde}.</>,
+                ])} />
+              )
+            })()}
+            <Sub titulo="Avisos nas telas">
+              <Itens itens={[
+                ['Com Garantista', 'aviso laranja "O.S. fora do prazo da DAF" (sem lançar no SHC, sem documentos fiscais depois da aprovação, sem reapresentar depois da recusa) e aviso amarelo das O.S. acima do valor de pré-autorização. Clique no aviso para filtrar a tabela; na coluna Total aparecem as marcas Prazo DAF e Pré-aut.'],
+                ['Na Oficina', 'aviso amarelo das O.S. na oficina acima do valor de pré-autorização (peça a pré-autorização antes de executar) e a marca Pré-aut. na coluna Total.'],
+                ['Histórico de O.S.', 'avisos "peças em guarda" e "prazo de guarda cumprido" e a coluna Descartar peças a partir de (fim do reparo + prazo de guarda).'],
+              ]} />
+            </Sub>
+            <Sub titulo="Antes de lançar no SHC (aba Análise)">
+              <p>Para informar um Nº SG novo é preciso marcar os 5 itens da conferência. Garantias que já têm Nº SG gravado não são bloqueadas.</p>
+              <Itens itens={CHECKLIST_SHC.map(i => [i.texto, i.detalhe + '.'])} />
+            </Sub>
+          </Secao>
+
           <Secao id="editar" icon={Edit2} titulo="Editar Garantia">
             <p>
               No topo ficam O.S., empresa e tipo de O.S.. A edição é dividida em etapas — clique na etapa ou use os botões de avançar/voltar.
@@ -340,7 +382,7 @@ export default function GarantiasDafManual() {
             <Itens itens={[
               ['Abertura', 'empresa, consultor, tipo de O.S., Nº O.S., proprietário, chassi, datas de abertura/fechamento e valores de peças e serviços.'],
               ['Análise', 'Solicitação de Garantia (Nº SG e Data SG — obrigatórios para salvar), Nova Garantia ou Garantia Reapresentada (com Nº SG e data da reapresentação), status, Data Final Avaliação (liberada só para FA, FR e Z), NF de envio de peça, informações de material aguardado (status W), Motivo da Recusa e Resposta SHC (status FR) e as respostas da concessionária.'],
-              ['Faturamento', 'no topo ficam os botões "Nota de Débito" (só quando a garantia é aberta por Editar Faturamento, em Títulos a Receber), "Limpar NFs" e "Buscar Faturamento" (traz NFs, emissão e valores do ROF017). Abaixo, a tabela Notas Fiscais Emitidas (Tipo Doc., RPS, NFSe, Faturamento, valores de produto e serviço e Total) com o quadro Envio para Fábrica (Data de Envio) ao lado; depois Título a Receber (Nº título, lançamento e vencimento) e Observações do Título.'],
+              ['Faturamento', 'no topo ficam os botões "Nota de Débito" (só quando a garantia é aberta por Informar Envio, em Títulos a Receber), "Limpar NFs" e "Buscar Faturamento" (traz NFs, emissão e valores do ROF017). Abaixo, a tabela Notas Fiscais Emitidas (Tipo Doc., RPS, NFSe, Faturamento, valores de produto e serviço e Total) com o quadro Envio para Fábrica (Data de Envio) ao lado; depois Título a Receber (Nº título, lançamento e vencimento) e Observações do Título.'],
               ['Recusado', 'aparece somente com status FR: resumo do processamento/análise e do faturamento e o Plano de Ação — Direção (Ação Tomada: Débito Interno - Serviços, Débito Interno - Comercial ou Recurso junto à DAF; data e descrição do plano).'],
             ]} />
             <Sub titulo="Mudança automática de status ao salvar">
@@ -357,12 +399,16 @@ export default function GarantiasDafManual() {
             <p>Todas as alterações ficam registradas no painel <strong>Histórico de Alterações</strong> (data/hora, campo, alteração e usuário).</p>
             <p>
               Para salvar é preciso a permissão <strong>Editar OS</strong> (Com Garantista) ou{' '}
-              <strong>Editar Faturamento</strong> (aberta por Títulos a Receber). Sem permissão a tela abre só para consulta.
+              <strong>Informar Envio</strong> (aberta por Títulos a Receber). Sem permissão a tela abre só para consulta.
             </p>
           </Secao>
 
           <Secao id="historico" icon={Receipt} titulo="Histórico de O.S.">
             <p>Lista as garantias com status <strong>E</strong> (Nota Fiscal Emitida) ou <strong>F</strong> (Enviado para Fábrica).</p>
+            <p>
+              A coluna <strong>Descartar peças a partir de</strong> e os avisos de peças em guarda seguem a regra de guarda das Regras da Fábrica
+              (contada do fechamento da O.S.).
+            </p>
             <Sub titulo="Importar O.S. Faturadas">
               <p>
                 Busca no arquivo de faturamento (ROF017) pelo período de criação e/ou Nº da O.S. — com período informado, só os arquivos dos anos
@@ -377,32 +423,29 @@ export default function GarantiasDafManual() {
             <Sub titulo="Cards">
               <p>Em todos os cards o <strong>valor</strong> fica em destaque e, logo abaixo, a quantidade (<strong>Qtde Títulos</strong>).</p>
               <Itens itens={[
-                ['Pendências', `"Sem O.S. vinculada" (título cuja O.S. não está no Histórico de O.S.) e "NF sem envio" (NF não enviada à fábrica e emitida há ${diasNfEnvio} dia${diasNfEnvio === 1 ? '' : 's'} ou mais — regra Dias para Envio da NF). Cada linha é clicável para filtrar a tabela.`],
+                ['Pendências', `todos os títulos em Pendente (falta vincular a O.S., Nº/Data SG, a NF ou o envio à fábrica), em dois cards pela regra Envio da NF: Pendências — no prazo (NF emitida há até ${diasNfEnvio} dia${diasNfEnvio === 1 ? '' : 's'}) e Pendências — fora do prazo (mais que isso). Clique no card para filtrar a tabela.`],
                 ['Vencidos / Vence Hoje / A Vencer', 'pela data de vencimento comparada com a data de hoje. Clicar em um card ativa só ele e desativa os outros.'],
                 ['Resumo Geral', 'saldo total em destaque e Qtde Títulos. Clicar nele limpa o filtro do card selecionado. Em todos os cards e gráficos (Controle e Dashboard) o valor mostrado é o Saldo — o que ainda falta receber.'],
               ]} />
             </Sub>
             <Sub titulo="Situação de cada título">
               <Itens itens={[
-                ['O.S. não vinculado', 'a O.S. do título não está cadastrada no sistema (importe em Histórico de O.S. → Importar).'],
-                ['Faturamento pendente', 'a O.S. está no sistema (ex.: Aprovada) mas ainda sem nota fiscal lançada. Use Ações → Editar Faturamento → Buscar Faturamento e salve: a O.S. vai para E — Nota Fiscal Emitida e passa ao Histórico de O.S.'],
-                ['NF não enviado', 'O.S. com faturamento lançado, mas a NF ainda não foi enviada à fábrica.'],
+                ['Pendente', 'a NF já foi emitida no Dealer.net (o título existe no RFN003), mas ainda não foi registrado o envio à fábrica — mesmo que a garantia no portal ainda não esteja faturada ou nem tenha a O.S. vinculada (aí o Informar Envio pede para vincular antes, em Histórico de O.S. → Importar O.S. Faturadas).'],
                 ['Aguard. Pagto', 'O.S. vinculada e NF enviada — falta só o pagamento.'],
               ]} />
             </Sub>
             <Sub titulo="Filtros e ações">
               <p>Empresa, período de emissão, Nº O.S. e busca livre (título, cliente, nota fiscal), além dos botões de situação. Na engrenagem de Ações, nesta ordem:</p>
               <Itens itens={[
-                ['Editar Faturamento', 'abre a garantia para vincular a O.S., informar o envio à fábrica e emitir a Nota de Débito.'],
-                ['Visualizar título', 'dados completos do título, observação do arquivo e observações (só com O.S. vinculada). Fica destacado em azul quando o título já tem observações.'],
-                ['Visualizar O.S. e Garantia', 'janela com Abertura, Análise e Faturamento da O.S. vinculada.'],
+                ['Informar Envio', 'abre a garantia com o quadro Pendências deste título, que diz o que falta em cada aba (Nº SG e Data SG na Análise; Buscar Faturamento e Data de Envio no Faturamento). Ao salvar com a NF e a Data de Envio, o status vai sozinho para F e o título para Aguard. Pagto. Também emite a Nota de Débito.'],
+                ['Visualizar', 'uma janela com três abas: Título (dados do título, observação do arquivo e observações — só com O.S. vinculada), O.S. (abertura) e Garantia (análise e faturamento). Fica destacado em azul quando o título já tem observações.'],
               ]} />
             </Sub>
           </Secao>
 
           <Secao id="nota-debito" icon={FileSignature} titulo="Nota de Débito">
             <p>
-              Emitida em <strong>Títulos a Receber → Ações → Editar Faturamento</strong>, pelo botão <Btn icon={FileText}>Nota de Débito</Btn>{' '}
+              Emitida em <strong>Títulos a Receber → Ações → Informar Envio</strong>, pelo botão <Btn icon={FileText}>Nota de Débito</Btn>{' '}
               no topo da etapa Faturamento (conforme permissão).
             </p>
             <Itens itens={[

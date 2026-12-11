@@ -2,6 +2,7 @@
 // Cada O.S./título usa a regra do MÊS EM QUE A CONTAGEM COMEÇA:
 //   dias_oficina   → criação da OS            dias_digitacao → fechamento da OS
 //   dias_solucao   → digitação (criado_em)    dias_recusa    → Data Final Avaliação (sem ela, Data SG)
+//   dias_faturar   → dia em que virou FA (aprovação)
 //   dias_nf_envio  → emissão da NF          dias_encerrar_mecanico → encerramento pelo mecânico (ROF036)
 // Mês sem valor (ex.: ano novo ainda não gravado) = o do último mês gravado antes dele; antes do primeiro mês gravado,
 // a regra antiga (gar_configuracoes). O backend (kpiGarantias.js) segue a mesma regra.
@@ -51,7 +52,7 @@ export function prazoSolucaoDoMes(meses, sigla, data, porTipoGeral, solucaoGeral
 // Todos os prazos que valem no mês 'aaaa-mm' (tabela da engrenagem e manual). cfg = gar_configuracoes
 export function prazosDoMes(meses, ym, cfg) {
   const out = {}
-  for (const campo of ['dias_oficina', 'dias_encerrar_mecanico', 'dias_digitacao', 'dias_solucao', 'dias_recusa', 'dias_nf_envio']) {
+  for (const campo of ['dias_oficina', 'dias_encerrar_mecanico', 'dias_digitacao', 'dias_solucao', 'dias_recusa', 'dias_faturar', 'dias_nf_envio']) {
     out[campo] = linhaVigente(meses, ym, r => r[campo] != null)?.[campo] ?? cfg?.[campo] ?? null
   }
   const s = linhaVigente(meses, ym, temSolucao)
