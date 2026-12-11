@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FileText, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { confirmar } from '../../components/AvisoGlobal'
-import { Cartao, Selo, thCls, theadCls } from './FrotaUI'
+import { Cartao, Janela, PreviaArquivo, Selo, thCls, theadCls } from './FrotaUI'
 import {
   GRAVIDADE, docDe, JanelaDocMulta, MultaForm, ProtocoloModal, ST_IDENT, ST_PAG, ST_VALE, ValeModal, concluida, dias, gerarValePdf,
 } from './Multas'
@@ -45,7 +45,7 @@ function BotaoNotificacao({ m, podeIdentificar, podeAnexar, identificar, abrirDo
 }
 
 // Engrenagem do vale gerado e ainda sem assinatura anexada: Gerar de novo / Baixar vale (10/12/2026)
-function MenuVale({ podeGerar, gerar, baixar, ver, substituir, editar, excluir, titulo = 'Opções do vale', textoVer = 'Ver vale assinado', textoSubstituir = 'Substituir vale assinado', textoEditar = 'Editar', textoExcluir = 'Excluir vale' }) {
+function MenuVale({ podeGerar, gerar, visualizar, baixar, ver, substituir, editar, excluir, titulo = 'Opções do vale', textoVer = 'Ver vale assinado', textoSubstituir = 'Substituir vale assinado', textoEditar = 'Editar', textoExcluir = 'Excluir vale' }) {
   const [pos, setPos] = useState(null)
   const btn = useRef(null)
   const menu = useRef(null)
@@ -70,6 +70,7 @@ function MenuVale({ podeGerar, gerar, baixar, ver, substituir, editar, excluir, 
       {pos && (
         <div ref={menu} style={{ position: 'fixed', top: pos.top, right: pos.right }} className="z-50 min-w-[150px] bg-white border border-slate-200 rounded-md shadow-lg py-1">
           {podeGerar && <button type="button" onClick={() => { setPos(null); gerar() }} className={item}><FileText className="h-3.5 w-3.5" /> Gerar de novo</button>}
+          {visualizar && <button type="button" onClick={() => { setPos(null); visualizar() }} className={item}><FileText className="h-3.5 w-3.5" /> Visualizar vale</button>}
           {baixar && <button type="button" onClick={() => { setPos(null); baixar() }} className={item}><FileText className="h-3.5 w-3.5" /> Baixar vale</button>}
           {ver && <button type="button" onClick={() => { setPos(null); ver() }} className={item}><FileText className="h-3.5 w-3.5" /> {textoVer}</button>}
           {substituir && <button type="button" onClick={() => { setPos(null); substituir() }} className={item}><FileText className="h-3.5 w-3.5" /> {textoSubstituir}</button>}
@@ -83,21 +84,27 @@ function MenuVale({ podeGerar, gerar, baixar, ver, substituir, editar, excluir, 
 
 // Protocolo da notificação (10/12/2026): depois de identificado, um botão Informar protocolo; informado, mostra número e data
 function BotaoProtocolo({ m, podeEditar, abrir, excluir }) {
+  const [verMotivo, setVerMotivo] = useState(false)
   if (m.status_identificacao === 'dispensada') return <span className="text-slate-400">—</span>
   if (m.status_identificacao !== 'identificada') return <span className="text-[11px] text-slate-400 whitespace-nowrap">Após identificar</span>
-  if (m.protocolo_numero) {
+  if (m.protocolo_numero || m.protocolo_recusa) {
     return (
       <div>
         <div className="flex items-center gap-1">
-          <Selo info={{ label: 'Protocolado', cor: 'bg-green-50 text-green-700 border-green-200' }} />
-          {(podeEditar || excluir) && <MenuVale titulo="Opções do protocolo" editar={podeEditar ? abrir : undefined} textoEditar="Editar protocolo" excluir={excluir} textoExcluir="Excluir protocolo" />}
+          <Selo info={m.protocolo_recusa ? { label: 'Recusada', cor: 'bg-red-50 text-red-700 border-red-200' } : { label: 'Protocolado', cor: 'bg-green-50 text-green-700 border-green-200' }} />
+          {(podeEditar || excluir || m.protocolo_recusa) && <MenuVale titulo="Opções do protocolo" ver={m.protocolo_recusa ? () => setVerMotivo(true) : undefined} textoVer="Ver motivo da recusa" editar={podeEditar ? abrir : undefined} textoEditar="Editar protocolo" excluir={excluir} textoExcluir="Excluir protocolo" />}
         </div>
-        <div className="text-[11px] text-slate-600 mt-0.5 whitespace-nowrap">{m.protocolo_numero} <span className="text-slate-500">· {dataBr(m.protocolo_data)}</span></div>
+        {!m.protocolo_recusa && <div className="text-[11px] text-slate-600 mt-0.5 whitespace-nowrap">{m.protocolo_numero} <span className="text-slate-500">· {dataBr(m.protocolo_data)}</span></div>}
+        {verMotivo && m.protocolo_recusa && (
+          <Janela titulo={`Motivo da recusa — ${m.placa} — auto ${m.auto_infracao}`} largura="w-[480px]" onFechar={() => setVerMotivo(false)}>
+            <p className="text-xs text-slate-700 whitespace-pre-wrap break-words">{m.protocolo_recusa}</p>
+          </Janela>
+        )}
       </div>
     )
   }
   if (!podeEditar) return <Selo info={{ label: 'Sem protocolo', cor: 'bg-amber-50 text-amber-700 border-amber-200' }} />
-  return <button type="button" onClick={abrir} title="Informar o número e a data do protocolo" className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap hover:shadow bg-amber-50 text-amber-700 border-amber-200">Informar protocolo</button>
+  return <button type="button" onClick={abrir} title="Informar se a notificação foi aceita (número e data do protocolo) ou recusada" className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap hover:shadow bg-amber-50 text-amber-700 border-amber-200">Informar protocolo</button>
 }
 
 const Prazo = ({ data, n, status }) => (data ? (
@@ -128,14 +135,16 @@ export default function MultasAba({ multas, veiculos, funcionarios, recarregar, 
   // engrenagem Excluir (10/12/2026): notificação (leva o protocolo junto), protocolo, vale (dados + vale assinado)
   const podeExcluirInfo = hasAction('frota/multas', 'excluir_info')
   const TEXTO_EXCLUIR = {
-    notificacao: (m) => `Excluir a notificação com a identificação do condutor da multa ${m.auto_infracao}? A multa volta para Identificar${m.protocolo_numero ? ' e o protocolo informado sai junto' : ''}.`,
-    protocolo: (m) => `Excluir o protocolo ${m.protocolo_numero} da multa ${m.auto_infracao}?`,
+    notificacao: (m) => `Excluir a notificação com a identificação do condutor da multa ${m.auto_infracao}? A multa volta para Identificar${m.protocolo_numero || m.protocolo_recusa ? ' e o protocolo informado sai junto' : ''}.`,
+    protocolo: (m) => `Excluir ${m.protocolo_recusa ? 'a recusa da notificação' : `o protocolo ${m.protocolo_numero}`} da multa ${m.auto_infracao}?`,
     vale: (m) => `Excluir o vale da multa ${m.auto_infracao}? Saem os dados do vale${docDe(m, 'vale') ? ' e o vale assinado anexado' : ''}, e a multa volta para Gerar vale.`,
   }
   const limpar = (m, item) => (podeExcluirInfo ? async () => {
     if (!(await confirmar(TEXTO_EXCLUIR[item](m)))) return
     try { await limparInfoMulta(m.id, item); await recarregar() } catch (e) { alert(`Erro ao excluir: ${e.message}`) }
   } : undefined)
+  const [valeAberto, setValeAberto] = useState(null) // { multa, arquivo }
+  const visualizarVale = async (m) => { try { setValeAberto({ multa: m, arquivo: await gerarValePdf(m, false) }) } catch (e) { alert(`Erro ao montar o PDF do vale: ${e.message}`) } }
   const baixarVale = async (m) => { try { await gerarValePdf(m) } catch (e) { alert(`Erro ao montar o PDF do vale: ${e.message}`) } }
 
   return (
@@ -210,7 +219,7 @@ export default function MultasAba({ multas, veiculos, funcionarios, recarregar, 
                               {hasAction('frota/multas', 'anexar')
                                 ? <button type="button" onClick={() => abrirDoc('anexar', m, 'vale')} title="Anexar o vale assinado" className={`${pill} ${ST_VALE.aguardando_assinatura?.cor || ''}`}>{ST_VALE.aguardando_assinatura?.label}</button>
                                 : <Selo info={ST_VALE.aguardando_assinatura} />}
-                              <MenuVale podeGerar={hasAction('frota/multas', 'gerar_vale')} gerar={() => setVale(m.id)} baixar={() => baixarVale(m)} excluir={limpar(m, 'vale')} />
+                              <MenuVale podeGerar={hasAction('frota/multas', 'gerar_vale')} gerar={() => setVale(m.id)} visualizar={() => visualizarVale(m)} baixar={() => baixarVale(m)} excluir={limpar(m, 'vale')} />
                             </div>
                             {dv?.status === 'recusado' && <button type="button" onClick={() => abrirDoc('documento', m, 'vale')} className="text-[11px] text-red-600 hover:underline">Vale recusado</button>}
                           </>
@@ -266,6 +275,12 @@ export default function MultasAba({ multas, veiculos, funcionarios, recarregar, 
       {form && <MultaForm modo={form.modo} multa={form.id ? achar(form.id) : null} veiculos={veiculos} funcionarios={funcionarios} onFechar={() => setForm(null)} recarregar={recarregar} />}
       {doc && achar(doc.multaId) && <JanelaDocMulta janela={{ ...doc, multa: achar(doc.multaId) }} onFechar={() => setDoc(null)} recarregar={recarregar} />}
       {protocolo && achar(protocolo) && <ProtocoloModal multa={achar(protocolo)} onFechar={() => setProtocolo(null)} recarregar={recarregar} />}
+      {valeAberto && (
+        <Janela titulo={`Vale — ${valeAberto.multa.funcionario_nome} — auto ${valeAberto.multa.auto_infracao}`} largura="w-[860px]" onFechar={() => setValeAberto(null)}
+          acoes={<button type="button" onClick={() => baixarVale(valeAberto.multa)} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-sm">Baixar vale</button>}>
+          <PreviaArquivo arquivo={valeAberto.arquivo} />
+        </Janela>
+      )}
       {vale && achar(vale) && <ValeModal multa={achar(vale)} funcionarios={funcionarios} onFechar={() => setVale(null)} recarregar={recarregar} />}
     </div>
   )

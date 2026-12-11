@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import EngrenagemRegras from './EngrenagemRegras'
 import { situacaoPrazoRecusa } from './prazoRecusa'
+import { useEncerramentoMecanico, comMecanico, situacaoMecanico, resumoMecanico, fmtEncerramento } from './encerramentoMecanico'
 import { carregarRegrasMes, regraDoMes, prazoSolucaoDoMes, textoFaixaDias } from './regrasGarantiasMes'
 import { confirmar } from '../../components/AvisoGlobal'
 
@@ -142,6 +143,9 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   const [idExcluir, setIdExcluir] = useState(null)
   const [nomeExcluir, setNomeExcluir] = useState('')
   const [filtroMais14, setFiltroMais14] = useState(false)
+  // Na Oficina: O.S. encerradas pelo mecânico e ainda abertas (ROF036)
+  const [filtroMecanico, setFiltroMecanico] = useState(false)
+  const mecanico = useEncerramentoMecanico(isAndamento)
   const [filtroTipoOSCard, setFiltroTipoOSCard] = useState('') // sigla clicada no card "Tipos de OS" (Na Oficina)
   const [selecionados, setSelecionados] = useState(new Set())
   const [modalExcluirLote, setModalExcluirLote] = useState(false)
@@ -156,6 +160,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   // controla o corte em dia/atrasado dentro de Aguardando Aprovação DAF (fase pós-digitação).
   const [diasDigitacao, setDiasDigitacao] = useState(14)
   const [diasOficina, setDiasOficina] = useState(14)
+  const [diasMecanico, setDiasMecanico] = useState(2)
   const [diasSolucao, setDiasSolucao] = useState(14)
   const [diasSolucaoPorTipo, setDiasSolucaoPorTipo] = useState({})
   const [diasRecusa, setDiasRecusa] = useState(15)
@@ -169,6 +174,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
     setDiasRecusa(cfg?.dias_recusa ?? 15)
     setDiasDigitacao(cfg?.dias_digitacao ?? 14)
     setDiasOficina(cfg?.dias_oficina ?? 14)
+    setDiasMecanico(cfg?.dias_encerrar_mecanico ?? 2)
     setDiasSolucao(cfg?.dias_solucao ?? 14)
     setDiasSolucaoPorTipo(cfg?.dias_solucao_por_tipo ?? {})
     if (meses) setRegrasMes(meses)
@@ -182,6 +188,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   // Prazo de cada OS pela regra do mês de início da contagem
   const digitacaoDe = (g) => regraDoMes(regrasMes, 'dias_digitacao', g.data_fechamento_os, diasDigitacao)
   const oficinaDe = (r) => regraDoMes(regrasMes, 'dias_oficina', r.data_criacao, diasOficina)
+  const mecanicoDe = (r) => regraDoMes(regrasMes, 'dias_encerrar_mecanico', r.mecanico_fim, diasMecanico)
   const recusaDe = (g) => regraDoMes(regrasMes, 'dias_recusa', g.data_final_avaliacao || g.data_sg, diasRecusa)
 
   const loadData = useCallback(async (f = filtros) => {
@@ -310,9 +317,9 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
 
   // Pré-computa _empresa direto do SharePoint, sem cruzamento com Supabase
   const spRowsEnriquecidos = useMemo(() => spRows.filter(r => permiteNome(r.empresa_nome)).map(r => ({
-    ...r,
+    ...comMecanico(r, mecanico.mapa),
     _empresa: String(r.empresa_nome || '').trim() || '—'
-  })), [spRows, permiteNome])
+  })), [spRows, permiteNome, mecanico.mapa])
 
   const spEmpresaNome = useCallback((r) => r._empresa || String(r.empresa_nome || '').trim() || '—', [])
 
@@ -361,11 +368,16 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
     let base = filtroMais14
       ? spAndamentoFiltrado.filter(r => diasAberto(r) > oficinaDe(r))
       : spAndamentoFiltrado
+    if (filtroMecanico) base = base.filter(r => r.dias_mecanico != null)
     if (filtroTipoOSCard) base = base.filter(r => (r.tipo_os_sigla?.trim() || '—') === filtroTipoOSCard)
     const arr = [...base]
     arr.sort((a, b) => {
       if (sortColAnd === 'total') {
         return sortDirAnd === 'asc' ? a.total - b.total : b.total - a.total
+      }
+      if (sortColAnd === 'dias_mecanico') {
+        const da = a.dias_mecanico ?? -1, db = b.dias_mecanico ?? -1
+        return sortDirAnd === 'asc' ? da - db : db - da
       }
       if (sortColAnd === 'dias_aberto') {
         return sortDirAnd === 'asc' ? diasAberto(a) - diasAberto(b) : diasAberto(b) - diasAberto(a)
@@ -376,7 +388,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
       return sortDirAnd === 'asc' ? cmp : -cmp
     })
     return arr
-  }, [spAndamentoFiltrado, filtroMais14, filtroTipoOSCard, sortColAnd, sortDirAnd, diasOficina, regrasMes]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spAndamentoFiltrado, filtroMais14, filtroTipoOSCard, sortColAnd, sortDirAnd, diasOficina, filtroMecanico, regrasMes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tiposOsDisponiveis = useMemo(
     () => Array.from(new Set(dadosTodos.map(d => d.tipo_garantia_descricao).filter(Boolean))).sort(),
@@ -733,8 +745,8 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   const grpRecPrazo  = grpRecusas.filter(g => situacaoPrazoRecusa(g, recusaDe(g)) === 'prazo')
   const grpRecFora   = grpRecusas.filter(g => situacaoPrazoRecusa(g, recusaDe(g)) === 'fora')
   // Textos dos cards: um prazo só, ou a faixa quando as OS caem em meses com regras diferentes
-  const digitacaoTexto = textoFaixaDias(dadosBase.filter(g => g.status_codigo === 'A').map(digitacaoDe), diasDigitacao)
-  const recusaTexto = textoFaixaDias(grpRecusas.map(recusaDe), diasRecusa)
+  const digitacaoTexto = textoFaixaDias(dadosBase.filter(g => g.status_codigo === 'A').map(digitacaoDe), regraDoMes(regrasMes, 'dias_digitacao', new Date(), diasDigitacao))
+  const recusaTexto = textoFaixaDias(grpRecusas.map(recusaDe), regraDoMes(regrasMes, 'dias_recusa', new Date(), diasRecusa))
 
   const sumValor = (arr) => arr.reduce((s, g) => s + Number(g.valor_pecas||0) + Number(g.valor_servicos||0), 0)
 
@@ -851,7 +863,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
           {isAndamento && (
             <div className="flex items-center gap-3">
               <button
-                onClick={() => fetchSharePoint(true)}
+                onClick={() => { fetchSharePoint(true); mecanico.recarregar() }}
                 disabled={spLoading}
                 title="Atualizar arquivo"
                 className="flex items-center justify-center p-1.5 rounded-md bg-orange-500 hover:bg-orange-600 text-white shadow-sm transition-colors disabled:opacity-50"
@@ -871,7 +883,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
           {!isAndamento && (
             <div className="flex items-center gap-2">
               <button
-                onClick={() => fetchSharePoint(true)}
+                onClick={() => { fetchSharePoint(true); mecanico.recarregar() }}
                 disabled={spLoading}
                 title="Atualizar arquivo"
                 className="flex items-center justify-center p-1.5 rounded-md bg-orange-500 hover:bg-orange-600 text-white shadow-sm transition-colors disabled:opacity-50"
@@ -1071,9 +1083,9 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
         const mais14        = spAndamentoFiltrado.filter(r =>
           r.data_criacao && Math.floor((hoje - new Date(r.data_criacao + 'T12:00:00')) / 86400000) > oficinaDe(r)
         ).length
-        const oficinaTexto  = textoFaixaDias(spAndamentoFiltrado.filter(r => r.data_criacao).map(oficinaDe), diasOficina)
+        const oficinaTexto  = textoFaixaDias(spAndamentoFiltrado.filter(r => r.data_criacao).map(oficinaDe), regraDoMes(regrasMes, 'dias_oficina', new Date(), diasOficina))
         return (
-          <div className="grid grid-cols-3 gap-3 items-stretch">
+          <div className="grid grid-cols-4 gap-3 items-stretch">
             {/* Card Tipos de OS */}
             {(() => {
               const tipoMap = new Map()
@@ -1123,7 +1135,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                         title={`Filtrar a tabela abaixo por ${t.sigla}`}
                         className={`grid grid-cols-[1fr_40px_90px_90px_90px] gap-2 py-1.5 text-[10px] w-full text-left transition-colors ${filtroTipoOSCard === t.sigla ? 'bg-indigo-50' : 'hover:bg-slate-50/70'}`}
                       >
-                        <div className="font-semibold text-slate-700 whitespace-nowrap">{t.desc}</div>
+                        <div className="font-semibold text-slate-700 truncate min-w-0">{t.desc}</div>
                         <div className="text-center font-bold text-indigo-600">{t.count}</div>
                         <div className="text-right font-mono text-slate-600">{fmt(t.produto)}</div>
                         <div className="text-right font-mono text-slate-600">{fmt(t.servico)}</div>
@@ -1162,17 +1174,17 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                 <div className={`border rounded-lg p-4 ${mais14 > 0 ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 border-slate-200'}`}>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                      <div className={`p-1.5 rounded ${mais14 > 0 ? 'bg-orange-100' : 'bg-slate-100'}`}>
+                      <div className={`p-1.5 rounded shrink-0 ${mais14 > 0 ? 'bg-orange-100' : 'bg-slate-100'}`}>
                         <Clock className={`h-4 w-4 ${mais14 > 0 ? 'text-orange-600' : 'text-slate-400'}`} />
                       </div>
-                      <span className={`text-xs font-bold uppercase tracking-wide ${mais14 > 0 ? 'text-orange-600' : 'text-slate-500'}`}>
+                      <span className={`text-xs font-bold uppercase tracking-wide leading-tight ${mais14 > 0 ? 'text-orange-600' : 'text-slate-500'}`}>
                         Mais de {oficinaTexto.replace(/ dias?$/, '')} Dias na Oficina
                       </span>
                     </div>
                     {mais14 > 0 && (
                       <button
-                        onClick={() => setFiltroMais14(p => !p)}
-                        className={`text-[10px] font-bold px-2.5 py-1 rounded-md border transition-colors ${
+                        onClick={() => { setFiltroMais14(p => !p); setFiltroMecanico(false) }}
+                        className={`ml-auto shrink-0 whitespace-nowrap text-[10px] font-bold px-2.5 py-1 rounded-md border transition-colors ${
                           ativo
                             ? 'bg-orange-500 text-white border-orange-500'
                             : 'bg-white text-orange-600 border-orange-300 hover:bg-orange-50'
@@ -1183,7 +1195,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                     )}
                   </div>
                   <div className={`text-4xl font-bold mb-3 ${mais14 > 0 ? 'text-orange-600' : 'text-slate-400'}`}>{mais14}</div>
-                  <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs border-t border-orange-200 pt-3">
+                  <div className="grid grid-cols-1 gap-y-2 text-xs border-t border-orange-200 pt-3">
                     <div className="flex justify-between">
                       <span className="text-orange-400">Peças</span>
                       <span className="font-mono font-semibold text-orange-700">{fmt(pec14)}</span>
@@ -1192,11 +1204,59 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                       <span className="text-orange-400">Serviços</span>
                       <span className="font-mono font-semibold text-orange-700">{fmt(ser14)}</span>
                     </div>
-                    <div className="flex justify-between col-span-2 border-t border-orange-200 pt-1">
+                    <div className="flex justify-between border-t border-orange-200 pt-1">
                       <span className="font-bold text-orange-600">Total</span>
                       <span className="font-bold font-mono text-orange-800">{fmt(tot14)}</span>
                     </div>
                   </div>
+                </div>
+              )
+            })()}
+            {/* Card Encerradas pelo mecânico (ROF036) e ainda abertas */}
+            {(() => {
+              const res = resumoMecanico(spAndamentoFiltrado)
+              const alerta = res.qtd > 0
+              return (
+                <div className={`border rounded-lg p-4 ${alerta ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className={`p-1.5 rounded shrink-0 ${alerta ? 'bg-red-100' : 'bg-slate-100'}`}>
+                      <CheckCircle className={`h-4 w-4 ${alerta ? 'text-red-600' : 'text-slate-400'}`} />
+                    </div>
+                    <span className={`text-xs font-bold uppercase tracking-wide leading-tight ${alerta ? 'text-red-600' : 'text-slate-500'}`}>
+                      Encerradas pelo mecânico
+                    </span>
+                    {(alerta || filtroMecanico) && (
+                      <button type="button"
+                        onClick={() => { setFiltroMecanico(p => !p); setFiltroMais14(false) }}
+                        className={`ml-auto shrink-0 whitespace-nowrap text-[10px] font-bold px-2.5 py-1 rounded-md border transition-colors ${
+                          filtroMecanico ? 'bg-red-600 text-white border-red-600' : 'bg-white text-red-600 border-red-300 hover:bg-red-50'}`}>
+                        {filtroMecanico ? 'Limpar filtro' : 'Ver na tabela'}
+                      </button>
+                    )}
+                  </div>
+                  {mecanico.estado === 'carregando' ? (
+                    <p className="flex items-center gap-2 text-xs text-slate-400 py-3"><Loader2 className="h-4 w-4 animate-spin" /> Lendo o Cartão Tarefa...</p>
+                  ) : mecanico.estado === 'erro' ? (
+                    <p className="text-xs text-red-600 py-3">Não foi possível ler o Cartão Tarefa (ROF036). Clique em Atualizar arquivo.</p>
+                  ) : (
+                    <>
+                      <div className={`text-4xl font-bold mb-3 ${alerta ? 'text-red-600' : 'text-slate-400'}`}>{res.qtd}</div>
+                      <div className={`grid grid-cols-1 gap-y-2 text-xs border-t pt-3 ${alerta ? 'border-red-200' : 'border-slate-200'}`}>
+                        <div className="flex justify-between">
+                          <span className="text-red-400">Peças</span>
+                          <span className="font-mono font-semibold text-red-700">{fmt(res.pecas)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-red-400">Serviços</span>
+                          <span className="font-mono font-semibold text-red-700">{fmt(res.servicos)}</span>
+                        </div>
+                        <div className={`flex justify-between border-t pt-1 ${alerta ? 'border-red-200' : 'border-slate-200'}`}>
+                          <span className="font-bold text-red-600">Total</span>
+                          <span className="font-bold font-mono text-red-800">{fmt(res.pecas + res.servicos)}</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )
             })()}
@@ -1330,27 +1390,29 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
 
       {/* ── TABELA ANDAMENTO (SharePoint) ── */}
       {isAndamento && (
-        <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
+        <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
           {spLoading ? (
             <div className="p-10 text-center text-xs text-slate-400">Carregando dados do SharePoint...</div>
           ) : (
-            <table className="w-full table-fixed text-left border-collapse">
+            <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-400 text-[10px] font-bold uppercase tracking-wider">
                   {[
-                    { col: 'os_numero',            label: 'Nº OS',                cls: 'w-20' },
-                    { col: 'empresa_nome',          label: 'Empresa',              cls: 'w-[24%]' },
-                    { col: 'data_criacao',          label: 'Data Criação',         cls: 'w-24' },
-                    { col: 'dias_aberto',           label: 'Dias',                 cls: 'w-14 text-right' },
-                    { col: 'tipo_os_sigla',         label: 'Tipo OS',              cls: 'w-[13%]' },
-                    { col: 'consultor_nome',        label: 'Consultor',            cls: 'w-[13%]' },
-                    { col: 'proprietario_veiculo',  label: 'Proprietário Veículo', cls: 'w-[15%]' },
-                    { col: 'veiculo_chassi',        label: 'Nº Chassi',            cls: 'w-24' },
-                    { col: 'veiculo_placa',         label: 'Placa',                cls: 'w-20' },
-                    { col: 'total',                 label: 'Total',                cls: 'w-24 text-right' },
+                    { col: 'os_numero',            label: 'Nº OS',                cls: '' },
+                    { col: 'empresa_nome',          label: 'Empresa',              cls: '' },
+                    { col: 'data_criacao',          label: 'Data Criação',         cls: '' },
+                    { col: 'dias_aberto',           label: 'Dias',                 cls: 'text-right' },
+                    { col: 'mecanico_fim',          label: 'Mecânico encerrou',    cls: '' },
+                    { col: 'dias_mecanico',         label: 'Dias após',            cls: 'text-right' },
+                    { col: 'tipo_os_sigla',         label: 'Tipo OS',              cls: '' },
+                    { col: 'consultor_nome',        label: 'Consultor',            cls: '' },
+                    { col: 'proprietario_veiculo',  label: 'Proprietário Veículo', cls: '' },
+                    { col: 'veiculo_chassi',        label: 'Nº Chassi',            cls: '' },
+                    { col: 'veiculo_placa',         label: 'Placa',                cls: '' },
+                    { col: 'total',                 label: 'Total',                cls: 'text-right' },
                   ].map(({ col, label, cls }) => (
                     <th key={col} onClick={() => handleSortAnd(col)}
-                      className={`p-3 ${cls} cursor-pointer select-none hover:bg-slate-100 hover:text-slate-600 transition-colors`}>
+                      className={`p-3 whitespace-nowrap ${cls} cursor-pointer select-none hover:bg-slate-100 hover:text-slate-600 transition-colors`}>
                       <span className={`flex items-center gap-1 ${cls.includes('text-right') ? 'justify-end' : ''}`}>
                         {label}
                         <span className={sortColAnd === col ? 'text-blue-500' : 'text-slate-300'}>
@@ -1363,7 +1425,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
                 {spAndamentoOrdenado.length === 0 ? (
-                  <tr><td colSpan="10" className="p-10 text-center text-slate-400">
+                  <tr><td colSpan="12" className="p-10 text-center text-slate-400">
                     {spRows.length === 0 ? 'SharePoint não configurado ou sem dados disponíveis.' : 'Nenhuma OS na oficina encontrada.'}
                   </td></tr>
                 ) : spAndamentoOrdenado.map((r, idx) => {
@@ -1374,16 +1436,23 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                     : 'text-green-700'
                   return (
                   <tr key={`${r.os_numero}_${r.tipo_os_sigla}_${idx}`} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="p-3 font-mono font-bold text-slate-900 truncate">{r.os_numero || '—'}</td>
-                    <td className="p-3 text-slate-700 whitespace-nowrap">{spEmpresaNome(r)}</td>
-                    <td className="p-3 text-slate-500 truncate">{r.data_criacao ? new Date(r.data_criacao + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}</td>
-                    <td className={`p-3 text-right truncate ${diasCor}`}>{diasAberto !== null ? `${diasAberto}d` : '—'}</td>
-                    <td className="p-3 text-slate-600 truncate" title={r.tipo_os_descricao || tipoOsDescMap.get(r.tipo_os_sigla?.trim()) || r.tipo_os_sigla || ''}>{r.tipo_os_descricao || tipoOsDescMap.get(r.tipo_os_sigla?.trim()) || r.tipo_os_sigla || '—'}</td>
-                    <td className="p-3 text-slate-600 truncate" title={r.consultor_nome || ''}>{r.consultor_nome || '—'}</td>
-                    <td className="p-3 text-slate-700 truncate" title={r.proprietario_veiculo || ''}>{r.proprietario_veiculo || '—'}</td>
-                    <td className="p-3 font-mono text-slate-500 truncate">{r.veiculo_chassi ? r.veiculo_chassi.slice(-8) : '—'}</td>
-                    <td className="p-3 font-mono text-slate-500 truncate">{r.veiculo_placa || '—'}</td>
-                    <td className="p-3 text-right font-semibold text-slate-900 truncate">{r.total > 0 ? fmt(r.total) : '—'}</td>
+                    <td className="p-3 font-mono font-bold text-slate-900 whitespace-nowrap">{r.os_numero || '—'}</td>
+                    <td className="p-3 text-slate-700 whitespace-nowrap" title={spEmpresaNome(r)}>{spEmpresaNome(r)}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{r.data_criacao ? new Date(r.data_criacao + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}</td>
+                    <td className={`p-3 text-right whitespace-nowrap ${diasCor}`}>{diasAberto !== null ? `${diasAberto}d` : '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap" title={r.mecanico_nome ? `Mecânico: ${r.mecanico_nome}` : 'Sem marcação do mecânico no Cartão Tarefa'}>
+                      {r.mecanico_encerrado ? fmtEncerramento(r.mecanico_fim) : r.mecanico_fim ? 'Não encerrou' : '—'}
+                    </td>
+                    <td className={`p-3 text-right whitespace-nowrap ${r.dias_mecanico == null ? 'text-slate-400' : situacaoMecanico(r, mecanicoDe(r)) === 'fora' ? 'text-red-600 font-bold' : 'text-green-700'}`}
+                      title="Dias desde que o mecânico encerrou, com a O.S. ainda aberta">
+                      {r.dias_mecanico == null ? '—' : `${r.dias_mecanico}d`}
+                    </td>
+                    <td className="p-3 text-slate-600 whitespace-nowrap" title={r.tipo_os_descricao || tipoOsDescMap.get(r.tipo_os_sigla?.trim()) || r.tipo_os_sigla || ''}>{r.tipo_os_descricao || tipoOsDescMap.get(r.tipo_os_sigla?.trim()) || r.tipo_os_sigla || '—'}</td>
+                    <td className="p-3 text-slate-600 whitespace-nowrap" title={r.consultor_nome || ''}>{r.consultor_nome || '—'}</td>
+                    <td className="p-3 text-slate-700 whitespace-nowrap" title={r.proprietario_veiculo || ''}>{r.proprietario_veiculo || '—'}</td>
+                    <td className="p-3 font-mono text-slate-500 whitespace-nowrap">{r.veiculo_chassi ? r.veiculo_chassi.slice(-8) : '—'}</td>
+                    <td className="p-3 font-mono text-slate-500 whitespace-nowrap">{r.veiculo_placa || '—'}</td>
+                    <td className="p-3 text-right font-semibold text-slate-900 whitespace-nowrap">{r.total > 0 ? fmt(r.total) : '—'}</td>
                   </tr>
                   )
                 })}

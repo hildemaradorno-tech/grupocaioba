@@ -1,3 +1,5 @@
+import { gzip } from 'zlib'
+import { promisify } from 'util'
 import { Router } from 'express'
 import { isConfigured } from '../services/graphClient.js'
 import { getCampanhasCrm, clearCampanhasCrmCache, getPassagensOs, clearPassagensOsCache, gerarArquivoGeracaoCampanhas } from '../services/sharepointAgendamentoCrm.js'
@@ -21,17 +23,26 @@ router.post('/campanhas/refresh', wrap(async (req, res) => {
   res.json(await getCampanhasCrm())
 }))
 
-// GET /api/agendamento-crm/passagens — O.S. do ano (ROF001) p/ contar passagens por data de abertura
+// As O.S. e agendamentos da Trucks + Motos passam de 20 MB em JSON; compactados (gzip) ficam perto de 1,5 MB.
+const compactar = promisify(gzip)
+async function enviarCompactado(req, res, dados) {
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return res.json(dados)
+  const corpo = await compactar(JSON.stringify(dados))
+  res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip' }).vary('Accept-Encoding')
+  res.send(corpo)
+}
+
+// GET /api/agendamento-crm/passagens — O.S. (ROF001 + MicroWork das Motos) e agendamentos (ROF037 + MicroWork)
 router.get('/passagens', wrap(async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'sharepoint_not_configured' })
-  res.json(await getPassagensOs())
+  await enviarCompactado(req, res, await getPassagensOs())
 }))
 
 // POST /api/agendamento-crm/passagens/refresh
 router.post('/passagens/refresh', wrap(async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'sharepoint_not_configured' })
   clearPassagensOsCache()
-  res.json(await getPassagensOs())
+  await enviarCompactado(req, res, await getPassagensOs())
 }))
 
 // POST /api/agendamento-crm/geracao-campanhas/gerar — aba Geração de Campanhas, botão Gerar: grava no SharePoint

@@ -4,6 +4,7 @@ import {
   RefreshCw, Eye, BarChart2, ClipboardList, Search, AlertTriangle, FileSignature, Target,
 } from 'lucide-react'
 import { apiService } from '../../services/api'
+import { anoMesDe, carregarRegrasMes, prazosDoMes } from './regrasGarantiasMes'
 
 const SECOES = [
   { id: 'visao-geral',  label: 'Visão geral',               icon: BookOpen },
@@ -109,8 +110,9 @@ export default function GarantiasDafManual() {
       apiService.getConfiguracoesGarantias().catch(() => null),
       apiService.getTiposOS().catch(() => []),
       apiService.getModelosNotaDebito().catch(() => []),
-    ]).then(([c, t, mn]) => {
-      setCfg(c)
+      carregarRegrasMes(),
+    ]).then(([c, t, mn, meses]) => {
+      setCfg({ ...c, ...prazosDoMes(meses, anoMesDe(new Date()), c) }) // prazos do mês atual
       setTiposOS(t)
       setModelosNota(mn)
     }).finally(() => setCarregando(false))
@@ -134,6 +136,7 @@ export default function GarantiasDafManual() {
 
   const diasDigitacao = cfg?.dias_digitacao ?? 14
   const diasOficina = cfg?.dias_oficina ?? 14
+  const diasMecanico = cfg?.dias_encerrar_mecanico ?? 2
   const diasRecusa = cfg?.dias_recusa ?? 15
   const diasNfEnvio = cfg?.dias_nf_envio ?? 4
   const diasCorAmarelo = cfg?.dias_cor_amarelo ?? 20
@@ -192,7 +195,7 @@ export default function GarantiasDafManual() {
           <Secao id="visao-geral" icon={BookOpen} titulo="Visão geral">
             <p>
               O módulo acompanha a garantia DAF de ponta a ponta: da O.S. ainda aberta na oficina até o recebimento do título.
-              Tudo fica numa tela só, no menu <strong>BI → Garantias DAF</strong>. Na linha das abas, à direita, os ícones{' '}
+              Tudo fica numa tela só, no menu <strong>BI → Garantias DAF</strong>. No cabeçalho, à direita, em <strong>Modo de visualização</strong>, os botões{' '}
               <Btn icon={BarChart2}>Dashboard</Btn> e <Btn icon={ClipboardList}>Controle</Btn> trocam entre os indicadores e as telas de
               trabalho da aba escolhida.
             </p>
@@ -209,7 +212,8 @@ export default function GarantiasDafManual() {
               Abertas pela engrenagem <Btn icon={Settings}>Regras e metas</Btn>. Valem para todos os usuários e todas as empresas,
               no Controle e no Dashboard. A engrenagem abre uma janela só, <strong>Regras e Metas</strong>, com uma aba para cada tela —{' '}
               <Btn icon={Activity}>Na Oficina</Btn>, <Btn icon={FileText}>Com Garantista</Btn> e <Btn icon={DollarSign}>Títulos a Receber</Btn>{' '}
-              (abre na aba da tela em que você está). Cada aba junta os <strong>prazos</strong> daquela tela (regra geral + regra por mês) e as{' '}
+              (abre na aba da tela em que você está). Cada aba junta os <strong>prazos</strong> daquela tela mês a mês (com os botões
+              Replicar para outros meses e Copiar para o próximo ano) e as{' '}
               <strong>metas</strong> dela: em Com Garantista, as metas do Tempo de garantia em aberto e das Recusas de garantia (Dashboard) e as
               metas da Matriz de KPIs (Setor Garantia) por empresa; em Títulos a Receber, a meta da Matriz de títulos vencidos.{' '}
               Um <Btn>Salvar</Btn> grava tudo e a tela já passa a usar os valores novos.
@@ -218,9 +222,9 @@ export default function GarantiasDafManual() {
               <p className="flex items-center gap-2 text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Carregando regras...</p>
             ) : (
               <>
-                <AbaRegras icon={Activity} titulo="Na Oficina (Em Aberto)">
+                <AbaRegras icon={Activity} titulo="Na Oficina (Em Andamento)">
                 <Sub titulo={`Card - Mais de ${diasOficina} Dias na Oficina`}>
-                  <p>Regra geral: <Valor>{diasOficina} dia{diasOficina === 1 ? '' : 's'}</Valor></p>
+                  <p>Prazo neste mês: <Valor>{diasOficina} dia{diasOficina === 1 ? '' : 's'}</Valor></p>
                   <p>
                     Contado a partir da <strong>data de criação da O.S.</strong>. Controla o card Mais de {diasOficina} Dias na Oficina da aba Na Oficina.
                   </p>
@@ -232,10 +236,19 @@ export default function GarantiasDafManual() {
                     </p>
                   </div>
                 </Sub>
+                <Sub titulo="Card - Encerradas pelo mecânico">
+                  <p>Prazo neste mês: <Valor>{diasMecanico} dia{diasMecanico === 1 ? '' : 's'}</Valor></p>
+                  <p>
+                    O.S. em que o mecânico já encerrou todos os serviços marcados no Cartão Tarefa (ROF036), mas que continuam
+                    abertas no Dealer.net. Contado em dias corridos a partir do <strong>último encerramento do mecânico</strong>. O card mostra todas elas. Na tabela do Controle, a coluna <strong>Dias após</strong>
+                    fica verde até <Valor>{diasMecanico} dia{diasMecanico === 1 ? '' : 's'}</Valor> e vermelha acima disso.
+                  </p>
+                  <p>O.S. sem marcação do mecânico, ou com algum serviço ainda não encerrado, não entram no card.</p>
+                </Sub>
                 </AbaRegras>
                 <AbaRegras icon={FileText} titulo="Com Garantista (Em Aberto)">
                 <Sub titulo="Card - Dias para Digitação (A Digitar / Digitação Atrasada)">
-                  <p>Regra geral: <Valor>{diasDigitacao} dia{diasDigitacao === 1 ? '' : 's'}</Valor></p>
+                  <p>Prazo neste mês: <Valor>{diasDigitacao} dia{diasDigitacao === 1 ? '' : 's'}</Valor></p>
                   <p><strong>D</strong> = dia em que a O.S. foi fechada.</p>
                   <ul className="space-y-1 pl-1">
                     <li>• <strong>A Digitar</strong>: de D até <Valor>D+{diasDigitacao}</Valor></li>
@@ -278,7 +291,7 @@ export default function GarantiasDafManual() {
                   </div>
                 </Sub>
                 <Sub titulo="Card - Recusas">
-                  <p>Regra geral: <Valor>{diasRecusa} dia{diasRecusa === 1 ? '' : 's'}</Valor></p>
+                  <p>Prazo neste mês: <Valor>{diasRecusa} dia{diasRecusa === 1 ? '' : 's'}</Valor></p>
                   <p>
                     Contado a partir da <strong>Data Final Avaliação</strong> (dia em que a DAF recusou; sem essa data, como no status Z, conta da Data SG).
                     Controla as linhas do card Recusas, no Controle e no Dashboard:
@@ -298,14 +311,14 @@ export default function GarantiasDafManual() {
                 </Sub>
                 <Sub titulo="Tabela - Cores da coluna Dias">
                   <p>
-                    Dias = da criação da O.S. até hoje. Regra geral: <Valor>verde</Valor> até {diasCorAmarelo - 1} dias,{' '}
+                    Dias = da criação da O.S. até hoje: <Valor>verde</Valor> até {diasCorAmarelo - 1} dias,{' '}
                     <Valor>amarelo</Valor> de {diasCorAmarelo} a {diasCorVermelho} dias e <Valor>vermelho</Valor> acima de {diasCorVermelho} dias.
                   </p>
                 </Sub>
                 </AbaRegras>
                 <AbaRegras icon={DollarSign} titulo="Títulos a Receber (Faturadas)">
                 <Sub titulo="Card - Pendências (NF sem envio)">
-                  <p>Regra geral: <Valor>{diasNfEnvio} dia{diasNfEnvio === 1 ? '' : 's'}</Valor></p>
+                  <p>Prazo neste mês: <Valor>{diasNfEnvio} dia{diasNfEnvio === 1 ? '' : 's'}</Valor></p>
                   <p>
                     Contado a partir da <strong>data de emissão da NF</strong>. Controla a linha <strong>NF sem envio</strong> do card
                     Pendências: NF não enviada à fábrica e emitida há <Valor>{diasNfEnvio} dia{diasNfEnvio === 1 ? '' : 's'}</Valor> ou mais.
@@ -469,6 +482,7 @@ export default function GarantiasDafManual() {
             <p>Arquivos extraídos do Dealer.net pelo RPA e gravados no SharePoint (pasta "Banco de Dados - DAF - Pós-Vendas").</p>
             <Itens itens={[
               ['ROF001_OSABERTA.xlsx', 'O.S. abertas — aba Na Oficina.'],
+              ['ROF036_CartaoTarefa_Excel <ano>.<mês>.xlsx', 'marcações do mecânico por serviço (um arquivo por mês) — aba Na Oficina: quando o mecânico encerrou a O.S.'],
               ['ROF001_OSAberta_Excel <ano>.xls', 'todas as O.S. do ano com a Situação (um arquivo por ano) — aba Com Garantista: importa só as Encerradas com valor (Encerrada sem valor não entra); as cadastradas que viraram Faturada, Cancelada ou não estão mais Encerradas (reabertas) aparecem nos avisos.'],
               ['ROF017_FATURAMENTOPOROS <ano>.xlsx', 'faturamento por O.S. (um arquivo por ano) — Buscar NF, Buscar Faturamento e Importar O.S. Faturadas (placa na coluna OS_VeiculoPlaca).'],
               ['RFN003_PosicaoAnaliticoReceber_Excel_<unidade>.xls', 'títulos a receber (um arquivo por unidade) — aba Garantias DAF a Receber.'],

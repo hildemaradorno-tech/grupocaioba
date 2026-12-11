@@ -23,7 +23,7 @@ export const FONTES = [
   { id: 'rof017', nome: 'Faturamento por O.S. (ROF017)', telas: 'BI Planos de Manutenção, BI Agendamento', pasta: `${DAF}/Relatório Geral OS`, padrao: 'ROF017_FATURAMENTOPOROS', frequencia: 'diaria' },
   { id: 'relgeralos', nome: 'Relatório Geral de O.S.', telas: 'Indicadores de Produtividade (Hr. Aplicadas)', pasta: `${DAF}/Relatório Geral OS`, padrao: 'RELATORIOGERALOS', frequencia: 'diaria' },
   { id: 'rof096', nome: 'Fechamento Cartão Produção (ROF096)', telas: 'Indicadores de Produtividade (Hr. Disponíveis)', pasta: `${DAF}/Fechamento Cartão Produção`, padrao: 'ROF096', subpastas: true, frequencia: 'diaria' },
-  { id: 'rof036', nome: 'Cartão Tarefa (ROF036)', telas: 'Indicadores de Produtividade (Hr. Encerradas)', pasta: `${DAF}/Cartão Tarefa`, padrao: 'ROF036', frequencia: 'diaria' },
+  { id: 'rof036', nome: 'Cartão Tarefa (ROF036)', telas: 'Indicadores de Produtividade (Hr. Encerradas), Garantias DAF (Na Oficina)', pasta: `${DAF}/Cartão Tarefa`, padrao: 'ROF036', frequencia: 'diaria' },
   { id: 'rof042', nome: 'Vendas Mecânicos (ROF042)', telas: 'Indicadores de Produtividade, BI Dashboard', pasta: `${DAF}/Vendas Mecânicos`, padrao: 'ROF042', frequencia: 'diaria' },
   { id: 'rof101', nome: 'Serviços Não Cobrados (ROF101)', telas: 'Indicadores de Produtividade (Não Cobrado)', pasta: `${DAF}/Serviços executados Não Cobrados`, padrao: 'ROF101', frequencia: 'diaria' },
   { id: 'rpr001', nome: 'Venda de Produtos (RPR001)', telas: 'Comissões, Gestor de Peças, BI', pasta: `${DAF}/Vendas de Produtos`, padrao: 'RPR001_VENDAPRODUTO', frequencia: 'diaria' },

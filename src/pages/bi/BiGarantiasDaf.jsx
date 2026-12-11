@@ -15,7 +15,7 @@ import GarantiasDafFaturadas from '../garantias-daf/GarantiasDafFaturadas'
 // aba). Histórico de O.S. só tem Controle.
 const ABAS = [
   {
-    key: 'oficina', label: 'Na Oficina (Em Aberto)', icon: Activity, permKey: 'garantias-daf-andamento',
+    key: 'oficina', label: 'Na Oficina (Em Andamento)', icon: Activity, permKey: 'garantias-daf-andamento',
     objetivo: 'acompanhar as ordens de serviço de garantia que estão atualmente na oficina, executando o serviço.',
     dashboard: (p) => <GarantiasOficinaDashboard {...p} />,
     controle: (p) => <GarantiasDafDashboard key="andamento" variante="andamento" {...p} />,
@@ -117,12 +117,12 @@ export default function BiGarantiasDaf() {
       disabled={!habilitado}
       title={`${label} — ${dica}`}
       aria-label={label}
-      className={`flex items-center justify-center p-1.5 rounded-md transition-colors ${
+      className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
         modo === valor ? 'bg-orange-500 text-white shadow-sm'
           : habilitado ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-300 cursor-not-allowed'
       }`}
     >
-      <Icon className="h-3.5 w-3.5" />
+      <Icon className="h-3.5 w-3.5" /> {label}
     </button>
   )
 
@@ -182,6 +182,16 @@ export default function BiGarantiasDaf() {
               </div>
             )}
             </div>
+            {/* Modo de visualização (Dashboard | Controle) — no cabeçalho, abaixo dos botões */}
+            <div className="flex items-center gap-2 mt-2">
+              <span className="text-[11px] font-semibold text-white whitespace-nowrap">Modo de visualização</span>
+              <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5">
+                {botaoModo('dashboard', 'Dashboard', BarChart2, podeDashboard(abaAtual),
+                  !abaAtual.dashboard ? 'Esta aba não tem dashboard' : !hasPermission('bi/garantias-daf') ? 'Sem permissão para o dashboard' : 'Ver indicadores')}
+                {botaoModo('controle', 'Controle', ClipboardList, podeControle(abaAtual),
+                  podeControle(abaAtual) ? 'Ver e editar as garantias' : 'Sem permissão para o controle desta aba')}
+              </div>
+            </div>
           </div>
           </div>
         </div>
@@ -207,14 +217,6 @@ export default function BiGarantiasDaf() {
               </button>
             )
           })}
-        </div>
-
-        {/* Visão Dashboard | Controle — ícones, na linha das abas, à direita */}
-        <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5 mb-1">
-          {botaoModo('dashboard', 'Dashboard', BarChart2, podeDashboard(abaAtual),
-            !abaAtual.dashboard ? 'Esta aba não tem dashboard' : !hasPermission('bi/garantias-daf') ? 'Sem permissão para o dashboard' : 'Ver indicadores')}
-          {botaoModo('controle', 'Controle', ClipboardList, podeControle(abaAtual),
-            podeControle(abaAtual) ? 'Ver e editar as garantias' : 'Sem permissão para o controle desta aba')}
         </div>
         </div>
 

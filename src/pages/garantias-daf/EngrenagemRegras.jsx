@@ -7,7 +7,7 @@ import FontesGarantiasModal from './FontesGarantiasModal'
 import TiposTituloModal from './TiposTituloModal'
 
 // Engrenagem da Garantias DAF — menu suspenso (mesmo modelo do menu da Auditoria O.S. Aberta), com:
-//   • Regras e Metas — Garantias DAF: janela única com uma aba por tela (Na Oficina, Com Garantista, Títulos a
+//   • Regras e Metas: janela única com uma aba por tela (Na Oficina, Com Garantista, Títulos a
 //     Receber), juntando os prazos e as metas daquela tela (inclusive as que vão para a Matriz de KPIs).
 //   • Fontes de dados: arquivos do SharePoint usados, pasta e data da última atualização (só consulta).
 //   • Tipos de Título: quais tipos do RFN003 contam como garantia (permissão própria: garantia/tipo-titulo).
@@ -16,7 +16,7 @@ import TiposTituloModal from './TiposTituloModal'
 // abaInicial (opcional): aba da janela de regras que abre primeiro ('oficina' | 'garantista' | 'titulos').
 const ITENS = [
   { key: 'fontes', icon: Database, cor: 'text-sky-600',    label: 'Fontes de dados',                desc: 'Arquivos do SharePoint usados, pasta e data da última atualização' },
-  { key: 'regras', icon: Target,   cor: 'text-orange-600', label: 'Regras e Metas — Garantias DAF', desc: 'Prazos e metas de cada aba (Na Oficina, Com Garantista, Títulos a Receber)' },
+  { key: 'regras', icon: Target,   cor: 'text-orange-600', label: 'Regras e Metas', desc: 'Prazos e metas de cada aba (Na Oficina, Com Garantista, Títulos a Receber)' },
   { key: 'tipos',  icon: FileText, cor: 'text-indigo-600', label: 'Tipos de Título',                desc: 'Tipos de título que contam como garantia em Títulos a Receber' },
 ]
 

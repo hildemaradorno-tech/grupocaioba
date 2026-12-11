@@ -111,7 +111,7 @@ router.post('/anexos/:id/conferir', requireAcao('frota/multas', 'conferir'), wra
   return { ok: true }
 }))
 
-// POST /api/frota/multas/:id/vale { periodo: 'AAAA-MM', valor, filial } — grava os dados do vale; o PDF é montado na tela
+// POST /api/frota/multas/:id/vale { periodo: 'AAAA-MM', valor, filial, observacao } — grava os dados do vale; o PDF é montado na tela
 router.post('/:id/vale', requireAcao('frota/multas', 'gerar_vale'), wrap(async (req) => {
   const sb = getSupabaseAdmin()
   const multa = await lerMulta(req, req.params.id)
@@ -120,12 +120,13 @@ router.post('/:id/vale', requireAcao('frota/multas', 'gerar_vale'), wrap(async (
   const periodo = String(req.body?.periodo || '')
   const valor = Number(req.body?.valor)
   const filial = String(req.body?.filial || '').trim().slice(0, 120)
+  const observacao = String(req.body?.observacao || '').trim().slice(0, 300)
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo)) throw new Recusa(400, 'Informe o mês do desconto.')
   if (!Number.isFinite(valor) || valor <= 0) throw new Recusa(400, 'Informe o valor do vale.')
   const assinado = ok(await sb.from('frota_multa_anexos').select('id').eq('multa_id', multa.id).eq('tipo', 'vale').in('status', ['aguardando', 'aprovado']).limit(1))
   if (assinado.length) throw new Recusa(409, 'Já existe vale assinado anexado. Para trocar o arquivo, use Substituir na engrenagem do vale.')
   ok(await sb.from('frota_multas').update({
-    vale_periodo: `${periodo}-01`, vale_valor: Math.round(valor * 100) / 100, vale_filial: filial || null,
+    vale_periodo: `${periodo}-01`, vale_valor: Math.round(valor * 100) / 100, vale_filial: filial || null, vale_observacao: observacao || null,
     vale_gerado_em: new Date().toISOString(), vale_gerado_por: autor(req),
   }).eq('id', multa.id))
   return { ok: true }
@@ -133,7 +134,7 @@ router.post('/:id/vale', requireAcao('frota/multas', 'gerar_vale'), wrap(async (
 
 // POST /api/frota/multas/:id/limpar { item: notificacao | protocolo | vale } — engrenagem Excluir (10/12/2026)
 //   notificacao: apaga a notificação com a identificação (volta a Identificar) e leva junto o protocolo, que depende dela;
-//   protocolo: limpa número e data; vale: apaga os dados do vale e o vale assinado (volta a Gerar vale)
+//   protocolo: limpa número, data e recusa; vale: apaga os dados do vale e o vale assinado (volta a Gerar vale)
 router.post('/:id/limpar', requireAcao('frota/multas', 'excluir_info'), wrap(async (req) => {
   const sb = getSupabaseAdmin()
   const multa = await lerMulta(req, req.params.id)
@@ -141,15 +142,15 @@ router.post('/:id/limpar', requireAcao('frota/multas', 'excluir_info'), wrap(asy
   if (!['notificacao', 'protocolo', 'vale'].includes(item)) throw new Recusa(400, 'Item inválido.')
   const agora = { atualizado_em: new Date().toISOString(), atualizado_por: autor(req) }
   if (item === 'protocolo') {
-    ok(await sb.from('frota_multas').update({ protocolo_numero: null, protocolo_data: null, ...agora }).eq('id', multa.id))
+    ok(await sb.from('frota_multas').update({ protocolo_numero: null, protocolo_data: null, protocolo_recusa: null, ...agora }).eq('id', multa.id))
     return { ok: true }
   }
   const tipo = item === 'notificacao' ? 'identificacao' : 'vale'
   const anexos = ok(await sb.from('frota_multa_anexos').select('id, arquivo_path').eq('multa_id', multa.id).eq('tipo', tipo))
   if (anexos.length) ok(await sb.from('frota_multa_anexos').delete().in('id', anexos.map(a => a.id)))
   ok(await sb.from('frota_multas').update(item === 'notificacao'
-    ? { protocolo_numero: null, protocolo_data: null, ...agora }
-    : { vale_periodo: null, vale_valor: null, vale_filial: null, vale_gerado_em: null, vale_gerado_por: null, ...agora }).eq('id', multa.id))
+    ? { protocolo_numero: null, protocolo_data: null, protocolo_recusa: null, ...agora }
+    : { vale_periodo: null, vale_valor: null, vale_filial: null, vale_observacao: null, vale_gerado_em: null, vale_gerado_por: null, ...agora }).eq('id', multa.id))
   if (anexos.length) await sb.storage.from(BUCKET).remove(anexos.map(a => a.arquivo_path))
   return { ok: true }
 }))

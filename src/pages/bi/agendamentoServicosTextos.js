@@ -7,6 +7,9 @@ const ARQ_OS = 'ROF001_OSAberta_Excel <ano>'
 const ARQ_AGEND = 'ROF037_AGENDAMENTOSERVICO'
 const ARQ_CAMPANHA = 'RCR038_CampanhaCRM_Clientes_Excel'
 const ARQ_CONTATO = 'RCR017_LISTAPORDATACONTATOENCERRAMENTO'
+// Caiobá Motos (10/12/2026): API do MicroWork, somada à Trucks nas abas Por Data Agendamento e Por Data da O.S.
+const ARQ_MW_AGEND = 'API MicroWork — relatório de Agendamentos da Oficina (Motos)'
+const ARQ_MW_OS = 'API MicroWork — Relatório Geral de O.S. (Motos)'
 
 // "Regras" e "Colunas utilizadas" do manual. Formato, uma informação por linha:
 //   linha terminada em ":"  → subtítulo
@@ -19,20 +22,29 @@ const REGRAS_OS = [
   '• O filtro Data vale para a data de abertura da O.S. (Data Criacao)',
   '• O.S. com "Cancelada" na Situacao Tipo OS ficam fora; as pendentes de autorização contam',
   '• Cada O.S. conta uma vez (Empresa + OS Numero); o arquivo tem várias linhas por O.S.',
+  'Regras das O.S. — Caiobá Motos (MicroWork):',
+  '• O filtro Data vale para a data de emissão da O.S. (datahoraemissao)',
+  '• O.S. CANCELADA fica fora',
+  '• Cada O.S. conta uma vez (empresa + número); o relatório traz uma linha por tipo de O.S.',
 ].join('\n')
 const REGRAS_AGEND = [
-  'Regras do agendamento:',
-  '• O ROF037 é a fonte padrão dos agendamentos em todas as abas',
+  'Regras do agendamento — Trucks:',
+  '• O ROF037 é a fonte padrão dos agendamentos da Trucks em todas as abas',
   '• A O.S. vem de agendamento quando está no ROF037: Empresa + OS Numero (ROF001) = EmpresaNome + OSNumero (ROF037)',
   '• O tipo (Ativo × Passivo) vem do mesmo agendamento do ROF037',
   '• A coluna Agendador do ROF001 não é usada (O.S. com Agendador que não está no ROF037 não conta)',
   '• Ativo = tipo Ativo · Passivo = Receptivo, Presencial ou Internet',
+  'Regras do agendamento — Caiobá Motos (MicroWork):',
+  '• O relatório de agendamentos não traz o número da O.S.: o agendamento que compareceu é ligado à O.S. da mesma empresa e chassi emitida no mesmo dia ou, sem ela, à mais próxima em até 3 dias',
+  '• Havendo mais de uma O.S., fica a do mesmo tipo de O.S. do agendamento e, depois, a de maior valor; cada O.S. serve a um agendamento só',
+  '• Ativo = ATIVO · Passivo = RECEPTIVO, PASSANTE ou INTERNO',
 ].join('\n')
 const REGRAS_VALOR = [
   'Regras dos valores:',
   '• Soma de todas as linhas de cada O.S. (cada linha traz uma parte dos valores, ex: uma por NF)',
   '• Faturamento Total = Peças + Serviços − Descontos (como vem no relatório)',
   '• Entram as O.S. ainda não faturadas, com o valor atual da O.S.',
+  '• Motos (MicroWork): Faturamento Total = valortotal · Peças = itens do tipo Mercadoria · Serviços = Total − Peças (a revisão gratuita entra em Serviços; a cortesia vem com valor zero). O relatório não traz desconto',
 ].join('\n')
 const COL_OS = [
   `${ARQ_OS}:`,
@@ -42,6 +54,13 @@ const COL_OS = [
   '• Situacao Tipo OS — tira as "Cancelada"; alerta das pendentes',
   '• Tipo OS Sigla — tipo da O.S. (lista do alerta)',
   '• Consultor Nome — consultor (lista do alerta)',
+  `${ARQ_MW_OS}:`,
+  '• fantasiaempresa — empresa (filtro Empresas)',
+  '• numero — número da O.S.',
+  '• datahoraemissao — data de abertura (filtro Data)',
+  '• ossituacao — tira as CANCELADA',
+  '• ostipo — tipo da O.S.',
+  '• chassi — liga com o agendamento',
 ].join('\n')
 const COL_OS_VALOR = [
   `${ARQ_OS}:`,
@@ -49,12 +68,18 @@ const COL_OS_VALOR = [
   '• Servico — Faturamento Serviços',
   '• Desconto — descontos (já abatidos do Total)',
   '• Total — Faturamento Total',
+  `${ARQ_MW_OS}:`,
+  '• valortotal — Faturamento Total',
+  '• valortotal com Tipo de item = Mercadoria — Faturamento Peças',
 ].join('\n')
 const COL_AGEND = [
   `${ARQ_AGEND}:`,
   '• EmpresaNome — empresa da O.S.',
   '• OSNumero — número da O.S. gerada pelo agendamento',
   '• AgendamentoTipo — Ativo / Receptivo / Presencial / Internet',
+  `${ARQ_MW_AGEND}:`,
+  '• fantasiaempresa + chassi + datainiciorecepcao — ligam com a O.S.',
+  '• tipodeagendamento — ATIVO / RECEPTIVO / PASSANTE / INTERNO',
 ].join('\n')
 
 
@@ -62,16 +87,25 @@ const COL_AGEND = [
 const REGRAS_AGENDA = [
   'Regras dos agendamentos:',
   '• O filtro Data vale para a data do agendamento (DtAgendamento), não para a O.S. nem para o contato',
-  '• Fonte única: ROF037',
+  '• Fonte: ROF037 (Trucks) e relatório de agendamentos do MicroWork (Motos), somados',
   '• Um agendamento com vários serviços aparece em várias linhas do ROF037 e conta uma vez',
   '• Agendamentos cancelados (status CAN) ficam fora',
   '• Ativo = tipo Ativo · Passivo = Receptivo, Presencial ou Internet',
+  'Regras dos agendamentos — Caiobá Motos (MicroWork):',
+  '• O filtro Data vale para a data da recepção (datainiciorecepcao)',
+  '• Cada agendamento conta uma vez (idoficinaagendamento)',
+  '• CANCELADO fica fora',
+  '• Ativo = ATIVO · Passivo = RECEPTIVO, PASSANTE ou INTERNO',
 ].join('\n')
 const REGRAS_DESFECHO = [
   'O que aconteceu com o agendamento:',
   '• Agendamento comparecido: o agendamento tem número de O.S. (OSNumero) no ROF037',
   '• Agendamentos Não comparecidos (No-Show): sem O.S. e status NSW (o cliente não compareceu)',
   '• Agendamento a comparecer: sem O.S. e sem no-show (AGE, CON, RAG: data por vir ou ainda não resolvido)',
+  'O que aconteceu com o agendamento — Caiobá Motos (MicroWork):',
+  '• Comparecido: situação BAIXADO ou agendamento marcado com "OS" no MicroWork',
+  '• Não comparecido (No-Show): situação NÃO COMPARECEU ou REAGENDADO (o cliente não veio na data marcada)',
+  '• A comparecer: situação ABERTO, sem O.S.',
 ].join('\n')
 const COL_AGENDA = [
   `${ARQ_AGEND}:`,
@@ -81,6 +115,13 @@ const COL_AGENDA = [
   '• StatusAgendamento — AGE, CON, RAG, FIM, NSW, CAN',
   '• OSNumero — O.S. gerada pelo agendamento',
   '• CodCliente + Chassi — identificam o agendamento (uma vez só)',
+  `${ARQ_MW_AGEND}:`,
+  '• fantasiaempresa — empresa',
+  '• datainiciorecepcao — data do agendamento (filtro Data)',
+  '• tipodeagendamento — ATIVO / RECEPTIVO / PASSANTE / INTERNO',
+  '• oficinaagendamentosituacao — BAIXADO, NÃO COMPARECEU, REAGENDADO, CANCELADO, ABERTO',
+  '• badgesituacao — "OS" = o agendamento virou O.S.',
+  '• idoficinaagendamento — identifica o agendamento (uma vez só)',
 ].join('\n')
 const FONTE_AGENDA = ARQ_AGEND
 
@@ -429,6 +470,44 @@ ${COL_AGEND}`,
   },
 }
 
+// Caiobá Motos (MicroWork): complemento do cálculo e da fonte, no ⓘ e no manual, dos números das abas Por Data
+// Agendamento e Por Data da O.S. (os textos acima descrevem a conta da Trucks; os dois são somados).
+const MW_LIGA = 'O.S. da mesma empresa e chassi do agendamento que compareceu, emitida no mesmo dia ou em até 3 dias'
+const MOTOS = {
+  gaugeAgendamentoOs: `O.S. ligadas a agendamento (${MW_LIGA}) e O.S. emitidas no período, sem CANCELADA.`,
+  gaugeAtivo: 'O.S. ligadas a agendamento ATIVO.',
+  gaugePassivo: 'O.S. ligadas a agendamento RECEPTIVO, PASSANTE ou INTERNO.',
+  osAbertura: 'O.S. do Relatório Geral de O.S. com datahoraemissao no período, uma vez por empresa + número, sem CANCELADA.',
+  osAgendamento: `${MW_LIGA}.`,
+  agAtivos: 'O.S. ligadas a agendamento ATIVO.',
+  agPassivos: 'O.S. ligadas a agendamento RECEPTIVO, PASSANTE ou INTERNO.',
+  osAgNaoLigado: 'Mesmos três casos, pelo chassi, com os agendamentos do MicroWork (sem CANCELADO).',
+  gaugeAgNaoLigado: 'Mesmos três casos, pelo chassi, com os agendamentos do MicroWork.',
+  conversaoTotal: 'Total = valortotal; Peças = itens Mercadoria; Serviços = Total − Peças.',
+  conversaoAtivos: 'O.S. ligadas a agendamento ATIVO, com os mesmos valores da Conversão — Total.',
+  conversaoPassivos: 'O.S. ligadas a agendamento RECEPTIVO, PASSANTE ou INTERNO, com os mesmos valores da Conversão — Total.',
+  agTaxaConversao: 'Comparecido = situação BAIXADO ou marcado com "OS".',
+  agTaxaConversaoAtivo: 'Ativo = tipo ATIVO.',
+  agTaxaConversaoPassivo: 'Passivo = tipo RECEPTIVO, PASSANTE ou INTERNO.',
+  agTaxaNoShow: 'No-show = situação NÃO COMPARECEU ou REAGENDADO.',
+  agTotal: 'Agendamentos com datainiciorecepcao no período, um por idoficinaagendamento, sem CANCELADO.',
+  agAtivosAgenda: 'Os de tipo ATIVO.',
+  agPassivosAgenda: 'Os de tipo RECEPTIVO, PASSANTE ou INTERNO.',
+  agVirouOs: 'Situação BAIXADO ou marcado com "OS" no MicroWork.',
+  agNoShow: 'Situação NÃO COMPARECEU ou REAGENDADO (o cliente não veio na data marcada).',
+  agAExecutar: 'Situação ABERTO, ainda sem O.S.',
+  agConversaoTotal: `${MW_LIGA}. Total = valortotal; Peças = itens Mercadoria; Serviços = Total − Peças. Agendamento que compareceu sem O.S. encontrada conta como comparecido, mas fica sem valor.`,
+  agConversaoAtivos: 'Só os agendamentos ATIVO que compareceram.',
+  agConversaoPassivos: 'Só os agendamentos RECEPTIVO, PASSANTE ou INTERNO que compareceram.',
+}
+Object.entries(MOTOS).forEach(([k, texto]) => {
+  const info = INFO[k]
+  info.calculo += `\nCaiobá Motos (MicroWork), somada à Trucks: ${texto}`
+  if (info.fonte) {
+    info.fonte += (info.fonte.includes(ARQ_AGEND) ? `\n${ARQ_MW_AGEND}` : '') + (info.fonte.includes(ARQ_OS) ? `\n${ARQ_MW_OS}` : '')
+  }
+})
+
 // Seção do manual sem número próprio (logo depois do card a que se refere).
 const ALERTA_PENDENTES = {
   itens: [
@@ -441,9 +520,9 @@ const ALERTA_PENDENTES = {
 export const OBJETIVO_ABAS = {
   'Campanhas Geradas': 'Mostra os números das campanhas separados por data de geração, um dia por linha, com o Total no fim. Sempre o mês inteiro do filtro Data (do dia 1 ao último dia do mês), independente do dia escolhido.',
   'Contatos Gerados': 'Lista os contatos gerados pelas campanhas, um por linha, com o que foi encontrado em cada relatório (RCR038, RCR017 e ROF037). Sempre o mês inteiro do filtro Data (do dia 1 ao último dia do mês), independente do dia escolhido.',
-  'Por Data da O.S.': 'Análise com base na data de abertura da ordem de serviço: considera as ordens de serviço abertas no período e identifica quantas tiveram origem em agendamento.',
-  'Por Data Agendamento': 'Análise com base na data do agendamento: considera os agendamentos programados para o período e apresenta o seu desfecho.',
-  'Por Campanhas': 'Análise com base na data de execução da campanha: considera as campanhas de ativação do CRM executadas no período e mostra quantos clientes agendaram, por que os demais não agendaram e quantos ainda falta contatar.',
+  'Por Data da O.S.': 'Análise com base na data de abertura da ordem de serviço: considera as ordens de serviço abertas no período e identifica quantas tiveram origem em agendamento. Soma Trucks (Dealer.net) e Motos (MicroWork).',
+  'Por Data Agendamento': 'Análise com base na data do agendamento: considera os agendamentos programados para o período e apresenta o seu desfecho. Soma Trucks (Dealer.net) e Motos (MicroWork).',
+  'Por Campanhas': 'Análise com base na data de execução da campanha: considera as campanhas de ativação do CRM executadas no período e mostra quantos clientes agendaram, por que os demais não agendaram e quantos ainda falta contatar. Só Trucks: o MicroWork não tem relatório de campanhas nesta integração.',
 }
 
 // Aba Campanhas Geradas (antiga tabela Campanhas por data de geração da aba Por Campanhas).
@@ -478,11 +557,12 @@ const TABELA_AGENDAMENTOS = {
 // Pop-up do ícone ✓ (Consulta de agendamentos) da aba Por Data Agendamento.
 const TABELA_CONSULTA_AGEND = {
   itens: [
-    ['Para que serve', 'Consultar os agendamentos do ROF037 um a um e conferir os cards da aba. Vale o filtro Data (data do agendamento, DtAgendamento) e o filtro Empresas da tela.'],
-    ['Filtros', 'Todos (sem cancelados) — igual ao card Agendamentos realizados · Ativos · Ativos de campanha · Ativos sem campanha · Passivos (Receptivo, Presencial, Internet) · Com mais de um serviço (o mesmo agendamento tem 2 ou mais serviços no ROF037, uma linha por serviço; sem os cancelados) · Cancelados (status CAN, fora dos cards). Quantidade de cada um no botão; busca por cliente, chassi, placa, agendador ou O.S.'],
-    ['Um agendamento por linha', 'O ROF037 repete o agendamento em várias linhas (uma por serviço); a consulta mostra uma vez (empresa + cliente + data/hora + chassi, a mesma regra dos cards) e junta os serviços na coluna Serviço (OficinaServico_TMODes); a coluna Nº de serviços mostra quantos são.'],
+    ['Para que serve', 'Consultar os agendamentos (ROF037 da Trucks e MicroWork das Motos) um a um e conferir os cards da aba. Vale o filtro Data (data do agendamento, DtAgendamento) e o filtro Empresas da tela.'],
+    ['Filtros', 'Todos (sem cancelados) — igual ao card Agendamentos realizados · Ativos · Ativos de campanha · Ativos sem campanha · Passivos (Receptivo, Presencial, Internet; nas Motos, Receptivo, Passante e Interno) · Com mais de um serviço (o mesmo agendamento tem 2 ou mais serviços no ROF037, uma linha por serviço; sem os cancelados) · Cancelados (status CAN, fora dos cards). Quantidade de cada um no botão; busca por cliente, chassi, placa, agendador ou O.S.'],
+    ['Um agendamento por linha', 'O ROF037 repete o agendamento em várias linhas (uma por serviço); a consulta mostra uma vez (empresa + cliente + data/hora + chassi, a mesma regra dos cards) e junta os serviços na coluna Serviço / Tipo de O.S. (OficinaServico_TMODes); a coluna Nº de serviços mostra quantos são.'],
     ['Colunas do ROF037', 'Data agendada (DtAgendamento), Criado em (AgendamentoHistorico_Data), Empresa (EmpresaNome), Cód. cliente (CodCliente), Cliente, Chassi, Placa, Modelo (ModeloVeiculo), Tipo (AgendamentoTipo), Agendador, Status (StatusAgendamento), O.S. (OSNumero), Abertura da O.S. (DataAbertura), Serviço (OficinaServico_TMODes — os vários serviços do mesmo agendamento ficam juntos, separados por /), Nº de serviços (quantos serviços diferentes o agendamento tem), Observação (OBSAgendamento), Cancelado em (DataCancelamento), Motivo do cancelamento (MotivoCancelamento).'],
-    ['Desfecho', 'Comparecido (tem O.S.) · No-show (status NSW) · A comparecer (sem O.S. e sem no-show) · Cancelado (CAN) — as mesmas regras dos cards.'],
+    ['Colunas do MicroWork (Motos)', 'Data agendada (datainiciorecepcao), Empresa (fantasiaempresa), Cliente (proprietario), Chassi, Placa, Modelo, Tipo (tipodeagendamento), Agendador (usuariobaseagendamento), Status (oficinaagendamentosituacao), O.S. e Abertura da O.S. (da O.S. ligada pelo chassi), Serviço / Tipo de O.S. (tipoos) e Motivo do cancelamento. Criado em, Cód. cliente, Observação, Cancelado em e as colunas de campanha ficam sem informação: o relatório não traz.'],
+    ['Desfecho', 'Comparecido (tem O.S.) · No-show (status NSW) · A comparecer (sem O.S. e sem no-show) · Cancelado (CAN) — as mesmas regras dos cards. Motos: Comparecido (BAIXADO ou com O.S.) · No-show (NÃO COMPARECEU ou REAGENDADO) · A comparecer (ABERTO) · Cancelado (CANCELADO).'],
     ['Veio de campanha?', 'Só para os Ativos. Sim = o mesmo chassi + cliente (Chassi + CodCliente = Chassi + ID_Cliente) está num RCR038 e o agendamento foi criado da data da campanha até 30 dias depois — a mesma regra do Agendado da aba Por Campanhas, olhando ao contrário. Colunas Campanha(s) (data), Atendimento(s), Dias após a campanha e Nº de campanhas vêm do RCR038; o veículo pode estar em mais de uma campanha dentro dos 30 dias, e aí todas aparecem, cada uma com a sua data. Campanhas de meses anteriores contam (ex: agendamento de outubro criado por campanha de setembro).'],
     ['Diferença com a aba Por Campanhas', 'Aqui o filtro Data é a data do AGENDAMENTO; na aba Por Campanhas é a data da CAMPANHA. Por isso aqui entram agendamentos de campanhas de meses anteriores. As duas contam cada agendamento uma vez (ex: outubro — 5 agendados das campanhas de outubro; aqui 15 ativos de campanha agendados para outubro, contando campanhas de setembro).'],
     ['Por que o ROF037 e não o RCR014', 'O ROF037 traz o tipo do agendamento (Ativo/Receptivo/Presencial/Internet), o status (inclusive no-show e cancelado), a empresa, o agendador e o número da O.S.; o RCR014 não traz tipo, status nem empresa.'],
@@ -492,10 +572,11 @@ const TABELA_CONSULTA_AGEND = {
 // Pop-up do ícone ✓ (Consulta de O.S.) na linha das abas, à direita (aba Por Data da O.S.).
 const TABELA_CONSULTA_OS = {
   itens: [
-    ['Para que serve', 'Consultar as O.S. do ROF001 uma a uma e conferir os cards da aba. Vale o filtro Data (data de abertura, Data Criacao) e o filtro Empresas da tela.'],
-    ['Filtros', 'Todas (sem canceladas) — igual ao card Quant. O.S. por data de abertura · Com agendamento — igual ao card O.S. com agendamento · Agendamento ativo · Agendamento ativo de campanha · Agendamento passivo (Receptivo, Presencial, Internet) · Sem agendamento · Estava no agendamento, não aberta por ele — igual ao card O.S. estava no agendamento, não aberta por ele · Pendentes de autorização (alerta ⚠) · Canceladas (fora dos cards). Quantidade de cada um no botão; busca por O.S., chassi, consultor, agendador, empresa ou número da campanha.'],
+    ['Para que serve', 'Consultar as O.S. (ROF001 da Trucks e MicroWork das Motos) uma a uma e conferir os cards da aba. Vale o filtro Data (data de abertura, Data Criacao) e o filtro Empresas da tela.'],
+    ['Filtros', 'Todas (sem canceladas) — igual ao card Quant. O.S. por data de abertura · Com agendamento — igual ao card O.S. com agendamento · Agendamento ativo · Agendamento ativo de campanha · Agendamento passivo (Receptivo, Presencial, Internet; nas Motos, Receptivo, Passante e Interno) · Sem agendamento · Estava no agendamento, não aberta por ele — igual ao card O.S. estava no agendamento, não aberta por ele · Pendentes de autorização (alerta ⚠) · Canceladas (fora dos cards). Quantidade de cada um no botão; busca por O.S., chassi, consultor, agendador, empresa ou número da campanha.'],
     ['Uma O.S. por linha', 'O ROF001 tem várias linhas por O.S.; a consulta mostra uma vez (Empresa + OS Numero) com os valores somados de todas as linhas — a mesma regra dos cards.'],
     ['Colunas do ROF001', 'Data de abertura (Data Criacao), Empresa, O.S. (OS Numero), Situação (Situacao Tipo OS), Tipo O.S. (Tipo OS Sigla), Chassi, Consultor (Consultor Nome), Agendador (só informativo — não é usado na conta), Peças (Produto), Serviços (Servico), Desconto e Total.'],
+    ['Colunas do MicroWork (Motos)', 'Data de abertura (datahoraemissao), Empresa (fantasiaempresa), O.S. (numero), Situação (ossituacao), Tipo O.S. (ostipo — vários tipos na mesma O.S. ficam juntos, separados por /), Chassi, Consultor (pessoaconsultor), Agendador (do agendamento ligado), Peças (itens Mercadoria), Serviços (Total − Peças) e Total (valortotal). Veio de agendamento? = Sim quando a O.S. foi ligada a um agendamento pelo chassi. Desconto, data de criação do agendamento e campanha: o relatório não traz.'],
     ['Colunas do ROF037', 'Veio de agendamento? = Sim quando a O.S. está no ROF037 (Empresa + OS Numero = EmpresaNome + OSNumero) · Tipo do agendamento (AgendamentoTipo) e Agendamento criado em (AgendamentoHistorico_Data) desse agendamento.'],
     ['Veio de campanha? (RCR038)', 'Só para O.S. de agendamento Ativo. Sim = o Chassi + CodCliente do agendamento do ROF037 está num RCR038 (Chassi + ID_Cliente) e o agendamento foi criado da data da campanha até 30 dias depois — a mesma regra da aba Por Campanhas. Campanha(s) (data), Atendimento(s) e Dias após a campanha vêm do RCR038; se o veículo estava em mais de uma campanha na janela, todas aparecem. Filtro próprio: Agendamento ativo de campanha.'],
     ['Estava no agendamento, não aberta por ele', 'O.S. que NÃO está no ROF037, mas o veículo (chassi) tinha agendamento no ROF037 (sem CAN) perto da abertura: (1) 2ª O.S. da mesma visita — no mesmo dia, o agendamento abriu outra O.S.; (2) agendamento no mesmo dia sem ligação com esta O.S.; (3) agendamento sem O.S. (no-show ou em aberto) nos 30 dias antes, e o veículo veio depois sem agendar. Colunas: Estava no agendamento sem ser aberta por ele (qual dos três casos) e Agendamento do veículo (não ligado) — data, tipo, status, O.S. e empresa do agendamento.'],
@@ -588,6 +669,7 @@ export const MANUAL_GERAL = [
     titulo: 'Visão geral',
     itens: [
       ['Para que serve', 'Acompanhar a Mesa de Agendamento do Pós-Venda: o resultado das campanhas de ativação do CRM (contatos agendados, encerrados e a realizar, motivos de encerramento), os agendamentos marcados e o seu desfecho (comparecido, a comparecer, no-show), e quantas O.S. vieram de agendamento (ativo ou passivo) e quanto faturaram.'],
+      ['Trucks e Motos', 'As abas Por Data Agendamento e Por Data da O.S. somam a Caiobá Trucks (Dealer.net) e a Caiobá Motos — Campo Grande e Barretos (MicroWork); para ver só uma, use o filtro Empresas. As abas de campanhas são só da Trucks.'],
     ],
   },
   {

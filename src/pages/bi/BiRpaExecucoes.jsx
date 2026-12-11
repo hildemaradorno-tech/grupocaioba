@@ -58,7 +58,8 @@ const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—')
 const COR_STATUS = {
   Sucesso: 'bg-emerald-100 text-emerald-700',
   Erro: 'bg-red-100 text-red-700',
-  'Não executado': 'bg-orange-100 text-orange-700',
+  'Não executado': 'bg-slate-200 text-slate-700',
+  Executado: 'bg-blue-100 text-blue-700',
   Aguardando: 'bg-slate-100 text-slate-500',
   'Fora da agenda': 'bg-violet-100 text-violet-700',
 }
@@ -66,6 +67,14 @@ const COR_STATUS = {
 const ROTULO_STATUS = { 'Fora da agenda': 'Manual' }
 function Badge({ status }) {
   return <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${COR_STATUS[status] || 'bg-slate-100 text-slate-600'}`}>{ROTULO_STATUS[status] || status}</span>
+}
+
+// Taxa de sucesso com ícone (11/12/2026): 100% verde · de 80% até menos de 100% amarelo · abaixo de 80% vermelho
+function TaxaSucesso({ suc, total }) {
+  if (!total) return '—'
+  const t = suc / total
+  const [Icone, cor] = t >= 1 ? [CheckCircle2, 'text-emerald-600'] : t >= 0.8 ? [AlertTriangle, 'text-amber-500'] : [XCircle, 'text-red-600']
+  return <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums">{pct(suc, total)}<Icone className={`h-3.5 w-3.5 ${cor}`} /></span>
 }
 
 function Card({ icon: Icon, titulo, valor, sub, cor }) {
@@ -433,12 +442,23 @@ export default function BiRpaExecucoes({ sistema = null }) {
     ...naoExecHoje.map(sl => ({ tipo: 'nao', quando: sl.hora, sl })),
   ].sort((a, b) => b.quando.localeCompare(a.quando)), [errosHoje, naoExecHoje])
 
+  // Coluna Status da Situação por processos (11/12/2026): rodou HOJE (com sucesso ou erro) = Executado; senão = Não
+  // executado. Usa o log inteiro, sem o filtro de status da tela, para o filtro não mudar a resposta.
+  const rodouHoje = useMemo(() => new Set((dados?.execucoes || []).filter(e => e.inicio.slice(0, 10) === hoje).map(e => chaveRobo(e.robo)))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  , [dados, hoje, agendaPorNome, agendaPorChave])
+  const statusHoje = (l) => (rodouHoje.has(chaveRobo(l.nome)) ? 'Executado' : 'Não executado')
+  const horariosHoje = (l) => {
+    const hs = [...new Set((l.processo?.ativo ? l.processo.horarios : []).filter(h => h.dia_semana === diaSemana(hoje)).map(h => h.hora))].sort()
+    return hs.length ? `Agendado para hoje: ${hs.join(', ')}` : 'Sem horário agendado para hoje'
+  }
+
   const [ordErros, setOrdErros] = useState({ col: 'ultima', dir: 'desc' })
   const [ordResumo, setOrdResumo] = useState({ col: 'ultima', dir: 'desc' })
   const porRoboOrdenado = useMemo(() => {
     const val = {
-      nome: l => maiusc(l.nome), setor: l => maiusc(l.setor), ultima: l => l.ultima?.inicio || '',
-      execs: l => l.execs.length, suc: l => l.suc, err: l => l.err, naoExec: l => l.naoExec, media: l => l.media ?? -1,
+      nome: l => maiusc(l.nome), setor: l => maiusc(l.setor), ultima: l => l.ultima?.inicio || '', hoje: l => statusHoje(l),
+      execs: l => l.execs.length, suc: l => l.suc, taxa: l => (l.execs.length ? l.suc / l.execs.length : -1), err: l => l.err, naoExec: l => l.naoExec, media: l => l.media ?? -1,
     }[ordResumo.col] || (l => l.ultima?.inicio || '')
     const dir = ordResumo.dir === 'asc' ? 1 : -1
     return [...porRobo].sort((a, b) => {
@@ -447,7 +467,8 @@ export default function BiRpaExecucoes({ sistema = null }) {
       if (ordResumo.col === 'ultima' && (!x || !y)) return !x && !y ? 0 : !x ? 1 : -1
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR')) * dir
     })
-  }, [porRobo, ordResumo])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [porRobo, ordResumo, rodouHoje])
 
   const erros = useMemo(() => {
     const m = new Map()
@@ -578,7 +599,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
                 <Card icon={Activity} titulo="Execuções" valor={total} cor="bg-indigo-50 text-indigo-600" />
                 <Card icon={CheckCircle2} titulo="Sucessos" valor={nSucesso} sub={pct(nSucesso, total)} cor="bg-emerald-50 text-emerald-600" />
                 <Card icon={XCircle} titulo="Erros" valor={nErro} sub={pct(nErro, total)} cor="bg-red-50 text-red-600" />
-                <Card icon={CalendarX2} titulo="Não executados" valor={nNaoExec} sub="agendados sem log" cor="bg-orange-50 text-orange-600" />
+                <Card icon={CalendarX2} titulo="Não executados" valor={nNaoExec} sub="agendados sem log" cor="bg-slate-100 text-slate-600" />
                 <Card icon={CalendarClock} titulo="Agenda cumprida" valor={pct(nCumpridos, nAgendados)} sub={`${nCumpridos} de ${nAgendados} horários`} cor="bg-sky-50 text-sky-600" />
                 <Card icon={Timer} titulo="Duração média" valor={fmtDuracao(total ? tempoTotal / total : null)} cor="bg-slate-100 text-slate-600" />
                 <Card icon={Clock} titulo="Tempo total de robô" valor={fmtDuracao(tempoTotal)} cor="bg-slate-100 text-slate-600" />
@@ -601,10 +622,10 @@ export default function BiRpaExecucoes({ sistema = null }) {
                     <span className="text-[10px] text-red-600 max-w-[320px] truncate">{o.e.acao_erro || o.e.erro || 'Erro'}</span>
                   </button>
                 ) : (
-                  <div className="shrink-0 flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-lg border border-orange-100 bg-orange-50/50 text-[11px] whitespace-nowrap">
-                    <span className="font-bold text-orange-700 tabular-nums">Hoje {o.quando} · Não executado</span>
+                  <div className="shrink-0 flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] whitespace-nowrap">
+                    <span className="font-bold text-slate-700 tabular-nums">Hoje {o.quando} · Não executado</span>
                     <span className="font-semibold text-slate-800">{maiusc(o.sl.processo.nome)}</span>
-                    <span className="text-[10px] text-orange-600">sem execução no log do robô</span>
+                    <span className="text-[10px] text-slate-500">sem execução no log do robô</span>
                   </div>
                 )} />
 
@@ -637,7 +658,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
                       <Legend wrapperStyle={{ fontSize: 11 }} />
                       <Bar dataKey="Sucesso" stackId="a" fill="#10b981" />
                       <Bar dataKey="Erro" stackId="a" fill="#ef4444" />
-                      <Bar dataKey="Não executado" stackId="a" fill="#f97316" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Não executado" stackId="a" fill="#94a3b8" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -649,9 +670,11 @@ export default function BiRpaExecucoes({ sistema = null }) {
                   <thead className="bg-slate-50 border-y border-slate-200"><tr>
                     <ThOrd col="nome" ord={ordResumo} setOrd={setOrdResumo}>Processos</ThOrd>
                     <ThOrd col="setor" ord={ordResumo} setOrd={setOrdResumo}>Setor</ThOrd>
+                    <ThOrd col="hoje" ord={ordResumo} setOrd={setOrdResumo}>Status hoje</ThOrd>
                     <ThOrd col="ultima" ord={ordResumo} setOrd={setOrdResumo}>Última execução</ThOrd>
                     <ThOrd col="execs" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Execuções</ThOrd>
                     <ThOrd col="suc" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Sucesso</ThOrd>
+                    <ThOrd col="taxa" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Taxa de sucesso</ThOrd>
                     <ThOrd col="err" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Erro</ThOrd>
                     <ThOrd col="naoExec" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Não executados</ThOrd>
                     <ThOrd col="media" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Duração média</ThOrd>
@@ -666,15 +689,17 @@ export default function BiRpaExecucoes({ sistema = null }) {
                           {!l.processo && <span className="ml-1 text-[10px] text-amber-600" title="Sem cadastro no Agendamento de Processos">(sem cadastro)</span>}
                         </Td>
                         <Td>{maiusc(l.setor)}</Td>
+                        <Td className="whitespace-nowrap" title={horariosHoje(l)}><Badge status={statusHoje(l)} /></Td>
                         <Td className="whitespace-nowrap">{l.ultima ? <span className="flex items-center gap-1.5 whitespace-nowrap"><Badge status={l.ultima.status} /> {fmtDataHora(l.ultima.inicio)}</span> : '—'}</Td>
                         <Td className="text-right">{l.execs.length}</Td>
                         <Td className="text-right text-emerald-700">{l.suc}</Td>
+                        <Td className="text-right" title={`${l.suc} com sucesso de ${l.execs.length} execuções no período`}><TaxaSucesso suc={l.suc} total={l.execs.length} /></Td>
                         <Td className="text-right text-red-600">{l.err || ''}</Td>
-                        <Td className="text-right text-orange-600">{l.naoExec || ''}</Td>
+                        <Td className="text-right text-slate-600">{l.naoExec || ''}</Td>
                         <Td className="text-right">{fmtDuracao(l.media)}</Td>
                       </tr>
                     ))}
-                    {!porRobo.length && <tr><Td colSpan={8} className="text-center text-slate-400">Nenhuma execução no período.</Td></tr>}
+                    {!porRobo.length && <tr><Td colSpan={10} className="text-center text-slate-400">Nenhuma execução no período.</Td></tr>}
                   </tbody>
                 </table>
               </div>

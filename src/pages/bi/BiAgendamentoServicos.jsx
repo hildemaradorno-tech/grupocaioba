@@ -1026,12 +1026,18 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
   )
 }
 
-const PASSIVOS_TIPOS = ['Receptivo', 'Presencial', 'Internet']
+// Passante e Interno só existem nas Motos (MicroWork) e contam como passivo (pedido do usuário, 10/12/2026).
+const PASSIVOS_TIPOS = ['Receptivo', 'Presencial', 'Internet', 'Passante', 'Interno']
+// Fontes dos agendamentos: Trucks = ROF037 (Dealer.net); Motos = API MicroWork. Somadas em todos os números.
+const FONTES_AGENDAMENTO = ['ROF037', 'MICROWORK']
+const fonteAgendamento = (a) => FONTES_AGENDAMENTO.includes(a.fonte)
+// Compareceu = tem O.S.; nas Motos o MicroWork diz que virou O.S. mesmo quando o número não é achado pelo chassi.
+const compareceuAg = (a) => !!a.os || !!a.compareceu
 const somaTotal = (oses) => oses.reduce((t, o) => t + (o.total || 0), 0)
 
 // O.S. veio de agendamento = a O.S. (empresa + número) está no ROF037 — o ROF037 é a fonte padrão dos
-// agendamentos em todas as abas (a coluna Agendador do ROF001 não é mais usada).
-const veioDeAgendamento = (o) => o.fonte_tipo_agendamento === 'ROF037'
+// agendamentos da Trucks em todas as abas (a coluna Agendador do ROF001 não é mais usada). Motos: ligada no backend pelo chassi.
+const veioDeAgendamento = (o) => FONTES_AGENDAMENTO.includes(o.fonte_tipo_agendamento)
 
 // Contagens da aba Por Data da O.S. (cards e tabela por data de abertura).
 function resumoPassagens(oses) {
@@ -1113,7 +1119,6 @@ function resumoContatos(rows) {
 }
 
 // Consulta de agendamentos (aba Por Data Agendamento): um agendamento do ROF037 por linha, com filtros e Excel.
-const PASSIVOS_CONSULTA = ['Receptivo', 'Presencial', 'Internet']
 const COLUNAS_CONSULTA = [
   ['Data agendada', a => fmtData(a.data)],
   ['Criado em', a => (a.criado ? fmtData(a.criado) : '')],
@@ -1125,11 +1130,11 @@ const COLUNAS_CONSULTA = [
   ['Modelo', a => a.modelo],
   ['Tipo', a => a.tipo],
   ['Agendador', a => a.agendador],
-  ['Status', a => a.status],
+  ['Status', a => a.status_origem || a.status],
   ['Desfecho', a => a.desfecho],
   ['O.S.', a => a.os ?? ''],
   ['Abertura da O.S.', a => (a.data_abertura ? fmtData(a.data_abertura) : '')],
-  ['Serviço (OficinaServico_TMODes)', a => (a.servicos || []).join(' / ')],
+  ['Serviço / Tipo de O.S.', a => (a.servicos || []).join(' / ')],
   ['Nº de serviços', a => (a.servicos || []).length || ''],
   ['Observação', a => a.obs],
   ['Cancelado em', a => (a.data_cancelamento ? fmtData(a.data_cancelamento) : '')],
@@ -1146,7 +1151,7 @@ const FILTROS_CONSULTA = {
   'Ativos': a => a.status !== 'CAN' && a.tipo === 'Ativo',
   'Ativos de campanha': a => a.status !== 'CAN' && a.tipo === 'Ativo' && a.campanhas.length > 0,
   'Ativos sem campanha': a => a.status !== 'CAN' && a.tipo === 'Ativo' && !a.campanhas.length,
-  'Passivos': a => a.status !== 'CAN' && PASSIVOS_CONSULTA.includes(a.tipo),
+  'Passivos': a => a.status !== 'CAN' && PASSIVOS_TIPOS.includes(a.tipo),
   'Com mais de um serviço': a => a.status !== 'CAN' && (a.servicos || []).length > 1,
   'Cancelados': a => a.status === 'CAN',
 }
@@ -1203,15 +1208,14 @@ function JanelaConsulta({ titulo, lista: todos, carregando, onClose, colunas, fi
 const buscaAgend = (a) => [a.cliente, a.chassi, a.placa, a.agendador, a.os, a.cod_cliente]
 function ConsultaAgendamentos({ lista, carregando, onClose }) {
   return (
-    <JanelaConsulta titulo="Consulta de agendamentos — ROF037" lista={lista} carregando={carregando} onClose={onClose}
+    <JanelaConsulta titulo="Consulta de agendamentos" lista={lista} carregando={carregando} onClose={onClose}
       colunas={COLUNAS_CONSULTA} filtros={FILTROS_CONSULTA} busca={buscaAgend} placeholder="Buscar cliente, chassi, placa, agendador, O.S."
-      aba="Agendamentos" arquivo="Consulta Agendamentos" vazio="Nenhum agendamento nesse filtro." largas={['Serviço (OficinaServico_TMODes)', 'Observação']} />
+      aba="Agendamentos" arquivo="Consulta Agendamentos" vazio="Nenhum agendamento nesse filtro." largas={['Serviço / Tipo de O.S.', 'Observação']} />
   )
 }
 
 // Consulta de O.S. (aba Por Data da O.S.): uma O.S. do ROF001 por linha (valores somados de todas as linhas dela),
 // com o agendamento do ROF037 quando a O.S. está lá (Empresa + OS Numero = EmpresaNome + OSNumero).
-const daRof037 = (o) => o.fonte_tipo_agendamento === 'ROF037'
 const COLUNAS_CONSULTA_OS = [
   ['Data de abertura', o => fmtData(o.data)],
   ['Empresa', o => o.empresa],
@@ -1220,13 +1224,13 @@ const COLUNAS_CONSULTA_OS = [
   ['Tipo O.S.', o => o.tipo_os],
   ['Chassi', o => o.chassi],
   ['Consultor', o => o.consultor],
-  ['Agendador (ROF001)', o => o.agendador],
-  ['Veio de agendamento? (ROF037)', o => (daRof037(o) ? 'Sim' : 'Não')],
-  ['Tipo do agendamento', o => (daRof037(o) ? o.tipo_agendamento : '')],
+  ['Agendador', o => o.agendador],
+  ['Veio de agendamento?', o => (veioDeAgendamento(o) ? 'Sim' : 'Não')],
+  ['Tipo do agendamento', o => (veioDeAgendamento(o) ? o.tipo_agendamento : '')],
   ['Agendamento criado em', o => (o.agendamento37?.criado ? fmtData(o.agendamento37.criado) : '')],
   ['Estava no agendamento sem ser aberta por ele', o => o.ag_nao_ligado?.motivo || ''],
-  ['Agendamento do veículo (não ligado)', o => { const a = o.ag_nao_ligado?.ag; return a ? `${fmtData(a.data)} · ${a.tipo} · ${a.status}${a.os ? ` · O.S. ${a.os}` : ''} · ${a.empresa}` : '' }],
-  ['Veio de campanha?', o => (o.tipo_agendamento !== 'Ativo' || !daRof037(o) ? '' : o.campanhas.length ? 'Sim' : 'Não')],
+  ['Agendamento do veículo (não ligado)', o => { const a = o.ag_nao_ligado?.ag; return a ? `${fmtData(a.data)} · ${a.tipo} · ${a.status_origem || a.status}${a.os ? ` · O.S. ${a.os}` : ''} · ${a.empresa}` : '' }],
+  ['Veio de campanha?', o => (o.tipo_agendamento !== 'Ativo' || !veioDeAgendamento(o) ? '' : o.campanhas.length ? 'Sim' : 'Não')],
   ['Campanha(s) (data)', o => o.campanhas.map(c => `${c.id_campanha_execucao} (${fmtData(c.data)})`).join(', ')],
   ['Atendimento(s)', o => o.campanhas.map(c => c.id_atendimento).filter(Boolean).join(', ')],
   ['Dias após a campanha', o => (o.agendamento37 ? o.campanhas.map(c => diasEntre(c.data, o.agendamento37.criado)).join(', ') : '')],
@@ -1237,11 +1241,11 @@ const COLUNAS_CONSULTA_OS = [
 ]
 const FILTROS_CONSULTA_OS = {
   'Todas (sem canceladas)': o => o.situacao !== 'Cancelada',
-  'Com agendamento': o => o.situacao !== 'Cancelada' && daRof037(o),
-  'Agendamento ativo': o => o.situacao !== 'Cancelada' && daRof037(o) && o.tipo_agendamento === 'Ativo',
-  'Agendamento ativo de campanha': o => o.situacao !== 'Cancelada' && daRof037(o) && o.tipo_agendamento === 'Ativo' && o.campanhas.length > 0,
-  'Agendamento passivo': o => o.situacao !== 'Cancelada' && daRof037(o) && PASSIVOS_CONSULTA.includes(o.tipo_agendamento),
-  'Sem agendamento': o => o.situacao !== 'Cancelada' && !daRof037(o),
+  'Com agendamento': o => o.situacao !== 'Cancelada' && veioDeAgendamento(o),
+  'Agendamento ativo': o => o.situacao !== 'Cancelada' && veioDeAgendamento(o) && o.tipo_agendamento === 'Ativo',
+  'Agendamento ativo de campanha': o => o.situacao !== 'Cancelada' && veioDeAgendamento(o) && o.tipo_agendamento === 'Ativo' && o.campanhas.length > 0,
+  'Agendamento passivo': o => o.situacao !== 'Cancelada' && veioDeAgendamento(o) && PASSIVOS_TIPOS.includes(o.tipo_agendamento),
+  'Sem agendamento': o => o.situacao !== 'Cancelada' && !veioDeAgendamento(o),
   'Estava no agendamento, não aberta por ele': o => !!o.ag_nao_ligado,
   'Pendentes de autorização': o => SITUACOES_PENDENTES.includes(o.situacao),
   'Canceladas': o => o.situacao === 'Cancelada',
@@ -1249,7 +1253,7 @@ const FILTROS_CONSULTA_OS = {
 const buscaOs = (o) => [o.numero, o.chassi, o.consultor, o.agendador, o.empresa, ...o.campanhas.map(c => c.id_campanha_execucao)]
 function ConsultaOs({ lista, carregando, onClose }) {
   return (
-    <JanelaConsulta titulo="Consulta de O.S. — ROF001" lista={lista} carregando={carregando} onClose={onClose}
+    <JanelaConsulta titulo="Consulta de O.S." lista={lista} carregando={carregando} onClose={onClose}
       colunas={COLUNAS_CONSULTA_OS} filtros={FILTROS_CONSULTA_OS} busca={buscaOs} placeholder="Buscar O.S., chassi, consultor, agendador, empresa, campanha"
       aba="O.S." arquivo="Consulta OS" vazio="Nenhuma O.S. nesse filtro." />
   )
@@ -1395,7 +1399,7 @@ export default function BiAgendamentoServicos() {
     return Object.entries(m).sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))
   }, [empresas, permiteId])
 
-  const [passagensOs, setPassagensOs] = useState(null) // { rows } das O.S. do ano (ROF001)
+  const [passagensOs, setPassagensOs] = useState(null) // { rows, agendamentos, erroMotos }: Trucks (ROF001/ROF037) + Motos (MicroWork)
   // Campanhas CRM e O.S. (passagens) são lidas juntas; uma falhar não impede a outra.
   const carregarCrm = async (refresh = false) => {
     setCarregando(true)
@@ -1409,7 +1413,8 @@ export default function BiAgendamentoServicos() {
       const [camp, os] = await Promise.allSettled([ler('campanhas'), ler('passagens')])
       if (camp.status === 'fulfilled') setCrm(camp.value)
       if (os.status === 'fulfilled') setPassagensOs(os.value)
-      const erros = [camp.status === 'rejected' && `Campanhas CRM: ${camp.reason.message}`, os.status === 'rejected' && `O.S.: ${os.reason.message}`].filter(Boolean)
+      const erros = [camp.status === 'rejected' && `Campanhas CRM: ${camp.reason.message}`, os.status === 'rejected' && `O.S.: ${os.reason.message}`,
+        os.status === 'fulfilled' && os.value.erroMotos && `Caiobá Motos (MicroWork): ${os.value.erroMotos}`].filter(Boolean)
       if (erros.length) setErroCrm(`Não foi possível ler ${erros.join(' · ')}`)
     } finally {
       setCarregando(false)
@@ -1500,8 +1505,8 @@ export default function BiAgendamentoServicos() {
       : null
     return passagensOs.rows.filter(o => o.data >= dataIni && o.data <= dataFim && o.situacao !== 'Cancelada'
       && permiteNome(o.empresa) && (!nomesSel || nomesSel.has(norm(o.empresa))))
-      // Tipo (Ativo × Passivo) só do ROF037.
-      .map(o => (o.fonte_tipo_agendamento === 'ROF037' ? o : { ...o, tipo_agendamento: '' }))
+      // Tipo (Ativo × Passivo) só de quem veio de agendamento (ROF037 / MicroWork).
+      .map(o => (veioDeAgendamento(o) ? o : { ...o, tipo_agendamento: '' }))
   }, [passagensOs, empresas, empresasSel, dataIni, dataFim, permiteNome])
   // Consulta de O.S.: as mesmas O.S. do período e empresas, inclusive as "Cancelada" (filtro próprio na janela).
   const consultaOs = useMemo(() => {
@@ -1517,12 +1522,11 @@ export default function BiAgendamentoServicos() {
   const osAgendadas = osDoPeriodo ? osDoPeriodo.filter(veioDeAgendamento) : null
   const passagensAgendadas = osAgendadas ? osAgendadas.length : null
   // Conversão: Total × Ativos × Passivos.
-  const PASSIVOS = ['Receptivo', 'Presencial', 'Internet']
   const osAtivas = osAgendadas ? osAgendadas.filter(o => o.tipo_agendamento === 'Ativo') : null
-  const osPassivas = osAgendadas ? osAgendadas.filter(o => PASSIVOS.includes(o.tipo_agendamento)) : null
-  // Tipo do agendamento (só ROF037): Ativo × Receptivo (Presencial e Internet contam como Receptivo).
+  const osPassivas = osAgendadas ? osAgendadas.filter(o => PASSIVOS_TIPOS.includes(o.tipo_agendamento)) : null
+  // Tipo do agendamento (ROF037 / MicroWork): Ativo × Passivo (Receptivo, Presencial, Internet, Passante, Interno).
   const agAtivos = osDoPeriodo ? osDoPeriodo.filter(o => o.tipo_agendamento === 'Ativo').length : null
-  const agReceptivos = osDoPeriodo ? osDoPeriodo.filter(o => ['Receptivo', 'Presencial', 'Internet'].includes(o.tipo_agendamento)).length : null
+  const agReceptivos = osDoPeriodo ? osDoPeriodo.filter(o => PASSIVOS_TIPOS.includes(o.tipo_agendamento)).length : null
   // Velocímetros da aba Passagens: tudo sobre as passagens (ativo + passivo = taxa de agendamento, fora os sem tipo).
   const pctPass = (n) => (passagens ? Math.round((n / passagens) * 100) : null)
   // O.S. que estava no agendamento mas não foi aberta por ele: a O.S. NÃO está no ROF037, mas o veículo (chassi) tinha
@@ -1531,15 +1535,15 @@ export default function BiAgendamentoServicos() {
   // antes e o veículo veio depois sem agendar. Card, velocímetro e filtro da Consulta de O.S. usam esta mesma regra.
   const agendamentoNaoLigadoDe = useMemo(() => {
     const agPorChassi = new Map()
-    ;(passagensOs?.agendamentos || []).forEach(a => { if (a.fonte === 'ROF037' && a.chassi && a.status !== 'CAN') (agPorChassi.get(a.chassi) || agPorChassi.set(a.chassi, []).get(a.chassi)).push(a) })
+    ;(passagensOs?.agendamentos || []).forEach(a => { if (fonteAgendamento(a) && a.chassi && a.status !== 'CAN') (agPorChassi.get(a.chassi) || agPorChassi.set(a.chassi, []).get(a.chassi)).push(a) })
     return (o) => {
-      if (daRof037(o) || o.situacao === 'Cancelada') return null
+      if (veioDeAgendamento(o) || o.situacao === 'Cancelada') return null
       const lista = agPorChassi.get(String(o.chassi || '').toUpperCase()) || []
       const mesmoDia = lista.filter(a => a.data === o.data)
       const outraOs = mesmoDia.find(a => a.os && String(a.os) !== String(o.numero))
       if (outraOs) return { motivo: '2ª O.S. da mesma visita (o agendamento abriu outra O.S.)', ag: outraOs }
       if (mesmoDia.length) return { motivo: 'Agendamento no mesmo dia, sem ligação com esta O.S.', ag: mesmoDia[0] }
-      const antes = lista.filter(a => !a.os && a.data < o.data && diasEntre(a.data, o.data) <= 30).sort((x, y) => y.data.localeCompare(x.data))
+      const antes = lista.filter(a => !compareceuAg(a) && a.data < o.data && diasEntre(a.data, o.data) <= 30).sort((x, y) => y.data.localeCompare(x.data))
       if (antes.length) return { motivo: 'Agendamento sem O.S. nos 30 dias antes (no-show/em aberto); veio depois sem agendar', ag: antes[0] }
       return null
     }
@@ -1553,9 +1557,9 @@ export default function BiAgendamentoServicos() {
   ]
   // O.S. pendentes de autorização (cancelamento/encerramento) entre as passagens: alerta no card.
   const osPendentes = (osDoPeriodo || []).filter(o => SITUACOES_PENDENTES.includes(o.situacao))
-  // Aba Por Data Agendamento: agendamentos com DATA DO AGENDAMENTO no período — só do ROF037 (fonte única dos agendamentos;
-  // nesta aba; segue usado só pra tipar as O.S. da aba Passagens), sem os cancelados (CAN)
-  // e o desfecho de cada um, só pelo ROF037: comparecido (tem nº de O.S.), no-show (NSW) ou a comparecer.
+  // Aba Por Data Agendamento: agendamentos com DATA DO AGENDAMENTO no período — ROF037 na Trucks, MicroWork nas Motos;
+  // sem os cancelados (CAN), e o desfecho de cada um: comparecido (tem O.S.), no-show (NSW; nas Motos também o
+  // REAGENDADO) ou a comparecer.
   const osPorChave = useMemo(() => new Map((passagensOs?.rows || []).map(o => [`${o.empresa.toUpperCase()}#${o.numero}`, o])), [passagensOs])
   const agendDoPeriodo = useMemo(() => {
     if (!passagensOs?.agendamentos) return null
@@ -1564,14 +1568,14 @@ export default function BiAgendamentoServicos() {
       ? new Set(empresas.filter(e => empresasSel.includes(e.id)).map(e => norm(e.empresa_fantasia || e.nome_empresa)))
       : null
     return passagensOs.agendamentos
-      .filter(a => a.fonte === 'ROF037' && a.data && a.data >= dataIni && a.data <= dataFim && a.status !== 'CAN' && permiteNome(a.empresa) && (!nomesSel || nomesSel.has(norm(a.empresa))))
+      .filter(a => fonteAgendamento(a) && a.data && a.data >= dataIni && a.data <= dataFim && a.status !== 'CAN' && permiteNome(a.empresa) && (!nomesSel || nomesSel.has(norm(a.empresa))))
       .map(a => {
         const os = a.os ? osPorChave.get(`${a.empresa}#${a.os}`) : null
-        const desfecho = a.os ? 'virouOs' : a.status === 'NSW' ? 'noShow' : 'aExecutar'
+        const desfecho = compareceuAg(a) ? 'virouOs' : a.status === 'NSW' ? 'noShow' : 'aExecutar'
         return { ...a, osRow: os || null, desfecho }
       })
   }, [passagensOs, osPorChave, empresas, empresasSel, dataIni, dataFim, permiteNome])
-  // Consulta de agendamentos (ROF037): todos os agendamentos com data no período e nas empresas escolhidas,
+  // Consulta de agendamentos (ROF037 + MicroWork): todos os agendamentos com data no período e nas empresas escolhidas,
   // inclusive cancelados, e se o Ativo veio de campanha (mesma regra da aba Por Campanhas, ao contrário:
   // chassi + cliente num RCR038 e agendamento criado da data da campanha até 30 dias depois).
   const campanhasPorVeiculo = useMemo(() => {
@@ -1582,7 +1586,7 @@ export default function BiAgendamentoServicos() {
   // Consulta de O.S. com a campanha: O.S. → agendamento do ROF037 (EmpresaNome + OSNumero) → se Ativo, campanha
   // pelo Chassi + cliente do agendamento num RCR038, criado da data da campanha até 30 dias depois.
   const consultaOsCampanha = useMemo(() => {
-    const agPorOs = new Map((passagensOs?.agendamentos || []).filter(a => a.fonte === 'ROF037' && a.os).map(a => [`${a.empresa}#${a.os}`, a]))
+    const agPorOs = new Map((passagensOs?.agendamentos || []).filter(a => fonteAgendamento(a) && a.os).map(a => [`${a.empresa}#${a.os}`, a]))
     return consultaOs.map(o => {
       const ag = agPorOs.get(`${o.empresa.toUpperCase()}#${o.numero}`)
       const campanhas = ag && ag.tipo === 'Ativo' && ag.criado
@@ -1598,17 +1602,17 @@ export default function BiAgendamentoServicos() {
       ? new Set(empresas.filter(e => empresasSel.includes(e.id)).map(e => norm(e.empresa_fantasia || e.nome_empresa)))
       : null
     return passagensOs.agendamentos
-      .filter(a => a.fonte === 'ROF037' && a.data && a.data >= dataIni && a.data <= dataFim && permiteNome(a.empresa) && (!nomesSel || nomesSel.has(norm(a.empresa))))
+      .filter(a => fonteAgendamento(a) && a.data && a.data >= dataIni && a.data <= dataFim && permiteNome(a.empresa) && (!nomesSel || nomesSel.has(norm(a.empresa))))
       .map(a => {
         const camps = a.tipo === 'Ativo' && a.criado
           ? (campanhasPorVeiculo.get(`${a.chassi}#${a.cod_cliente}`) || []).filter(c => a.criado >= c.data && diasEntre(c.data, a.criado) <= 30).sort((x, y) => x.data.localeCompare(y.data))
           : []
-        return { ...a, campanhas: camps, desfecho: a.status === 'CAN' ? 'Cancelado' : a.os ? 'Comparecido' : a.status === 'NSW' ? 'No-show' : 'A comparecer' }
+        return { ...a, campanhas: camps, desfecho: a.status === 'CAN' ? 'Cancelado' : compareceuAg(a) ? 'Comparecido' : a.status === 'NSW' ? 'No-show' : 'A comparecer' }
       })
       .sort((x, y) => x.data.localeCompare(y.data) || x.cliente.localeCompare(y.cliente, 'pt-BR'))
   }, [passagensOs, campanhasPorVeiculo, empresas, empresasSel, dataIni, dataFim, permiteNome])
   const ehAtivo = (a) => a.tipo === 'Ativo'
-  const ehPassivo = (a) => PASSIVOS.includes(a.tipo)
+  const ehPassivo = (a) => PASSIVOS_TIPOS.includes(a.tipo)
   const contaAg = (f) => (agendDoPeriodo ? agendDoPeriodo.filter(f).length : null)
   const ag = {
     total: contaAg(() => true),
@@ -1754,11 +1758,11 @@ export default function BiAgendamentoServicos() {
           {/* Depois de Por Data da O.S., com o visual de aba: Conferência/Consulta e Tabela da aba escolhida
               (abrem a janela, a aba ativa não muda). */}
           {aba === ABA_AGENDAMENTOS && (
-            <IconesAba onConferencia={() => setTabela('consultaAgend')} rotuloConferencia="Consulta" tituloConferencia="Consulta de agendamentos (ROF037)"
+            <IconesAba onConferencia={() => setTabela('consultaAgend')} rotuloConferencia="Consulta" tituloConferencia="Consulta de agendamentos"
               onTabela={() => setTabela('agendamentos')} tituloTabela="Agendamentos por data do agendamento" />
           )}
           {aba === ABA_PASSAGENS && (
-            <IconesAba onConferencia={() => setTabela('consultaOs')} rotuloConferencia="Consulta" tituloConferencia="Consulta de O.S. (ROF001)"
+            <IconesAba onConferencia={() => setTabela('consultaOs')} rotuloConferencia="Consulta" tituloConferencia="Consulta de O.S."
               onTabela={() => setTabela('passagens')} tituloTabela="Passagens por data de abertura" />
           )}
         </div>

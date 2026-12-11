@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx'
 import axios from 'axios'
 import { graphGet, graphPutArquivo } from './graphClient.js'
+import { getAgendamentoMotos } from './microworkAgendamento.js'
 
 // Campanhas CRM de agendamento (Dealer.net RCR038). Cada ano tem sua subpasta (ex: ".../CAMPANHA CRM/2026")
 // e cada arquivo é uma execução de campanha de uma unidade: "RCR038_CampanhaCRM_Clientes_Excel CGR 20261019.xls"
@@ -356,6 +357,13 @@ export function clearPassagensOsCache() { _cacheOs = null; _cacheOsTs = 0 }
 
 export async function getPassagensOs() {
   if (_cacheOs !== null && (Date.now() - _cacheOsTs) < CACHE_TTL_MS) return _cacheOs
+  // Caiobá Motos (MicroWork, fonte 'MICROWORK') somada à Trucks, ano atual e anterior (10/12/2026). Lida em paralelo com
+  // o SharePoint. Se a API falhar, a tela abre só com a Trucks e mostra o aviso (erroMotos).
+  const lendoMotos = getAgendamentoMotos(new Date().getFullYear() - 1).catch(e => {
+    const erro = e.response ? `HTTP ${e.response.status}` : e.message
+    console.error('[AgendamentoCRM] MicroWork (Motos):', erro)
+    return { rows: [], agendamentos: [], erro }
+  })
   const porChave = new Map()
   let lastModified = null
   for (const item of await arquivosDoRelatorio(PASTA_OS, PREFIX_OS)) {
@@ -399,7 +407,8 @@ export async function getPassagensOs() {
     o.fonte_tipo_agendamento = t?.fonte || ''
   }
 
-  _cacheOs = { rows: [...porChave.values()], agendamentos, lastModified, lidoEm: new Date().toISOString() }
+  const motos = await lendoMotos
+  _cacheOs = { rows: [...porChave.values(), ...motos.rows], agendamentos: agendamentos.concat(motos.agendamentos), erroMotos: motos.erro || '', lastModified, lidoEm: new Date().toISOString() }
   _cacheOsTs = Date.now()
   return _cacheOs
 }

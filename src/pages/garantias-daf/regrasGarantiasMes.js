@@ -2,8 +2,9 @@
 // Cada O.S./título usa a regra do MÊS EM QUE A CONTAGEM COMEÇA:
 //   dias_oficina   → criação da OS            dias_digitacao → fechamento da OS
 //   dias_solucao   → digitação (criado_em)    dias_recusa    → Data Final Avaliação (sem ela, Data SG)
-//   dias_nf_envio  → emissão da NF
-// Mês sem valor = regra geral (gar_configuracoes).
+//   dias_nf_envio  → emissão da NF          dias_encerrar_mecanico → encerramento pelo mecânico (ROF036)
+// Mês sem valor (ex.: ano novo ainda não gravado) = o do último mês gravado antes dele; antes do primeiro mês gravado,
+// a regra antiga (gar_configuracoes). O backend (kpiGarantias.js) segue a mesma regra.
 import { apiService } from '../../services/api'
 
 // Data ('aaaa-mm-dd', timestamp ISO ou Date) → 'aaaa-mm' no horário local
@@ -24,18 +25,39 @@ export async function carregarRegrasMes() {
   try { return indexarRegrasMes(await apiService.getRegrasGarantiasMes()) } catch { return {} }
 }
 
-// Valor da regra no mês da data; mês sem valor (ou sem data) = regra geral
+// Linha que vale para o mês 'aaaa-mm': a dele ou a do último mês gravado antes, desde que tenha o que se procura
+function linhaVigente(meses, ym, tem) {
+  if (!ym || !meses) return null
+  let chave = null
+  for (const k of Object.keys(meses)) if (k <= ym && (!chave || k > chave) && tem(meses[k])) chave = k
+  return chave ? meses[chave] : null
+}
+const temSolucao = (r) => r.dias_solucao != null || r.dias_solucao_por_tipo != null
+
+// Valor da regra no mês da data (sem data = regra antiga/geral)
 export function regraDoMes(meses, campo, data, geral) {
-  const v = meses?.[anoMesDe(data)]?.[campo]
-  return v != null && v !== '' ? Number(v) : geral
+  const v = linhaVigente(meses, anoMesDe(data), r => r[campo] != null)?.[campo]
+  return v != null ? Number(v) : geral
 }
 
-// Prazo de solução: tipo no mês → geral do mês → tipo geral → geral
+// Prazo de solução no mês: o do tipo → Solução do mês → tipo na regra antiga → regra antiga
 export function prazoSolucaoDoMes(meses, sigla, data, porTipoGeral, solucaoGeral) {
   const s = String(sigla || '').trim()
-  const m = meses?.[anoMesDe(data)]
+  const m = linhaVigente(meses, anoMesDe(data), temSolucao)
   const v = m?.dias_solucao_por_tipo?.[s] ?? m?.dias_solucao ?? porTipoGeral?.[s] ?? solucaoGeral
   return Number(v)
+}
+
+// Todos os prazos que valem no mês 'aaaa-mm' (tabela da engrenagem e manual). cfg = gar_configuracoes
+export function prazosDoMes(meses, ym, cfg) {
+  const out = {}
+  for (const campo of ['dias_oficina', 'dias_encerrar_mecanico', 'dias_digitacao', 'dias_solucao', 'dias_recusa', 'dias_nf_envio']) {
+    out[campo] = linhaVigente(meses, ym, r => r[campo] != null)?.[campo] ?? cfg?.[campo] ?? null
+  }
+  const s = linhaVigente(meses, ym, temSolucao)
+  out.dias_solucao_por_tipo = s?.dias_solucao != null ? (s.dias_solucao_por_tipo || {})
+    : { ...(cfg?.dias_solucao_por_tipo || {}), ...(s?.dias_solucao_por_tipo || {}) }
+  return out
 }
 
 // Texto dos cards: "14 dias" quando todos têm o mesmo prazo; "10 a 14 dias" quando variam
@@ -45,6 +67,3 @@ export function textoFaixaDias(valores, padrao) {
   if (u.length === 1) return `${u[0]} dia${u[0] === 1 ? '' : 's'}`
   return `${u[0]} a ${u[u.length - 1]} dias`
 }
-
-// Existe alguma regra mensal cadastrada para o campo?
-export const temRegraMensal = (meses, campo) => Object.values(meses || {}).some(r => r?.[campo] != null)

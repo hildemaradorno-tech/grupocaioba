@@ -4,6 +4,7 @@ import { getOsAbertasGarantia, clearGarantiasCache, getRof001Colunas, getRof001E
 import { getAllFaturamentosRof017, getFaturamentoPorOSRof017, getRof017Colunas, clearRof017Cache } from '../services/sharepointRof017.js'
 import { getRfn003Colunas, getTitulosAReceber, clearFinanceiroCache } from '../services/sharepointFinanceiro.js'
 import { FONTES, verificarFonte } from '../services/sharepointMonitor.js'
+import { getEncerramentoMecanico } from '../services/sharepointMecanico.js'
 
 const router = Router()
 
@@ -20,6 +21,12 @@ router.get('/sharepoint/aberta', wrap(async (req, res) => {
 router.get('/sharepoint/aberta/info', wrap(async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'sharepoint_not_configured' })
   res.json(await getOsAbertasInfo())
+}))
+
+// GET /api/garantias/sharepoint/aberta/mecanico — O.S. abertas com a data em que o mecânico encerrou (ROF036)
+router.get('/sharepoint/aberta/mecanico', wrap(async (req, res) => {
+  if (!isConfigured()) return res.status(503).json({ error: 'sharepoint_not_configured' })
+  res.json(await getEncerramentoMecanico())
 }))
 
 // POST /api/garantias/sharepoint/aberta/refresh — força nova leitura do ROF001_OSABERTA
@@ -55,7 +62,8 @@ router.post('/sharepoint/encerrada/refresh', wrap(async (req, res) => {
 // GET /api/garantias/fontes — arquivos do SharePoint usados pela Garantias DAF: pasta, arquivo mais recente e
 // data da última atualização (mesma leitura do Monitor SharePoint). Engrenagem → Fontes de dados.
 const FONTES_GARANTIAS = [
-  { id: 'rof001-aberta', uso: 'Na Oficina (Em Aberto) — O.S. de garantia abertas na oficina' },
+  { id: 'rof001-aberta', uso: 'Na Oficina (Em Andamento) — O.S. de garantia abertas na oficina' },
+  { id: 'rof036',        uso: 'Na Oficina (Em Andamento) — data em que o mecânico encerrou o serviço (um arquivo por mês)' },
   { id: 'rof001-excel',  uso: 'Com Garantista (Em Aberto) — importa as O.S. Encerradas com valor e a Situação das cadastradas (um arquivo por ano)' },
   { id: 'rof017',        uso: 'Buscar NF, Buscar Faturamento e Importar O.S. Faturadas (um arquivo por ano)' },
   { id: 'rfn003',        uso: 'Títulos a Receber (Faturadas) — títulos a receber da DAF (um arquivo por unidade)' },

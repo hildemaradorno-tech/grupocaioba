@@ -669,7 +669,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
   // Card selecionado filtra as linhas exibidas na tabela (e gráficos) abaixo dos cards.
   const gruposExibidos = grupoDoFiltro ? GRUPOS_STATUS.filter(g => gruposDaChave(grupoDoFiltro).includes(g.key)) : GRUPOS_STATUS
   // Texto do prazo de digitação (um só, ou a faixa quando as O.S. caem em meses com regras diferentes)
-  const digitacaoTexto = textoFaixaDias(dadosSemGrupo.filter(g => g.status_codigo === 'A').map(g => diasDigitacao(g)), diasDigitacaoGeral)
+  const digitacaoTexto = textoFaixaDias(dadosSemGrupo.filter(g => g.status_codigo === 'A').map(g => diasDigitacao(g)), regraDoMes(regrasMes, 'dias_digitacao', new Date(), diasDigitacaoGeral))
   // Cards do topo: A Digitar e Digitação Atrasada viram um card só, com as duas linhas embaixo
   const CARDS_TOPO = [
     { key: 'digitacao', card: 'A Digitar', icone: FileText, gradiente: 'from-amber-400 to-orange-600', grupos: ['digitar', 'atrasada'] },
@@ -704,12 +704,12 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
 
   // Texto do prazo de solução: um só quando todas as OS do card têm o mesmo; senão a faixa.
   const prazoSolucaoTexto = useMemo(
-    () => textoFaixaDias(dadosSemGrupo.filter(g => classificarStatus(g, diasDigitacao) === 'digitada').map(prazoSolucao), diasSolucao),
+    () => textoFaixaDias(dadosSemGrupo.filter(g => classificarStatus(g, diasDigitacao) === 'digitada').map(prazoSolucao), regraDoMes(regrasMes, 'dias_solucao', new Date(), diasSolucao)),
     [dadosSemGrupo, diasDigitacao, diasSolucao, diasSolucaoPorTipo, regrasMes] // eslint-disable-line react-hooks/exhaustive-deps
   )
   // Idem para o prazo de recusa (mês da Data Final Avaliação)
   const recusaTexto = useMemo(
-    () => textoFaixaDias(dadosSemGrupo.filter(g => classificarStatus(g, diasDigitacao) === 'recusada').map(recusaDe), diasRecusa),
+    () => textoFaixaDias(dadosSemGrupo.filter(g => classificarStatus(g, diasDigitacao) === 'recusada').map(recusaDe), regraDoMes(regrasMes, 'dias_recusa', new Date(), diasRecusa)),
     [dadosSemGrupo, diasDigitacao, diasRecusa, regrasMes] // eslint-disable-line react-hooks/exhaustive-deps
   )
 

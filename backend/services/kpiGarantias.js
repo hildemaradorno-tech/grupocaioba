@@ -149,7 +149,7 @@ async function calcularIndicadoresGarantia(ano, empresaKey, { incluirHoje = fals
   const porTipo = cfg.dias_solucao_por_tipo ?? {}
   const diasRecusa = cfg.dias_recusa ?? 15
   // Regras por mês (gar_regras_mes) — mesma regra das telas (regrasGarantiasMes.js): cada garantia usa a
-  // do mês em que a contagem começa; mês sem valor = regra geral. Tabela ausente = só a geral.
+  // do mês em que a contagem começa; mês não gravado = último mês gravado antes dele; sem nenhum = gar_configuracoes.
   const meses = new Map((mesesRes.data || []).map(r => [`${r.ano}-${String(r.mes).padStart(2, '0')}`, r]))
   const anoMes = (data) => {
     if (!data) return null
@@ -161,10 +161,16 @@ async function calcularIndicadoresGarantia(ano, empresaKey, { incluirHoje = fals
     }
     return s.slice(0, 7)
   }
-  const doMes = (campo, data, geral) => { const v = meses.get(anoMes(data))?.[campo]; return v != null ? Number(v) : geral }
+  // Linha do mês ou, se ele não foi gravado, a do último mês gravado antes (igual a linhaVigente das telas)
+  const vigente = (ym, tem) => {
+    let chave = null
+    if (ym) for (const [k, r] of meses) if (k <= ym && (!chave || k > chave) && tem(r)) chave = k
+    return chave ? meses.get(chave) : null
+  }
+  const doMes = (campo, data, geral) => { const v = vigente(anoMes(data), r => r[campo] != null)?.[campo]; return v != null ? Number(v) : geral }
   const prazoSolucaoDe = (g) => {
     const s = String(g.tipo_os_sigla || '').trim()
-    const m = meses.get(anoMes(g.criado_em))
+    const m = vigente(anoMes(g.criado_em), r => r.dias_solucao != null || r.dias_solucao_por_tipo != null)
     return Number(m?.dias_solucao_por_tipo?.[s] ?? m?.dias_solucao ?? porTipo[s] ?? diasSolucao)
   }
 

@@ -182,7 +182,7 @@ export async function anexarDocMulta(multaId, tipo, file, observacao) {
 }
 export const linkDocMulta = (id) => api(`/multas/anexos/${id}/link`)
 export const conferirDocMulta = (id, aprovar, motivo) => api(`/multas/anexos/${id}/conferir`, { aprovar, motivo })
-export const registrarVale = (multaId, periodo, valor, filial) => api(`/multas/${multaId}/vale`, { periodo, valor, filial })
+export const registrarVale = (multaId, periodo, valor, filial, observacao) => api(`/multas/${multaId}/vale`, { periodo, valor, filial, observacao })
 
 // ── Códigos de infração (frota_infracoes; carga oficial RENAINF pelo backend, códigos que faltam cadastrados à mão) ──
 // Valores do art. 258 do CTB (Lei 13.281/2016); a multa = valor da gravidade × multiplicador da infração

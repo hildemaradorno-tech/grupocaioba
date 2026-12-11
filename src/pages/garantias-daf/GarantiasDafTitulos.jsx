@@ -338,7 +338,7 @@ export default function GarantiasDafTitulos({ onLastModified, slotAcoes } = {}) 
     [titulosRows, aplicarFiltrosBase]
   )
   const grpNfCritica = useMemo(() => baseAlerta.filter(ehCritico), [baseAlerta, diasNfEnvio, regrasMes, temEnvioTitulo]) // eslint-disable-line react-hooks/exhaustive-deps
-  const nfEnvioTexto = textoFaixaDias(baseAlerta.filter(r => r.data_emissao).map(nfEnvioDe), diasNfEnvio)
+  const nfEnvioTexto = textoFaixaDias(baseAlerta.filter(r => r.data_emissao).map(nfEnvioDe), regraDoMes(regrasMes, 'dias_nf_envio', new Date(), diasNfEnvio))
   // Títulos cuja OS ainda não está vinculada (cadastrada) em Histórico de O.S.
   const grpNaoVinculado = useMemo(
     () => baseAlerta.filter(r => !garantiasOsSet.has(String(r.os_numero ?? '').trim())),

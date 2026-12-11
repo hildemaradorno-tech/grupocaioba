@@ -64,7 +64,7 @@ export default function RegrasMetasGarantiasModal({ usuario, tiposExtras, abaIni
       <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-4xl mx-4 max-h-[92vh] flex flex-col">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-            <Settings className="h-4 w-4 text-slate-500" /> Regras e Metas — Garantias DAF
+            <Settings className="h-4 w-4 text-slate-500" /> Regras e Metas
           </h3>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors">
             <X className="h-4 w-4" />

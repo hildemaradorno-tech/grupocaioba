@@ -3,6 +3,7 @@ import { Loader2, Wrench, AlertTriangle, XCircle, Clock, CheckCircle2 } from 'lu
 import { apiService } from '../../services/api'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import { carregarRegrasMes, regraDoMes, textoFaixaDias } from './regrasGarantiasMes'
+import { useEncerramentoMecanico, comMecanico, resumoMecanico, fmtEncerramento } from './encerramentoMecanico'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 
@@ -14,7 +15,8 @@ const PALETA_CATEGORICA = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181'
 const COR_OUTROS = '#898781'
 
 // Cartão KPI em degradê — nível "empresa/total" da narrativa (o primeiro que o gestor vê).
-function StatTileGradient({ icon: Icon, label, value, sub, gradiente }) {
+// rodapeRows: linhas clicáveis abaixo da quantidade (ex.: filtrar só estas O.S.)
+function StatTileGradient({ icon: Icon, label, value, sub, gradiente, rodapeRows }) {
   return (
     <div className={`h-full relative overflow-hidden rounded-2xl p-4 shadow-lg bg-gradient-to-br ${gradiente} flex flex-col justify-between gap-3`}>
       <div className="flex items-start justify-between gap-2">
@@ -26,6 +28,16 @@ function StatTileGradient({ icon: Icon, label, value, sub, gradiente }) {
       <div>
         <p className="text-base font-bold text-white leading-none whitespace-nowrap">{value}</p>
         <p className="text-[11px] font-bold text-white/80 mt-2 pt-1.5 border-t border-white/20">{sub}</p>
+        {rodapeRows && (
+          <div className="mt-2 pt-2 border-t border-white/20 space-y-1">
+            {rodapeRows.map(r => (
+              <button key={r.label} type="button" onClick={r.onClick}
+                className={`w-full text-left px-1.5 -mx-1.5 py-0.5 rounded transition-colors ${r.ativo ? 'bg-white/30 ring-1 ring-white' : 'hover:bg-white/15'}`}>
+                <span className="block text-[10px] leading-tight text-white/80">{r.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -283,6 +295,9 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
   // Empresas do usuário (inclusive em "Visualizar como"): o arquivo do SharePoint traz todas as unidades.
   const { permiteNome } = useEmpresasGarantias()
   const [diasOficina, setDiasOficina] = useState(14)
+  // O.S. encerradas pelo mecânico e ainda abertas (ROF036)
+  const mecanico = useEncerramentoMecanico()
+  const [filtroMecanico, setFiltroMecanico] = useState(false)
   // Regras por mês (gar_regras_mes): cada OS usa a do mês da criação; mês vazio = geral
   const [regrasMes, setRegrasMes] = useState({})
   useEffect(() => {
@@ -311,12 +326,17 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
   }, [])
 
   // Só ordens de serviço do tipo Garantia — a oficina também atende revisão, funilaria etc.
-  const oficinaRowsGarantia = useMemo(() => {
-    const daEmpresa = oficinaRows.filter(r => permiteNome(r.empresa_nome))
+  // oficinaRowsBase: sem o filtro do card Encerradas pelo mecânico (o próprio card usa esta base)
+  const oficinaRowsBase = useMemo(() => {
+    const daEmpresa = oficinaRows.filter(r => permiteNome(r.empresa_nome)).map(r => comMecanico(r, mecanico.mapa))
     if (siglasGarantiaOficina.size === 0) return daEmpresa
     const tipoCode = (s) => String(s || '').trim().split(' ')[0].toUpperCase()
     return daEmpresa.filter(r => siglasGarantiaOficina.has(tipoCode(r.tipo_os_sigla)))
-  }, [oficinaRows, siglasGarantiaOficina, permiteNome])
+  }, [oficinaRows, siglasGarantiaOficina, permiteNome, mecanico.mapa])
+  const oficinaRowsGarantia = useMemo(
+    () => filtroMecanico ? oficinaRowsBase.filter(r => r.dias_mecanico != null) : oficinaRowsBase,
+    [oficinaRowsBase, filtroMecanico]
+  )
 
   // ── Filtros cruzados: clicar em qualquer gráfico filtra os demais e os cards ──
   const [filtroBucket, setFiltroBucket] = useState(null)
@@ -326,8 +346,8 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
   const toggleFiltroTipo = (label) => setFiltroTipo(prev => prev === label ? null : label)
   const toggleFiltroEmpresaOficina = (label) => setFiltroEmpresaOficina(prev => prev === label ? null : label)
   const toggleFiltroCluster = (ix, iy) => setFiltroCluster(prev => (prev && prev.ix === ix && prev.iy === iy) ? null : { ix, iy })
-  const algumFiltroOficinaAtivo = !!(filtroBucket || filtroTipo || filtroEmpresaOficina || filtroCluster)
-  const limparDashboardOficina = () => { setFiltroBucket(null); setFiltroTipo(null); setFiltroEmpresaOficina(null); setFiltroCluster(null) }
+  const algumFiltroOficinaAtivo = !!(filtroBucket || filtroTipo || filtroEmpresaOficina || filtroCluster || filtroMecanico)
+  const limparDashboardOficina = () => { setFiltroBucket(null); setFiltroTipo(null); setFiltroEmpresaOficina(null); setFiltroCluster(null); setFiltroMecanico(false) }
 
   const bucketOf = (r) => {
     const d = diasNaOficina(r)
@@ -423,9 +443,15 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
     const mais14 = mais14Rows.length
     const valorMais14 = mais14Rows.reduce((s, r) => s + Number(r.total || 0), 0)
     const valorTotal = oficinaRowsFiltradas.reduce((s, r) => s + Number(r.total || 0), 0)
-    const oficinaTexto = textoFaixaDias(oficinaRowsFiltradas.filter(r => r.data_criacao).map(oficinaDe), diasOficina)
+    const oficinaTexto = textoFaixaDias(oficinaRowsFiltradas.filter(r => r.data_criacao).map(oficinaDe), regraDoMes(regrasMes, 'dias_oficina', new Date(), diasOficina))
     return { total: oficinaRowsFiltradas.length, valorTotal, tempoMedio, mais14, valorMais14, oficinaTexto }
   }, [oficinaRowsFiltradas, diasOficina, regrasMes]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Card Encerradas pelo mecânico: reflete os outros filtros, mas não o próprio
+  const mecanicoStats = useMemo(
+    () => resumoMecanico(aplicarFiltrosOficina(oficinaRowsBase)),
+    [oficinaRowsBase, filtroBucket, filtroTipo, filtroEmpresaOficina, filtroCluster] // eslint-disable-line react-hooks/exhaustive-deps
+  )
 
   useEffect(() => { onLastModified?.(oficinaLastModified) }, [oficinaLastModified, onLastModified])
 
@@ -442,6 +468,8 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
     { key: 'empresa_nome',      label: 'Empresa' },
     { key: 'data_criacao',      label: 'Data Criação', tipo: 'data' },
     { key: 'dias',              label: 'Dias',         tipo: 'numero' },
+    { key: 'mecanico_fim',      label: 'Mecânico encerrou' },
+    { key: 'dias_mecanico',     label: 'Dias após',    tipo: 'numero' },
     { key: 'tipo_os',           label: 'Tipo OS' },
     { key: 'consultor_nome',    label: 'Consultor' },
     { key: 'valor',             label: 'Valor',        tipo: 'moeda' },
@@ -457,6 +485,8 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
       empresa_nome: r.empresa_nome || '',
       data_criacao: r.data_criacao || '',
       dias: diasNaOficina(r),
+      mecanico_fim: r.mecanico_encerrado ? r.mecanico_fim : '',
+      dias_mecanico: r.dias_mecanico,
       tipo_os: r.tipo_os_descricao?.trim() || r.tipo_os_sigla?.trim() || '',
       consultor_nome: r.consultor_nome || '',
       valor: Number(r.total || 0),
@@ -509,6 +539,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
               filtroBucket && BUCKETS_OFICINA.find(b => b.key === filtroBucket)?.label,
               filtroTipo,
               filtroEmpresaOficina,
+              filtroMecanico && 'Encerradas pelo mecânico',
               filtroCluster && `${BUCKETS_DIAS_CLUSTER[filtroCluster.ix].label} · ${BUCKETS_VALOR_CLUSTER[filtroCluster.iy].label}`,
             ].filter(Boolean).map((f, i) => <Fragment key={i}>{i > 0 && ' + '}<strong className="text-slate-900">{f}</strong></Fragment>)}
           </p>
@@ -516,7 +547,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
       )}
 
       {/* STAT TILES — nível empresa/total: primeiro contato do gestor com a tela */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatTileGradient
           icon={Wrench}
           label="Total na Oficina"
@@ -537,6 +568,16 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
           value={`${oficinaStats.tempoMedio}d`}
           sub="desde a criação da OS"
           gradiente="from-blue-600 to-indigo-800"
+        />
+        <StatTileGradient
+          icon={mecanicoStats.qtd > 0 ? AlertTriangle : CheckCircle2}
+          label="Encerradas pelo mecânico"
+          value={mecanico.estado === 'ok' ? fmtMoeda(mecanicoStats.valor) : mecanico.estado === 'erro' ? 'Sem leitura' : 'Lendo...'}
+          sub={mecanico.estado === 'ok' ? `Qtde O.S. ${mecanicoStats.qtd}` : 'Cartão Tarefa (ROF036)'}
+          gradiente={mecanicoStats.qtd > 0 ? 'from-red-600 to-rose-800' : 'from-teal-500 to-emerald-700'}
+          rodapeRows={mecanico.estado === 'ok' && (mecanicoStats.qtd > 0 || filtroMecanico) ? [
+            { label: filtroMecanico ? 'Limpar filtro' : 'Filtrar só estas O.S.', onClick: () => setFiltroMecanico(p => !p), ativo: filtroMecanico },
+          ] : null}
         />
       </div>
 
@@ -679,7 +720,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
                         </td>
                       )
                     }
-                    const texto = c.tipo === 'data' ? fmtData(valor) : c.tipo === 'moeda' ? (valor ? fmtMoeda(valor) : '') : (valor ?? '')
+                    const texto = c.key === 'mecanico_fim' ? fmtEncerramento(valor) : c.tipo === 'data' ? fmtData(valor) : c.tipo === 'moeda' ? (valor ? fmtMoeda(valor) : '') : (valor ?? '')
                     return (
                       <td key={c.key} className={`p-3 whitespace-nowrap ${c.tipo === 'moeda' || c.tipo === 'numero' ? 'text-right font-semibold text-slate-900' : 'text-slate-600'} ${c.key === 'empresa_nome' || c.key === 'tipo_os' ? 'truncate max-w-[220px]' : ''}`}>
                         {texto || texto === 0 ? texto : <span className="text-slate-300">—</span>}

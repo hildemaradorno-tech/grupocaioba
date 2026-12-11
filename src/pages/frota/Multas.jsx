@@ -370,7 +370,8 @@ const logoRecortada = (url) => new Promise((resolve, reject) => {
 })
 export const periodoTexto = (iso) => (iso ? `${MESES[Number(iso.slice(5, 7)) - 1].toUpperCase()}/${iso.slice(0, 4)}` : '')
 
-export async function gerarValePdf(multa) {
+// baixar = false devolve o arquivo, para mostrar na tela (Visualizar vale)
+export async function gerarValePdf(multa, baixar = true) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   try { // logo centralizada no topo (10/12/2026)
     const logo = await logoRecortada(logoCaioba)
@@ -383,6 +384,7 @@ export async function gerarValePdf(multa) {
     `MULTA AUTO ${multa.auto_infracao}${multa.orgao ? ` (${multa.orgao.toUpperCase()})` : ''} - ${moeda(multa.vale_valor)}`,
     `PLACA ${multa.placa}${multa.data_infracao ? ` - INFRAÇÃO EM ${dataBr(multa.data_infracao)}${multa.hora_infracao ? ` ${String(multa.hora_infracao).slice(0, 5)}` : ''}` : ''}`,
     ...(multa.descricao ? [multa.descricao.toUpperCase()] : []),
+    ...(multa.vale_observacao ? [`OBS.: ${multa.vale_observacao.toUpperCase()}`] : []),
   ]
   const linhas = [
     ['Filial', [String(multa.vale_filial || '').toUpperCase()]],
@@ -409,29 +411,52 @@ export async function gerarValePdf(multa) {
   doc.setFontSize(10)
   doc.text(String(multa.funcionario_nome || '').toUpperCase(), 48, y + 7)
   doc.text('Data: ____/____/________', 20, y + 22)
-  doc.save(`Vale ${multa.funcionario_nome || ''} - multa ${multa.auto_infracao}.pdf`.replace(/[\\/:*?"<>|]/g, '-'))
+  const nome = `Vale ${multa.funcionario_nome || ''} - multa ${multa.auto_infracao}.pdf`.replace(/[\\/:*?"<>|]/g, '-')
+  if (!baixar) return new File([doc.output('blob')], nome, { type: 'application/pdf' })
+  doc.save(nome)
 }
 
-// Protocolo da notificação de identificação (10/12/2026): sem anexo, número e data obrigatórios
+// Protocolo da notificação de identificação: sem anexo; aceita = número e data, recusada = motivo (11/12/2026)
 export function ProtocoloModal({ multa, onFechar, recarregar }) {
+  const [resultado, setResultado] = useState(multa.protocolo_recusa ? 'recusada' : multa.protocolo_numero ? 'aceita' : '')
   const [numero, setNumero] = useState(multa.protocolo_numero || '')
   const [data, setData] = useState(multa.protocolo_data || '')
+  const [motivo, setMotivo] = useState(multa.protocolo_recusa || '')
   const [salvando, setSalvando] = useState(false)
   const salvar = async () => {
-    if (!numero.trim() || !data) return alert('Atenção: informe o número e a data do protocolo.')
-    if (data > hojeIso()) return alert('Atenção: a data do protocolo não pode ser futura.')
+    const aceita = resultado === 'aceita'
+    if (!resultado) return alert('Atenção: selecione se a notificação foi aceita ou recusada.')
+    if (aceita && (!numero.trim() || !data)) return alert('Atenção: informe o número e a data do protocolo.')
+    if (aceita && data > hojeIso()) return alert('Atenção: a data do protocolo não pode ser futura.')
+    if (!aceita && !motivo.trim()) return alert('Atenção: informe o motivo da recusa.')
     setSalvando(true)
-    try { await salvarMulta(multa.id, { protocolo_numero: numero.trim().toUpperCase(), protocolo_data: data }); await recarregar(); onFechar() }
-    catch (e) { alert(`Erro ao gravar o protocolo: ${e.message}`) } finally { setSalvando(false) }
+    try {
+      await salvarMulta(multa.id, aceita
+        ? { protocolo_numero: numero.trim().toUpperCase(), protocolo_data: data, protocolo_recusa: null }
+        : { protocolo_numero: null, protocolo_data: null, protocolo_recusa: motivo.trim() })
+      await recarregar(); onFechar()
+    } catch (e) { alert(`Erro ao gravar o protocolo: ${e.message}`) } finally { setSalvando(false) }
   }
   return (
     <Janela titulo={`Protocolo da notificação — ${multa.placa} — auto ${multa.auto_infracao}`} largura="w-[480px]" onFechar={onFechar} onSalvar={salvar} salvando={salvando}>
       <div className="space-y-4">
-        <p className="text-xs text-slate-600">Informe o protocolo recebido ao enviar a notificação com a identificação do condutor ao órgão autuador.</p>
-        <div className="grid grid-cols-2 gap-3">
-          <Campo label="Número do protocolo *"><input required autoFocus value={numero} onChange={e => setNumero(e.target.value.toUpperCase())} className={inputCls} /></Campo>
-          <Campo label="Data do protocolo *"><input type="date" required max={hojeIso()} value={data} onChange={e => setData(e.target.value)} className={inputCls} /></Campo>
-        </div>
+        <p className="text-xs text-slate-600">Informe a resposta do órgão autuador à notificação com a identificação do condutor.</p>
+        <Campo label="Resultado *">
+          <select required autoFocus value={resultado} onChange={e => setResultado(e.target.value)} className={inputCls}>
+            <option value="">Selecione...</option>
+            <option value="aceita">Notificação aceita</option>
+            <option value="recusada">Notificação recusada</option>
+          </select>
+        </Campo>
+        {resultado === 'aceita' && (
+          <div className="grid grid-cols-2 gap-3">
+            <Campo label="Número do protocolo *"><input required value={numero} onChange={e => setNumero(e.target.value.toUpperCase())} className={inputCls} /></Campo>
+            <Campo label="Data do protocolo *"><input type="date" required max={hojeIso()} value={data} onChange={e => setData(e.target.value)} className={inputCls} /></Campo>
+          </div>
+        )}
+        {resultado === 'recusada' && (
+          <Campo label="Motivo da recusa *"><textarea required rows={4} maxLength={1000} value={motivo} onChange={e => setMotivo(e.target.value)} className={inputCls} /></Campo>
+        )}
       </div>
     </Janela>
   )
@@ -443,13 +468,14 @@ export function ValeModal({ multa, funcionarios, onFechar, recarregar }) {
   const [periodo, setPeriodo] = useState(multa.vale_periodo ? multa.vale_periodo.slice(0, 7) : mesSeguinte())
   const [valor, setValor] = useState(multa.vale_valor ?? multa.valor_boleto ?? multa.valor ?? '')
   const [filial, setFilial] = useState(multa.vale_filial || func?.empresa_nome || multa.loja || '')
+  const [observacao, setObservacao] = useState(multa.vale_observacao || '')
   const [salvando, setSalvando] = useState(false)
   const jaGerado = !!multa.vale_gerado_em
   const salvar = async () => {
     setSalvando(true)
     try {
-      await registrarVale(multa.id, periodo, Number(valor), filial)
-      await gerarValePdf({ ...multa, vale_periodo: `${periodo}-01`, vale_valor: Number(valor), vale_filial: filial })
+      await registrarVale(multa.id, periodo, Number(valor), filial, observacao.trim())
+      await gerarValePdf({ ...multa, vale_periodo: `${periodo}-01`, vale_valor: Number(valor), vale_filial: filial, vale_observacao: observacao.trim() })
       await recarregar()
       onFechar()
     } catch (e) { alert(`Erro ao gerar o vale: ${e.message}`) } finally { setSalvando(false) }
@@ -464,6 +490,7 @@ export function ValeModal({ multa, funcionarios, onFechar, recarregar }) {
           <Campo label="Mês do desconto *"><input type="month" required value={periodo} onChange={e => setPeriodo(e.target.value)} className={inputCls} /></Campo>
           <Campo label="Valor (R$) *"><input type="number" required min="0.01" step="0.01" value={valor} onChange={e => setValor(e.target.value)} className={inputCls} /></Campo>
         </div>
+        <Campo label="Observação (sai na Referência do vale)"><textarea rows={3} maxLength={300} value={observacao} onChange={e => setObservacao(e.target.value)} className={inputCls} /></Campo>
         <p className="text-[11px] text-slate-500">Valor da multa: {moeda(multa.valor)} · valor do boleto: {moeda(multa.valor_boleto)}.</p>
       </div>
     </Janela>
