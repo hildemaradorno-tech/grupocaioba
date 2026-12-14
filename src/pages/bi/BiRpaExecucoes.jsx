@@ -38,6 +38,8 @@ const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 const chaveSetor = (s) => normalizar(s).replace(/[^A-Z0-9]/g, '')
 // Chave de ligação: sem "PROCESSO <nº> -/:" no começo e sem pontuação/espaços
 const chaveLigacao = (s) => normalizar(s).replace(/^PROCESSO\s*\d*\s*[-:–.]?\s*/, '').replace(/[^A-Z0-9]/g, '')
+// Número do processo no começo do nome ("PROCESSO 8: ..." → "8"); null se não tiver
+const numeroProcesso = (s) => { const r = normalizar(s).match(/^PROCESSO\s*0*(\d+)/); return r ? r[1] : null }
 // Exibição padronizada em MAIÚSCULAS (21/11/2026); a ligação log × cadastro usa normalizar(), não isto
 const maiusc = (s) => (s == null || s === '' ? '—' : String(s).toUpperCase())
 const pad = (n) => String(n).padStart(2, '0')
@@ -255,8 +257,24 @@ export default function BiRpaExecucoes({ sistema = null }) {
   const agendaPorChave = useMemo(() => {
     const m = new Map()
     agenda.forEach(a => { const k = chaveLigacao(a.nome); m.set(k, m.has(k) ? null : a) })
+    // Processo renomeado só no cadastro (14/12/2026): o robô segue gravando o nome antigo no log. Sem ligação
+    // pelo nome, liga pelo número do processo + setor (pasta do log), se só um processo do cadastro tiver os dois.
+    const porNumSetor = new Map()
+    agenda.forEach(a => {
+      const n = numeroProcesso(a.nome)
+      if (!n) return
+      const k = `${n}|${chaveSetor(a.setor)}`
+      porNumSetor.set(k, porNumSetor.has(k) ? null : a)
+    })
+    ;(dados?.execucoes || []).forEach(e => {
+      const kl = chaveLigacao(e.robo)
+      if (m.has(kl) || agendaPorNome.has(normalizar(e.robo))) return
+      const n = numeroProcesso(e.robo)
+      const a = n && porNumSetor.get(`${n}|${chaveSetor(e.pasta)}`)
+      if (a) m.set(kl, a)
+    })
     return m
-  }, [agenda])
+  }, [agenda, agendaPorNome, dados])
   const processoDoNome = (nome) => agendaPorNome.get(normalizar(nome)) || agendaPorChave.get(chaveLigacao(nome)) || null
   // Chave única do processo: a do cadastro quando ligado, senão o nome do log
   const chaveRobo = (nome) => { const p = processoDoNome(nome); return p ? normalizar(p.nome) : normalizar(nome) }
@@ -611,7 +629,8 @@ export default function BiRpaExecucoes({ sistema = null }) {
               {/* Esteiras (21/11/2026): próximas execuções e erros do dia */}
               <style>{ESTILO_ESTEIRA}</style>
               {/* Esteira "Próximas execuções" removida a pedido do usuário (21/11/2026) — ver opção Só agendadas em Execuções */}
-              <Esteira titulo="Erros e não executados de hoje" icone={XCircle} itens={ocorrenciasHoje}
+              {/* Só aparece quando há erro ou não executado hoje (14/12/2026) */}
+              {ocorrenciasHoje.length > 0 && <Esteira titulo="Erros e não executados de hoje" icone={XCircle} itens={ocorrenciasHoje}
                 cor={{ borda: 'border-red-200', cab: 'bg-red-50 text-red-700 border-red-100' }}
                 vazio="Nenhum erro e nenhum horário sem execução hoje."
                 render={o => o.tipo === 'erro' ? (
@@ -627,7 +646,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
                     <span className="font-semibold text-slate-800">{maiusc(o.sl.processo.nome)}</span>
                     <span className="text-[10px] text-slate-500">sem execução no log do robô</span>
                   </div>
-                )} />
+                )} />}
 
               {/* Aviso "Relatórios que podem estar desatualizados" removido a pedido do usuário (21/11/2026) */}
 
@@ -688,7 +707,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
                             className="font-semibold text-indigo-700 hover:text-indigo-900 hover:underline text-left">{maiusc(l.nome)}</button>
                           {!l.processo && <span className="ml-1 text-[10px] text-amber-600" title="Sem cadastro no Agendamento de Processos">(sem cadastro)</span>}
                         </Td>
-                        <Td>{maiusc(l.setor)}</Td>
+                        <Td className="whitespace-nowrap">{maiusc(l.setor)}</Td>
                         <Td className="whitespace-nowrap" title={horariosHoje(l)}><Badge status={statusHoje(l)} /></Td>
                         <Td className="whitespace-nowrap">{l.ultima ? <span className="flex items-center gap-1.5 whitespace-nowrap"><Badge status={l.ultima.status} /> {fmtDataHora(l.ultima.inicio)}</span> : '—'}</Td>
                         <Td className="text-right">{l.execs.length}</Td>

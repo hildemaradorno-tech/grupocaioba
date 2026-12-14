@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSessionState } from '../../hooks/useSessionState'
-import { PlayCircle, Settings, ChevronRight, ExternalLink, Download, Pencil, CalendarClock, Trash2, Plus, X, AlertTriangle, CopyPlus, Clock, ClipboardList, RefreshCw, Link2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { PlayCircle, Settings, ChevronRight, ExternalLink, Download, Pencil, Trash2, Plus, X, AlertTriangle, CopyPlus, Clock, ClipboardList, RefreshCw, Link2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { itensPlanos } from '../../components/monitor/MonitorUI'
 import { useAuth } from '../../context/AuthContext'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
@@ -247,7 +247,7 @@ function AcoesMenu({ itens }) {
 
 // Engrenagem do cabeçalho (18/11/2026): reúne Novo Processo, Nova Rotina e Baixar PDF num menu, alinhado à direita.
 // Expandir/retrair do processo (substituiu o ⓘ em 18/11/2026): botão antes do nome e linha de detalhe
-// logo abaixo com Objetivo, Atende, Processo Realizado e Local da Fonte (cadastro do processo).
+// logo abaixo com Objetivo, Processo Realizado e Local da Fonte (cadastro do processo).
 function BotaoExpandir({ aberto, onClick }) {
   return (
     <button type="button" data-export-ocultar onClick={onClick} title={aberto ? 'Retrair' : 'Expandir detalhes do processo'}
@@ -307,7 +307,7 @@ function TabelaArquivosExtraidos({ linhas, onChange, sistemas = [] }) {
 function LinhaDetalheProcesso({ p, colSpan, sistemas = [] }) {
   const campos = [
     ['Objetivo do Processo', p?.objetivo],
-    ['Atende', p?.atende],
+    // 'Atende' retirado de todos os processos (14/12/2026, pedido do usuário)
   ]
   return (
     <tr className="bg-slate-50/60">
@@ -493,6 +493,10 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
   const [criandoProcesso, setCriandoProcesso] = useState(false)
 
   const [modalNovoProcessoAberto, setModalNovoProcessoAberto] = useState(false)
+  // Editar processo (14/12/2026): engrenagem com um só item, janela com abas Processo | Agendamento.
+  // Guarda o processo aberto; null = janelas abertas pelos botões de sempre (sem abas).
+  const [edicaoUnica, setEdicaoUnica] = useState(null)
+  const [abaEdicao, setAbaEdicao] = useState('processo')
   const [novoProcessoNomeHeader, setNovoProcessoNomeHeader] = useState('')
   const [novoProcessoDeptIdHeader, setNovoProcessoDeptIdHeader] = useState('')
   const [novoProcessoTipoHeader, setNovoProcessoTipoHeader] = useState('RPA')
@@ -507,7 +511,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     if (s.has(chave)) s.delete(chave); else s.add(chave)
     return s
   })
-  const [docProcesso, setDocProcesso] = useState({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', atende: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
+  const [docProcesso, setDocProcesso] = useState({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
   const [criandoProcessoHeader, setCriandoProcessoHeader] = useState(false)
   const [procEditId, setProcEditId] = useState(null)
   const [modalExcluirProcAberto, setModalExcluirProcAberto] = useState(false)
@@ -550,6 +554,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
   }
 
   const abrirIncluir = () => {
+    setEdicaoUnica(null)
     setEditingId(null)
     setForm(formInicial())
     setErroRotina(null)
@@ -565,6 +570,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
   }
 
   const abrirEditar = (item) => {
+    setEdicaoUnica(null)
     setEditingId(item.id)
     const proc = processos.find(p => p.id === item.processo_id)
     setForm({
@@ -798,6 +804,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
   }
 
   const abrirNovoProcessoHeader = () => {
+    setEdicaoUnica(null)
     setProcEditId(null)
     setNovoProcessoNomeHeader('')
     setNovoProcessoDeptIdHeader('')
@@ -805,12 +812,13 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     setNovoProcessoRpaVincIdHeader('')
     setNovoProcessoTempoHeader(15)
     setNovoProcessoAtivoHeader(true)
-    setDocProcesso({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', atende: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
+    setDocProcesso({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
     setErroProcessoHeader(null)
     setModalNovoProcessoAberto(true)
   }
 
   const abrirEditarProcesso = (p) => {
+    setEdicaoUnica(null)
     setProcEditId(p.id)
     setNovoProcessoNomeHeader(p.nome || '')
     setNovoProcessoDeptIdHeader(p.departamento_id || '')
@@ -818,7 +826,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     setNovoProcessoRpaVincIdHeader(p.rpa_vinculado_id || '')
     setNovoProcessoTempoHeader(p.tempo_atualizacao_min ?? 15)
     setNovoProcessoAtivoHeader(p.ativo)
-    setDocProcesso({ video_url: p.video_url || '', arquivos_extraidos: arquivosDoProcesso(p), tempo_humano_min: p.tempo_humano_min ?? '', tipo_processo: p.tipo_processo || '', objetivo: p.objetivo || '', atende: p.atende || '', relatorios_extraidos: p.relatorios_extraidos || '', local_fonte: p.local_fonte || '' })
+    setDocProcesso({ video_url: p.video_url || '', arquivos_extraidos: arquivosDoProcesso(p), tempo_humano_min: p.tempo_humano_min ?? '', tipo_processo: p.tipo_processo || '', objetivo: p.objetivo || '', relatorios_extraidos: p.relatorios_extraidos || '', local_fonte: p.local_fonte || '' })
     setErroProcessoHeader(null)
     setModalNovoProcessoAberto(true)
   }
@@ -872,6 +880,35 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
       setCriandoProcessoHeader(false)
     }
   }
+
+  // Abre o processo e a rotina juntos; trocar de aba só mostra a outra janela, sem perder o que foi digitado
+  const abrirEdicaoProcesso = (proc, aba = 'processo') => {
+    abrirEditarProcesso(proc)
+    abrirAgendamentoDoProcesso(proc)
+    setEdicaoUnica(proc)
+    trocarAbaEdicao(aba)
+  }
+
+  const trocarAbaEdicao = (aba) => {
+    setAbaEdicao(aba)
+    setModalNovoProcessoAberto(aba === 'processo')
+    setModalAberto(aba === 'agendamento')
+  }
+
+  const abasEdicao = edicaoUnica && (
+    <div className="flex items-center gap-1 px-4 pt-2 border-b border-slate-200 bg-white shrink-0">
+      {[['processo', 'Processo'], ['agendamento', 'Agendamento']].map(([k, rot]) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => trocarAbaEdicao(k)}
+          className={`px-3 py-1.5 text-[11px] font-semibold border-b-2 -mb-px transition-colors ${abaEdicao === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+        >
+          {rot}
+        </button>
+      ))}
+    </div>
+  )
 
   const abrirExcluirProcesso = (p) => {
     setProcExcluir(p)
@@ -1545,8 +1582,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
               <tr className={`hover:bg-slate-50/70 transition-colors ${!linha.rotina.ativo || (proc && !proc.ativo) ? 'opacity-50' : ''}`}>
                 <td data-export-ocultar className="p-3 align-top text-center">
                   <AcoesMenu itens={canEdit ? [
-                    { label: 'Editar horários da rotina', icon: CalendarClock, onClick: () => abrirEditar(linha.rotina), acao: 'editar' },
-                    { label: 'Editar processo / relatório', icon: Pencil, onClick: proc ? () => abrirEditarProcesso(proc) : null, acao: 'editar' },
+                    { label: 'Editar processo', icon: Pencil, onClick: () => (proc ? abrirEdicaoProcesso(proc) : abrirEditar(linha.rotina)), acao: 'editar' },
                     { label: 'Excluir rotina', icon: Trash2, onClick: () => abrirExcluir(linha.rotina), acao: 'excluir', perigo: true },
                     proc && { label: 'Excluir processo / relatório', icon: Trash2, onClick: () => abrirExcluirProcesso(proc), acao: 'excluir', perigo: true },
                   ].filter(Boolean) : []} />
@@ -1622,8 +1658,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
               <tr className={`hover:bg-slate-50/70 transition-colors ${!p.ativo ? 'opacity-50' : ''}`}>
                 <td data-export-ocultar className="p-3 align-top text-center">
                   <AcoesMenu itens={canEdit ? [
-                    { label: 'Criar rotina (horários de agendamento)', icon: CalendarClock, onClick: () => abrirAgendamentoDoProcesso(p), acao: 'editar' },
-                    { label: 'Editar processo / relatório', icon: Pencil, onClick: () => abrirEditarProcesso(p), acao: 'editar' },
+                    { label: 'Editar processo', icon: Pencil, onClick: () => abrirEdicaoProcesso(p), acao: 'editar' },
                     { label: 'Excluir processo / relatório', icon: Trash2, onClick: () => abrirExcluirProcesso(p), acao: 'excluir', perigo: true },
                   ] : []} />
                 </td>
@@ -1813,11 +1848,12 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
       {/* Modal criar/editar */}
       {modalAberto && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg border border-slate-200 w-[820px] max-h-[90vh] shadow-xl overflow-hidden flex flex-col">
+          <div className={`bg-white rounded-lg border border-slate-200 ${edicaoUnica ? 'w-[900px] max-w-[95vw] max-h-[92vh]' : 'w-[820px] max-h-[90vh]'} shadow-xl overflow-hidden flex flex-col`}>
             <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50 shrink-0">
-              <h3 className="text-sm font-bold text-slate-900">{editingId ? 'Editar Rotina' : 'Incluir Nova Rotina'}</h3>
+              <h3 className="text-sm font-bold text-slate-900">{edicaoUnica ? `Editar Processo — ${edicaoUnica.nome}` : editingId ? 'Editar Rotina' : 'Incluir Nova Rotina'}</h3>
               <button onClick={() => setModalAberto(false)} className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
             </div>
+            {abasEdicao}
             <form onSubmit={handleSalvar} className="flex flex-col overflow-hidden">
               <div className="p-5 space-y-4 overflow-y-auto">
                 <div className="flex flex-col gap-1.5">
@@ -2107,9 +2143,10 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-lg border border-slate-200 w-[900px] max-w-[95vw] max-h-[92vh] shadow-xl overflow-hidden flex flex-col">
             <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50 shrink-0">
-              <h3 className="text-sm font-bold text-slate-900">{procEditId ? 'Editar Processo / Relatório' : 'Cadastrar Processo / Relatório'}</h3>
+              <h3 className="text-sm font-bold text-slate-900">{edicaoUnica ? `Editar Processo — ${edicaoUnica.nome}` : procEditId ? 'Editar Processo / Relatório' : 'Cadastrar Processo / Relatório'}</h3>
               <button onClick={() => setModalNovoProcessoAberto(false)} className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
             </div>
+            {abasEdicao}
             <form onSubmit={handleCriarProcessoHeader} className="flex flex-col overflow-hidden">
               <div className="p-5 space-y-4 overflow-y-auto">
                 <div className="space-y-1.5">
@@ -2209,7 +2246,6 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                 )}
                 {[
                   { campo: 'objetivo', label: 'Objetivo do Processo', ph: 'Para que serve este processo/relatório...' },
-                  { campo: 'atende', label: 'Atende', ph: 'Ex.: BI Faturamento, BI Planos de Manutenção, Dealer.net...' },
                 ].map(f => (
                   <div key={f.campo} className="space-y-1.5">
                     <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">{f.label}</label>

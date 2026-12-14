@@ -76,9 +76,13 @@ export default function ApresentacaoPlayer() {
   useLayoutEffect(() => {
     const main = raizRef.current?.closest('main')
     if (!main) return
+    // Começa onde o <main> começa (à direita do menu lateral) e vai até a borda da
+    // janela: o <main> pode ter largura máxima, e aí sobrava uma faixa preta à direita.
     const medir = () => {
       const r = main.getBoundingClientRect()
-      setCaixa({ left: r.left, top: r.top, width: r.width, height: r.height })
+      const left = Math.max(0, r.left)
+      const top = Math.max(0, r.top)
+      setCaixa({ left, top, width: window.innerWidth - left, height: window.innerHeight - top })
     }
     medir()
     const ro = new ResizeObserver(medir)
