@@ -21,7 +21,7 @@ function destinoSaude(id) {
   if (DESTINO_INT[id]) return { aba: 'integracoes', alvo: `integ-${DESTINO_INT[id]}` }
   if (id.startsWith('rot-aud')) return { aba: 'rotinas', alvo: 'rotina-auditoria' }
   if (id.startsWith('rot-kpi')) return { aba: 'rotinas', alvo: 'rotina-kpi-sync' }
-  const mapa = { 'rot-prod': 'produtividade', 'rot-aquec': 'aquecimento-kpi', 'rot-manifestacao': 'manifestacao', 'rot-projetos-tarefas': 'projetos-tarefas', 'rot-frota-licenciamento': 'frota-licenciamento' }
+  const mapa = { 'rot-prod': 'produtividade', 'rot-aquec': 'aquecimento-kpi', 'rot-manifestacao': 'manifestacao', 'rot-projetos-tarefas': 'projetos-tarefas', 'rot-frota-licenciamento': 'frota-licenciamento', 'rot-armazenamento-alertas': 'armazenamento-alertas', 'rot-armazenamento-estoque': 'armazenamento-estoque' }
   if (mapa[id]) return { aba: 'rotinas', alvo: `rotina-${mapa[id]}` }
   return { aba: id.startsWith('int-') ? 'integracoes' : 'rotinas', alvo: null }
 }
@@ -82,10 +82,15 @@ export async function getRotinas() {
   // Alerta de licenciamento do Controle de Frota (frota_config): mesma regra, com horário e última execução próprios
   let cfgFrota = null
   if (sb) { const { data } = await sb.from('frota_config').select('*').eq('id', 1).maybeSingle(); cfgFrota = data }
+  // Alerta do Controle de Armazenamento de Veículos Novos (arm_config, 15/12/2026)
+  let cfgArm = null
+  if (sb) { const { data } = await sb.from('arm_config').select('*').eq('id', 1).maybeSingle(); cfgArm = data }
   for (const [id, nome, ultimaData, ativo, onde, hor] of [
     ['manifestacao', 'Avisos do Período de Manifestação', cfg?.ultima_exec_manif || null, !!(cfg?.manif_lembrete_ativo || cfg?.manif_encerrar_auto), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
     ['projetos-tarefas', 'Avisos de tarefas de Projetos', cfg?.ultima_exec_tarefas || null, !!(cfg?.tarefa_antes_ativo || cfg?.tarefa_no_dia_ativo || cfg?.tarefa_atraso_ativo || cfg?.tarefa_inicio_ativo || cfg?.tarefa_atraso_semanal_ativo), 'Gestão de Projetos › Configurar E-mails', cfg?.horario_envio],
     ['frota-licenciamento', 'Alertas da frota (licenciamento, IPVA, multas, seguros)', cfgFrota?.ultima_exec || null, !!(cfgFrota?.email_ativo && cfgFrota?.destinatarios_ids?.length), 'Controle de Frota › Alerta por e-mail', cfgFrota?.horario_envio],
+    ['armazenamento-alertas', 'Alertas do armazenamento de veículos novos (inspeções, diesel e óleo)', cfgArm?.ultima_exec || null, !!(cfgArm?.email_ativo && cfgArm?.destinatarios_ids?.length), 'Controle de Armazenamento de Veículos Novos › Alerta por e-mail', cfgArm?.horario_envio],
+    ['armazenamento-estoque', 'Leitura do estoque de veículos novos (Dealer.net) para o Armazenamento', cfgArm?.import_ultima_exec || null, !!cfgArm, 'Controle de Armazenamento de Veículos Novos › Atualizar do Dealer.net', '07:00'],
   ]) {
     const bt = batida(id)
     const m = mem[id]

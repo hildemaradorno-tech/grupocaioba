@@ -34,6 +34,7 @@ export const FONTES = [
   { id: 'rfn003', nome: 'Contas a Receber (RFN003)', telas: 'TruckPag, Extrato de Pagamento DAF', pasta: `/Banco de Dados - Financeiro`, padrao: 'RFN003_PosicaoAnaliticoReceber_Excel', frequencia: 'diaria' },
   { id: 'rfn024', nome: 'Créditos Não Identificados (RFN024)', telas: 'TruckPag', pasta: `/Banco de Dados - Financeiro`, padrao: 'RFN024_SALDOCREDITOSNAOIDENTIFICADOS.xlsx', exato: true, frequencia: 'diaria' },
   { id: 'repasses', nome: 'Repasses TruckPag (contas-receber-daf)', telas: 'TruckPag', pasta: `/Banco de Dados - Financeiro`, padrao: 'contas-receber-daf', frequencia: 'manual' },
+  { id: 'estoque-veiculos', nome: 'Estoque de Veículos (Rel_MalaDireta)', telas: 'Controle de Armazenamento de Veículos Novos', pasta: '/Banco de Dados - DAF - Veículos', padrao: 'Rel_MalaDireta Estoque de Veiculos.xls', exato: true, frequencia: 'diaria' },
   { id: 'veiculos', nome: 'Veículos Vendidos', telas: 'BI Planos de Manutenção (vendas)', pasta: '/Banco de Dados - DAF - Veículos', padrao: 'REL_VEICULOSVENDIDOSPORPERIODO_REPORT', frequencia: 'diaria' },
   { id: 'potencial', nome: 'Plano de Manutenção CRM - RPA (CRM DAF)', telas: 'BI Planos de Manutenção', pasta: `${DAF}/CRM DMS DAF`, padrao: 'PLANO DE MANUTENÇÃO CRM - RPA', contem: true, frequencia: 'manual' },
   { id: 'rpa-log', nome: 'Log de Execuções do RPA', telas: 'Monitor Robert Automation (Dashboard)', pasta: '/Banco de Dados - Log RPA', padrao: 'Historico_Geral_Execucoes_RPA.csv', exato: true, frequencia: 'diaria' },

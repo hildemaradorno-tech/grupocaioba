@@ -47,6 +47,8 @@ import { iniciarSchedulerProjetosTarefas } from './services/projetosTaskSchedule
 import { iniciarSchedulerHondaContasReceber } from './services/hondaContasReceber.js'
 import frotaRoutes from './routes/frota.js'
 import { iniciarSchedulerFrota } from './services/frotaAlertas.js'
+import { iniciarSchedulerArmazenamento } from './services/armazenamentoAlertas.js'
+import armazenamentoRoutes from './routes/armazenamento.js'
 import { iniciarAtualizacaoInfracoes } from './services/frotaInfracoes.js'
 
 const app = express()
@@ -97,6 +99,8 @@ app.use('/api/rpa-log', authMiddleware, requireMenu('bi/rpa-execucoes'), rpaLogR
 
 // ── Rotas Controle de Frota (CRLV-e: anexar, abrir e conferir) ─
 app.use('/api/frota', authMiddleware, requireMenu('frota'), frotaRoutes)
+// ── Controle de Armazenamento de Veículos Novos (botão Atualizar do Dealer.net) ─
+app.use('/api/armazenamento', authMiddleware, requireMenu('armazenamento-veiculos'), armazenamentoRoutes)
 
 // ── Rotas Extrato de Pagamento DAF (SharePoint — Banco de Dados - DAF - Extrato de Pagamentos) ─
 app.use('/api/extrato-daf', authMiddleware, requireMenu('garantia/extrato-pagamento-daf'), extratoDafRoutes)
@@ -559,6 +563,7 @@ async function start() {
   iniciarSchedulerHondaContasReceber()
   iniciarSchedulerRazao()
   iniciarSchedulerFrota()
+  iniciarSchedulerArmazenamento()
   iniciarAtualizacaoInfracoes()
 }
 

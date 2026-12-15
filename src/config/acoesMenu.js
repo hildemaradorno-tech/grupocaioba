@@ -48,6 +48,22 @@ export const ACOES_POR_MENU = [
       { value: 'configurar_pastas', label: 'Configurar Pastas (quais aparecem e para quais grupos)' },
     ],
   },
+  // Controle de Armazenamento de Veículos Novos (15/12/2026): conferidas também no banco (arm_veiculos_novos.sql)
+  {
+    menuPath: 'armazenamento-veiculos',
+    acoes: [
+      // Ações separadas por botão em 15/12/2026 (arm_acoes_separadas.sql). Manual: livre, sem ação.
+      { value: 'criar',                label: 'Atualizar — ler o estoque do Dealer.net agora (inclui veículos novos)' },
+      { value: 'editar',               label: 'Ficha › Editar Veículo e Ciente (conferir veículo novo)' },
+      { value: 'excluir',              label: 'Ficha › Excluir Veículo' },
+      { value: 'registrar_inspecao',   label: 'Ficha › Registrar / Excluir Inspeção & OS (diesel, óleo, checklist RMI)' },
+      { value: 'registrar_partida',    label: 'Ficha › Registrar / Excluir Partida Semanal' },
+      { value: 'registrar_observacao', label: 'Ficha › Incluir / Excluir Observações e Ocorrências' },
+      { value: 'movimentar',           label: 'Ficha › Saída (venda) e Voltar ao Pátio' },
+      { value: 'configurar',           label: 'Engrenagem › Alerta por E-mail (destinatários e horário)' },
+      { value: 'configurar_regras',    label: 'Engrenagem › Regras do Armazenamento (ações, prazos, cronograma, diesel/óleo)' },
+    ],
+  },
   // Controle de Frota (08/12/2026): sem as ações, só consulta. Conferidas também no banco (frota.sql)
   {
     menuPath: 'frota',

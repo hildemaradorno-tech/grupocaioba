@@ -330,6 +330,15 @@ export const MENU_TREE = [
           { key: 'frota/seguros', label: 'Aba Seguros (e ícone na aba Veículos)' },
         ],
       },
+      // Controle de Armazenamento de Veículos Novos (15/12/2026) — BT-096-26 REV. 1; botões em acoesMenu.js
+      {
+        key: '_armazenamento-veiculos',
+        label: 'Controle de Armazenamento de Veículos Novos',
+        navTo: 'armazenamento-veiculos',
+        children: [
+          { key: 'armazenamento-veiculos', label: 'Controle de Armazenamento de Veículos Novos' },
+        ],
+      },
       // Extrato de Pagamento DAF (19/11/2026) — planilha do SAP (Account-303920.xlsx) lida do SharePoint
       {
         key: '_garantia.extrato-daf',

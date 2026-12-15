@@ -211,7 +211,7 @@ export default function ControleFrota() {
       {!erro && (!dados || !carregado) && <div className="text-xs text-slate-400">Carregando...</div>}
       {dados && carregado && (
         <>
-          {aba === 'veiculos' && <VeiculosAba veiculos={filtrados} abrir={abrir} irPara={irPara} />}
+          {aba === 'veiculos' && <VeiculosAba veiculos={filtrados} multas={(dados?.multas || []).filter(m => permiteId(m.empresa_id))} abrir={abrir} irPara={irPara} />}
           {aba === 'licenciamento' && <LicenciamentoAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'lic' ? filtroLic.filtro : ''} veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
           {aba === 'multas' && <MultasAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'multa' ? filtroLic.filtro : ''} multas={multas} veiculos={veiculos} funcionarios={funcionarios} recarregar={recarregar} />}
           {aba === 'ipva' && <IpvaAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'ipva' ? filtroLic.filtro : ''} veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}

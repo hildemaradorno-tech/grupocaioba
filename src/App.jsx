@@ -104,6 +104,8 @@ import GradeTreinamentos from './pages/treinamentos/GradeTreinamentos'
 import Apresentacoes from './pages/treinamentos/apresentacoes/Apresentacoes'
 import ApresentacaoPlayer from './pages/treinamentos/apresentacoes/ApresentacaoPlayer'
 import ControleFrota from './pages/frota/ControleFrota'
+import ControleArmazenamento from './pages/armazenamento/ControleArmazenamento'
+import ArmazenamentoManual from './pages/armazenamento/ArmazenamentoManual'
 import ManualDealernet from './pages/suporte/ManualDealernet'
 import ManualDattos from './pages/suporte/ManualDattos'
 import CompactadorPdf from './pages/suporte/CompactadorPdf'
@@ -359,6 +361,8 @@ export default function App() {
           // Manual de operação da Matriz (23/11/2026): livre para todos (manuais não entram no grupo de acesso).
           { path: '/kpi/matriz/manual', element: <KpiMatrizManual /> },
           { path: '/frota', element: <ControleFrota />, menuPath: 'frota' },
+          { path: '/armazenamento-veiculos', element: <ControleArmazenamento />, menuPath: 'armazenamento-veiculos' },
+          { path: '/armazenamento-veiculos/manual', element: <ArmazenamentoManual /> }, // manual livre (não entra no grupo de acesso)
           { path: '/calculadoras/venda-servico', element: <CalcVendaServico />, menuPath: 'calculadoras/venda-servico' },
           { path: '/documentacoes', element: <Documentacoes />, menuPath: 'documentacoes' },
           { path: '/governanca/monitor-railway', element: <MonitorRailway />, menuPath: 'governanca/monitor-railway' },
