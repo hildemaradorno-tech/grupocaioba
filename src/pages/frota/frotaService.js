@@ -41,7 +41,7 @@ function ok({ data, error }) {
   if (!error) return data
   if (error.code === '23505' && /placa/.test(error.message)) throw new Error('já existe um veículo com esta placa.')
   if (error.code === '23505' && /frota_multas_auto/.test(error.message)) throw new Error('já existe multa com este auto de infração neste órgão.')
-  if (error.code === '23503' && /frota_licenciamentos|frota_ipva|frota_multas/.test(error.message)) throw new Error('o veículo tem CRLV-e, IPVA ou multa registrados e não pode ser excluído. Mude a situação para Vendido ou Fora da frota.')
+  if (error.code === '23503' && /frota_licenciamentos|frota_ipva|frota_multas|frota_seguros/.test(error.message)) throw new Error('o veículo tem CRLV-e, IPVA, multa ou seguro registrados e não pode ser excluído. Mude a situação para Vendido ou Fora da frota.')
   if (error.code === '42501' || error.code === 'PGRST116') throw new Error('sem permissão para esta ação ou para a empresa do veículo.')
   throw new Error(error.message)
 }
@@ -57,7 +57,7 @@ async function lerTudo(montar) {
 }
 
 export async function carregarFrota() {
-  const [veiculos, condutores, km, licenciamentos, ipva, multas, multaAnexos] = await Promise.all([
+  const [veiculos, condutores, km, licenciamentos, ipva, multas, multaAnexos, seguros] = await Promise.all([
     lerTudo(() => supabase.from('frota_veiculos').select('*').order('placa')),
     lerTudo(() => supabase.from('frota_condutores').select('*').order('data_inicio', { ascending: false }).order('criado_em', { ascending: false }).order('id')),
     lerTudo(() => supabase.from('frota_km').select('id, veiculo_id, data, km, criado_por').order('data', { ascending: false }).order('id')),
@@ -66,8 +66,9 @@ export async function carregarFrota() {
     lerTudo(() => supabase.from('vw_frota_multas').select('*').order('data_infracao', { ascending: false }).order('id')),
     lerTudo(() => supabase.from('frota_multa_anexos').select('id, multa_id, tipo, status, arquivo_nome, arquivo_tipo, observacao, criado_por, criado_em, conferido_por, conferido_em, motivo_recusa')
       .neq('status', 'substituido').order('criado_em', { ascending: false }).order('id')),
+    lerTudo(() => supabase.from('vw_frota_seguros').select('*').order('vigencia_inicio', { ascending: false }).order('id')),
   ])
-  return { veiculos, condutores, km, licenciamentos, ipva, multas, multaAnexos }
+  return { veiculos, condutores, km, licenciamentos, ipva, multas, multaAnexos, seguros }
 }
 
 export const listarFuncionariosAtivos = () => lerTudo(() => supabase.from('dim_funcionarios')
@@ -199,3 +200,34 @@ export const codigoTexto = (codigo, desd) => `${codigo.slice(0, 3)}-${codigo[3]}
 export const lerInfracoes = () => lerTudo(() => supabase.from('frota_infracoes').select('*').order('codigo').order('desdobramento'))
 export const salvarInfracaoManual = async (linha) => ok(await supabase.from('frota_infracoes').insert({ ...linha, origem: 'manual' }).select('codigo').single())
 export const atualizarCodigosInfracao = () => api('/infracoes/atualizar', {})
+
+// ── Seguros (15/12/2026): cadastro direto pela tela (RLS com as ações); apólice e exclusão pelo backend ──
+export const STATUS_SEGURO = {
+  vigente: { label: 'Vigente', cor: 'bg-green-50 text-green-700 border-green-200' },
+  a_vencer: { label: 'Vence em 30 dias', cor: 'bg-amber-50 text-amber-700 border-amber-200' },
+  vencido: { label: 'Vencido', cor: 'bg-red-50 text-red-700 border-red-200' },
+  renovado: { label: 'Renovado', cor: 'bg-slate-100 text-slate-600 border-slate-200' },
+  cancelado: { label: 'Cancelado', cor: 'bg-slate-100 text-slate-600 border-slate-200' },
+  nao_renovado: { label: 'Não renovado', cor: 'bg-slate-100 text-slate-600 border-slate-200' },
+}
+// situação do pagamento do seguro (15/12/2026)
+export const PAGAMENTO_SEGURO = {
+  em_andamento: { label: 'Em andamento', cor: 'bg-blue-50 text-blue-700 border-blue-200' },
+  quitado: { label: 'Quitado', cor: 'bg-green-50 text-green-700 border-green-200' },
+  cancelado: { label: 'Cancelado', cor: 'bg-slate-100 text-slate-600 border-slate-200' },
+}
+export const FORMA_PAGAMENTO = { boleto: 'Boleto', debito: 'Débito', cartao: 'Cartão de crédito', a_vista: 'À vista', pix: 'PIX' }
+export async function salvarSeguro(id, dados) {
+  if (!id) return ok(await supabase.from('frota_seguros').insert(dados).select('id').single())
+  const { data } = await supabase.auth.getSession()
+  return ok(await supabase.from('frota_seguros')
+    .update({ ...dados, atualizado_em: new Date().toISOString(), atualizado_por: data?.session?.user?.email || null })
+    .eq('id', id).select('id').single())
+}
+export const excluirSeguro = (id) => api(`/seguros/${id}`, {}, 'DELETE')
+export async function anexarApolice(id, file) {
+  if (file.size > LIMITE_ARQUIVO) throw new Error(avisoTamanho(file))
+  return api(`/seguros/${id}/apolice`, { nome: file.name, conteudo: await base64(file) })
+}
+export const linkApolice = (id) => api(`/seguros/${id}/apolice/link`) // { url, tipo }
+export const excluirApolice = (id) => api(`/seguros/${id}/apolice`, {}, 'DELETE')

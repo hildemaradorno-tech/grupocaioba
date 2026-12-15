@@ -4,7 +4,8 @@ import { useAuth } from '../../context/AuthContext'
 import { Selo, thCls, theadCls } from './FrotaUI'
 import { EngrenagemVeiculo } from './VeiculoModais'
 import { rotuloPagamento } from './Ipva'
-import { SITUACAO, STATUS_IPVA, STATUS_LIC, dataBr, numero } from './frotaService'
+import { situacaoSeguro } from './Seguros'
+import { SITUACAO, STATUS_IPVA, STATUS_LIC, STATUS_SEGURO, dataBr, numero } from './frotaService'
 
 // Aba Veículos (10/12/2026): cadastro + um ícone de situação do licenciamento e do IPVA
 // (verde em dia, amarelo a vencer em 30 dias, vermelho atrasado). O detalhe fica nas abas Licenciamento e IPVA.
@@ -31,9 +32,10 @@ export default function VeiculosAba({ veiculos, abrir, irPara }) {
   const { hasAction, hasPermission } = useAuth()
   const verLic = hasPermission('frota/licenciamento')
   const verIpva = hasPermission('frota/ipva')
+  const verSeguros = hasPermission('frota/seguros')
   const [situacao, setSituacao] = useState('em_uso')
   const lista = veiculos.filter(v => !situacao || v.situacao === situacao)
-  const colunas = 8 + (verLic ? 1 : 0) + (verIpva ? 1 : 0)
+  const colunas = 8 + (verLic ? 1 : 0) + (verIpva ? 1 : 0) + (verSeguros ? 1 : 0)
 
   return (
     <div className="space-y-3">
@@ -46,7 +48,7 @@ export default function VeiculosAba({ veiculos, abrir, irPara }) {
           <span>{lista.length} veículo(s) · {lista.filter(v => v.situacao === 'em_uso' && !v.condutor).length} em uso sem condutor</span>
         </div>
         <div className="flex items-center gap-4">
-          {(verLic || verIpva) && (
+          {(verLic || verIpva || verSeguros) && (
             <div className="flex items-center gap-3 text-[11px] text-slate-500">
               <span className="flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5 text-green-600" /> Em dia</span>
               <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-amber-500" /> Vence em 30 dias</span>
@@ -65,6 +67,7 @@ export default function VeiculosAba({ veiculos, abrir, irPara }) {
             <th className={`${thCls} text-right`}>Último KM</th><th className={thCls}>Situação</th>
             {verLic && <th className={`${thCls} text-center`}>Licenciamento</th>}
             {verIpva && <th className={`${thCls} text-center`}>IPVA</th>}
+            {verSeguros && <th className={`${thCls} text-center`}>Seguro</th>}
           </tr></thead>
           <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
             {!lista.length && <tr><td colSpan={colunas} className="p-6 text-center text-slate-400">Nenhum veículo encontrado.</td></tr>}
@@ -88,6 +91,14 @@ export default function VeiculosAba({ veiculos, abrir, irPara }) {
                   <td className="p-2 text-center">
                     <IconeSituacao linha={v.ipvaLinha} rotulos={STATUS_IPVA} pode onClick={() => irPara('ipva', v.placa)}
                       detalhe={v.ipvaLinha && `IPVA ${v.ipvaLinha.exercicio} (${rotuloPagamento(v.ipvaLinha).toLowerCase()}), vencimento ${dataBr(v.ipvaLinha.prazo)}. Clique para abrir na aba IPVA`} />
+                  </td>
+                )}
+                {verSeguros && (
+                  <td className="p-2 text-center">
+                    {/* sem seguro (ou cancelado / não renovado) = vermelho; vencido também */}
+                    <IconeSituacao linha={v.situacao === 'em_uso' ? { status: { sem_seguro: 'vencido', vigente: 'ok' }[situacaoSeguro(v)] || situacaoSeguro(v) } : null}
+                      rotulos={{ ...STATUS_SEGURO, ok: STATUS_SEGURO.vigente, vencido: { label: v.seg && situacaoSeguro(v) === 'vencido' ? 'Seguro vencido' : 'Sem seguro' } }} pode onClick={() => irPara('seguros', v.placa)}
+                      detalhe={v.seg ? `${v.seg.seguradora}, vigência até ${dataBr(v.seg.vigencia_fim)}. Clique para abrir na aba Seguros` : 'nenhum seguro cadastrado. Clique para abrir na aba Seguros'} />
                   </td>
                 )}
               </tr>

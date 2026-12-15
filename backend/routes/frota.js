@@ -8,11 +8,13 @@ import { requireAcao } from '../middleware/authMiddleware.js'
 import { analisarCrlv, textoDoPdf } from '../services/frotaCrlv.js'
 import ipvaRoutes from './frotaIpva.js'
 import multasRoutes from './frotaMultas.js'
+import segurosRoutes from './frotaSeguros.js'
 import { atualizarInfracoes } from '../services/frotaInfracoes.js'
 
 const router = Router()
 router.use('/ipva', ipvaRoutes) // IPVA: parcelas e comprovantes (frotaIpva.js)
 router.use('/multas', multasRoutes) // Multas: anexos, conferência, vale (frotaMultas.js)
+router.use('/seguros', segurosRoutes) // Seguros: apólice e exclusão (frotaSeguros.js)
 const BUCKET = 'frota-crlv'
 const LIMITE = 2 * 1024 * 1024 // limite dos arquivos do Controle de Frota (10/12/2026)
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i

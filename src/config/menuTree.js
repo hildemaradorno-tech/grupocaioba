@@ -327,6 +327,7 @@ export const MENU_TREE = [
           { key: 'frota/licenciamento', label: 'Aba Licenciamento (e ícone na aba Veículos)' },
           { key: 'frota/ipva', label: 'Aba IPVA (e ícone na aba Veículos)' },
           { key: 'frota/multas', label: 'Aba Multas' },
+          { key: 'frota/seguros', label: 'Aba Seguros (e ícone na aba Veículos)' },
         ],
       },
       // Extrato de Pagamento DAF (19/11/2026) — planilha do SAP (Account-303920.xlsx) lida do SharePoint

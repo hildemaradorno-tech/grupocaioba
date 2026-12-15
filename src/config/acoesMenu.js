@@ -97,6 +97,15 @@ export const ACOES_POR_MENU = [
       { value: 'excluir_info', label: 'Excluir Informações da Multa (notificação com a identificação, protocolo, vale) — na engrenagem' },
     ],
   },
+  {
+    menuPath: 'frota/seguros',
+    acoes: [
+      { value: 'criar',   label: 'Incluir Seguro (e renovar)' },
+      { value: 'editar',  label: 'Editar Seguro (dados, cancelar, não renovado)' },
+      { value: 'excluir', label: 'Excluir Seguro' },
+      { value: 'anexar',  label: 'Anexar / Substituir / Excluir Apólice' },
+    ],
+  },
   // Suporte › Manuais › Manual Sistema Dealer.net (04/12/2026): sem a ação, só lê o manual
   {
     menuPath: 'suporte/manual-dattos',

@@ -1,5 +1,5 @@
 /**
- * Controle de Frota › alerta de licenciamento e IPVA por e-mail (08/12/2026; IPVA desde 10/12/2026).
+ * Controle de Frota › alerta de licenciamento e IPVA por e-mail (08/12/2026; IPVA desde 10/12/2026; seguros desde 15/12/2026: 'seg:<id>', fim da vigência).
  * Uma vez por dia (frota_config.horario_envio, fuso Campo Grande) lê vw_frota_licenciamento e vw_frota_ipva — a mesma fonte da tela —
  * e manda a cada destinatário UM e-mail com os veículos que entraram em novo marco: 30 dias, 7 dias ou vencido.
  * Cada marco sai uma vez por veículo/exercício/item/destinatário (frota_alertas_enviados; item 'lic', 'ipva' ou 'ipva:<parcela>'). Os marcos são faixas, não dias
@@ -44,8 +44,10 @@ export function montarEmail(nome, itens) {
   const ipva = itens.filter(i => i.tipo === 'ipva')
   const ident = itens.filter(i => i.tipo === 'multa_id')
   const pag = itens.filter(i => i.tipo === 'multa_pg')
+  const seg = itens.filter(i => i.tipo === 'seg')
   const assunto = [lic.length && `licenciamento ${resumoDe(lic)}`, ipva.length && `IPVA ${resumoDe(ipva)}`,
-    ident.length && `identificação de condutor ${resumoDe(ident)}`, pag.length && `multa a pagar ${resumoDe(pag)}`].filter(Boolean).join('; ')
+    ident.length && `identificação de condutor ${resumoDe(ident)}`, pag.length && `multa a pagar ${resumoDe(pag)}`,
+    seg.length && `seguro ${resumoDe(seg)}`].filter(Boolean).join('; ')
   return {
     subject: `Frota: ${assunto}`,
     html: `<div style="font-family:sans-serif;font-size:13px;color:#1e293b">
@@ -55,13 +57,14 @@ export function montarEmail(nome, itens) {
       ${tabela('IPVA', ipva, i => (i.total_parcelas ? `${i.exercicio} — parcela ${i.numero}/${i.total_parcelas}` : `${i.exercicio} — cota única`), 'Comprovante aguardando conferência')}
       ${tabela('Multas — prazo para identificar o condutor', ident, i => i.auto_infracao, 'Identificação aguardando conferência', 'Auto de infração')}
       ${tabela('Multas — boleto a pagar', pag, i => i.auto_infracao, 'Comprovante aguardando conferência', 'Auto de infração')}
-      <p style="margin-top:16px">Só sai da lista com o documento anexado e conferido no portal (CRLV-e, comprovante do IPVA, identificação do condutor ou comprovante da multa):<br/><a href="${PORTAL_URL}/frota">${PORTAL_URL}/frota</a></p></div>`,
+      ${tabela('Seguros — fim da vigência', seg, i => i.seguradora, '', 'Seguradora')}
+      <p style="margin-top:16px">Só sai da lista com o documento anexado e conferido no portal (CRLV-e, comprovante do IPVA, identificação do condutor ou comprovante da multa); o seguro, quando a apólice nova é incluída (Renovar):<br/><a href="${PORTAL_URL}/frota">${PORTAL_URL}/frota</a></p></div>`,
   }
 }
 
 async function enviarAlertas(sb, config) {
   if (!meioEnvio().meio) throw new Error('E-mail não configurado no backend')
-  const [usuarios, grupos, acessos, pendLic, pendIpva, multas, empresas, condutores] = (await Promise.all([
+  const [usuarios, grupos, acessos, pendLic, pendIpva, multas, empresas, condutores, seguros] = (await Promise.all([
     sb.from('usuarios').select('id, nome, nome_completo, email, ativo, grupo_id').in('id', config.destinatarios_ids),
     sb.from('grupos_acesso').select('id, is_admin'),
     sb.from('permissoes_empresa_usuario').select('usuario_id, empresa_id').in('usuario_id', config.destinatarios_ids),
@@ -71,6 +74,7 @@ async function enviarAlertas(sb, config) {
       .or('status_identificacao.in.(vencido,a_vencer),status_pagamento.in.(vencido,a_vencer)'),
     sb.from('dim_empresas').select('id, empresa_fantasia, nome_empresa'),
     sb.from('frota_condutores').select('veiculo_id, funcionario_nome').is('data_fim', null),
+    sb.from('vw_frota_seguros').select('id, veiculo_id, placa, modelo, empresa_id, seguradora, vigencia_fim, dias').in('status', ['vencido', 'a_vencer']).eq('veiculo_situacao', 'em_uso'),
   ])).map(ok)
   const pendentes = [
     ...pendLic.map(p => ({ ...p, tipo: 'lic', item: 'lic', doc: p.documento_status })),
@@ -82,6 +86,8 @@ async function enviarAlertas(sb, config) {
     ...multas.filter(m => ['vencido', 'a_vencer'].includes(m.status_pagamento)).map(m => ({
       ...m, tipo: 'multa_pg', item: `mpg:${m.id}`, exercicio: Number(String(m.data_infracao || m.criado_em || '').slice(0, 4)) || 0, prazo: m.vencimento_boleto, dias: m.dias_pagamento,
       doc: m.st_pagamento, condutorMulta: m.funcionario_nome || 'Não identificado' })),
+    // seguros: exercicio = ano do fim da vigência (chave do registro de envio)
+    ...seguros.map(s => ({ ...s, tipo: 'seg', item: `seg:${s.id}`, exercicio: Number(String(s.vigencia_fim).slice(0, 4)), prazo: s.vigencia_fim })),
   ]
   if (!pendentes.length) return
   const enviados = ok(await sb.from('frota_alertas_enviados').select('veiculo_id, exercicio, item, marco, usuario_id')

@@ -11,8 +11,10 @@ import KmAba from './KmAba'
 import LicenciamentoAba from './LicenciamentoAba'
 import IpvaAba from './IpvaAba'
 import MultasAba from './MultasAba'
+import SegurosAba from './SegurosAba'
 import { licenciamentoPrincipal, naSituacao } from './Licenciamento'
 import { ipvaPrincipal, naSituacaoIpva } from './Ipva'
+import { seguroPrincipal, situacaoSeguro } from './Seguros'
 import { VeiculoModais, excluirComConfirmacao } from './VeiculoModais'
 import { AlertaEmailModal, CodigosInfracaoModal, PrazosIpvaModal, PrazosModal } from './ConfigFrotaModais'
 import { carregarFrota, listarFuncionariosAtivos } from './frotaService'
@@ -24,6 +26,7 @@ const ABAS = [
   { id: 'licenciamento', label: 'Licenciamento' },
   { id: 'ipva', label: 'IPVA' },
   { id: 'multas', label: 'Multas' },
+  { id: 'seguros', label: 'Seguros' },
 ]
 const agrupar = (linhas) => {
   const m = new Map()
@@ -65,13 +68,16 @@ export default function ControleFrota() {
     const km = agrupar(dados.km)
     const lic = agrupar(dados.licenciamentos || [])
     const ipva = agrupar(dados.ipva || [])
+    const seg = agrupar(dados.seguros || [])
     return dados.veiculos.filter(v => permiteId(v.empresa_id)).map(v => {
       const condutores = cond.get(v.id) || []
       const licenciamentos = lic.get(v.id) || []
       const ipvaV = ipva.get(v.id) || []
+      const seguros = seg.get(v.id) || []
       return {
         ...v, empresa: nomeEmpresa.get(v.empresa_id) || '—', condutores, condutor: condutores.find(c => !c.data_fim) || null, leituras: km.get(v.id) || [],
         licenciamentos, lic: licenciamentoPrincipal(licenciamentos), ipva: ipvaV, ipvaLinha: ipvaPrincipal(ipvaV),
+        seguros, seg: seguroPrincipal(seguros),
       }
     })
   }, [dados, permiteId, nomeEmpresa])
@@ -93,6 +99,7 @@ export default function ControleFrota() {
   const verLic = hasPermission('frota/licenciamento')
   const verIpva = hasPermission('frota/ipva')
   const verMultas = hasPermission('frota/multas')
+  const verSeguros = hasPermission('frota/seguros')
   const alertas = useMemo(() => {
     const daLoja = veiculos.filter(v => v.situacao === 'em_uso' && (!empresaSel || v.empresa_id === empresaSel))
     const lista = []
@@ -101,6 +108,12 @@ export default function ControleFrota() {
       for (const filtro of ['vencido', 'a_vencer']) {
         const n = daLoja.filter(v => na(v, filtro)).length
         if (n) lista.push({ tipo, filtro, n, texto: `${n === 1 ? 'veículo' : 'veículos'} com ${nome} ${filtro === 'vencido' ? 'vencido' : 'a vencer em até 30 dias'}` })
+      }
+    }
+    if (verSeguros) {
+      for (const [filtro, texto] of [['vencido', 'com seguro vencido'], ['a_vencer', 'com seguro vencendo em até 30 dias']]) {
+        const n = daLoja.filter(v => situacaoSeguro(v) === filtro).length
+        if (n) lista.push({ tipo: 'seg', filtro, n, texto: `${n === 1 ? 'veículo' : 'veículos'} ${texto}` })
       }
     }
     if (verMultas) {
@@ -116,12 +129,12 @@ export default function ControleFrota() {
       }
     }
     return lista.sort((a, b) => Number(b.venc ?? b.filtro === 'vencido') - Number(a.venc ?? a.filtro === 'vencido'))
-  }, [veiculos, dados, permiteId, empresaSel, verLic, verIpva, verMultas])
+  }, [veiculos, dados, permiteId, empresaSel, verLic, verIpva, verMultas, verSeguros])
   // Clicar no alerta abre a aba já filtrada (n muda a key da aba, que recomeça com esse filtro)
   const verAlerta = (tipo, filtro) => {
     setBusca('')
     setFiltroLic(p => ({ tipo, filtro, n: p.n + 1 }))
-    setParams({ aba: { lic: 'licenciamento', ipva: 'ipva', multa: 'multas' }[tipo] }, { replace: true })
+    setParams({ aba: { lic: 'licenciamento', ipva: 'ipva', multa: 'multas', seg: 'seguros' }[tipo] }, { replace: true })
   }
   // Ícone da aba Veículos: abre a aba Licenciamento/IPVA já buscando a placa
   const irPara = (destino, placa) => {
@@ -138,7 +151,7 @@ export default function ControleFrota() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Controle de Frota</h1>
-          <p className="text-xs text-slate-500">Veículos, condutores, quilometragem, licenciamento, IPVA e multas.</p>
+          <p className="text-xs text-slate-500">Veículos, condutores, quilometragem, licenciamento, IPVA, multas e seguros.</p>
         </div>
         <div className="flex items-center gap-2">
           <select value={empresaSel} onChange={e => setEmpresaSel(e.target.value)} aria-label="Filtrar por loja" className="text-xs p-2 border border-slate-200 rounded-md bg-white">
@@ -150,7 +163,7 @@ export default function ControleFrota() {
               { icon: CalendarClock, cor: 'text-amber-600', titulo: 'Prazo de Licenciamento', descricao: 'Data limite por final de placa, por estado e ano', onClick: () => setConfig('prazos') },
               { icon: Receipt, cor: 'text-emerald-600', titulo: 'Prazo de IPVA', descricao: 'Vencimento da cota única por final de placa, por estado e ano; isenção por idade', onClick: () => setConfig('prazos_ipva') },
               { icon: BookOpen, cor: 'text-purple-600', titulo: 'Códigos de infração', descricao: 'Tabela oficial para preencher a multa pelo código', onClick: () => setConfig('codigos') },
-              { icon: Mail, cor: 'text-blue-600', titulo: 'Alerta por e-mail', descricao: 'Quem recebe os avisos de licenciamento, IPVA e multas', onClick: () => setConfig('email') },
+              { icon: Mail, cor: 'text-blue-600', titulo: 'Alerta por e-mail', descricao: 'Quem recebe os avisos de licenciamento, IPVA, multas e seguros', onClick: () => setConfig('email') },
             ]} />
           )}
         </div>
@@ -202,6 +215,7 @@ export default function ControleFrota() {
           {aba === 'licenciamento' && <LicenciamentoAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'lic' ? filtroLic.filtro : ''} veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
           {aba === 'multas' && <MultasAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'multa' ? filtroLic.filtro : ''} multas={multas} veiculos={veiculos} funcionarios={funcionarios} recarregar={recarregar} />}
           {aba === 'ipva' && <IpvaAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'ipva' ? filtroLic.filtro : ''} veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
+          {aba === 'seguros' && <SegurosAba key={filtroLic.n} filtroInicial={filtroLic.tipo === 'seg' ? filtroLic.filtro : ''} veiculos={filtrados} recarregar={recarregar} />}
           {aba === 'km' && <KmAba veiculos={filtrados} abrir={abrir} recarregar={recarregar} />}
         </>
       )}
