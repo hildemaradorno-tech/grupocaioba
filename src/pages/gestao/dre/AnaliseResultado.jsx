@@ -263,10 +263,10 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
         <Tabela cab={<>
           <th className="px-2 py-1 font-semibold text-left">Margem de contribuição (R$ mil)</th>
           {meses.map(m => <th key={m} className={TH}>{rotMes(m)}</th>)}
-          {antes.length > 0 && <th className={TH}>{A}</th>}<th className={TH}>{T}</th><th className={TH}>{P}</th>
+          <th className={TH}>{P}</th><th className={TH}>{T}</th>
         </>}>
           {(() => {
-            const cols = [...meses.map(m => [m]), ...(antes.length ? [antes] : []), ultimos, meses]
+            const cols = [...meses.map(m => [m]), meses, ultimos]
             return <>
               <tr className="border-t border-slate-100"><td className="px-2 py-0.5">Orçado</td>{cols.map((c, i) => <td key={i} className={TD}>{mil(s(totalMC, 'O', c, 'MC'))}</td>)}</tr>
               <tr className="border-t border-slate-100 font-bold"><td className="px-2 py-0.5">Realizado</td>{cols.map((c, i) => <td key={i} className={TD}>{mil(s(totalMC, 'R', c, 'MC'))}</td>)}</tr>
@@ -322,12 +322,12 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
       <Secao destaque="MARGEM DE CONTRIBUIÇÃO" sub={`do período — orçado x realizado, mês a mês (R$ mil)`}>
         <TabelaMensal linhas={depsMC} comAdm={admKeys.length > 0} meses={meses} antes={antes} ultimos={ultimos} A={A} T={T} P={P} rotuloCab="Marg. contrib. R$ mil"
           valor={(keys, t, ms) => s(keys, t, ms, 'MC')} fmt={(v) => mil(v)} cor={(r, o) => ating(r, o).cor}
-          extraTitulo="% orç." extra={[[T, ultimos], ['Ano', meses]]} extraCel={(keys, ms) => ating(s(keys, 'R', ms, 'MC'), s(keys, 'O', ms, 'MC'))} />
+          extraTitulo="% orç." extra={[['Ano', meses], [T, ultimos]]} extraCel={(keys, ms) => ating(s(keys, 'R', ms, 'MC'), s(keys, 'O', ms, 'MC'))} />
       </Secao>
       <Secao destaque="MARGEM DE CONTRIBUIÇÃO EM %" sub={`por departamento, mês a mês — orçada x realizada`}>
         <TabelaMensal linhas={depsMC} comAdm={admKeys.length > 0} meses={meses} antes={antes} ultimos={ultimos} A={A} T={T} P={P} rotuloCab="MC %"
           valor={(keys, t, ms) => mcPct(keys, t, ms)} fmt={(v) => pct(v)} cor={(r, o) => corPP(r, o)}
-          extraTitulo="Δ p.p." extra={[[T, ultimos], ['Ano', meses]]} extraCel={(keys, ms) => {
+          extraTitulo="Δ p.p." extra={[['Ano', meses], [T, ultimos]]} extraCel={(keys, ms) => {
             const r = mcPct(keys, 'R', ms), o = mcPct(keys, 'O', ms)
             if (r == null || o == null) return { txt: '—', cor: '' }
             const v = (r - o) * 100
@@ -404,7 +404,8 @@ function MiniMC({ rotulo, keys, s, meses, ultimos, P, T, despesa, destaque }) {
             <YAxis tick={{ fontSize: 9 }} />
             <Tooltip labelFormatter={(m) => rotMes(m)} formatter={(v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil'} />
             <Bar isAnimationActive={false} dataKey="real" name="Realizado">{meses.map(m => <Cell key={m} fill={ultimos.includes(m) ? LARANJA : AZUL_CL} />)}</Bar>
-            <Line isAnimationActive={false} dataKey="orc" name="Orçado" stroke={MARINHO} strokeDasharray="5 4" strokeWidth={1.5} dot={{ r: 2 }} />
+            {/* sem orçamento (todos os meses zerados em mil): não desenha a linha pontilhada do orçado */}
+            {dados.some(d => Math.round(d.orc)) && <Line isAnimationActive={false} dataKey="orc" name="Orçado" stroke={MARINHO} strokeDasharray="5 4" strokeWidth={1.5} dot={{ r: 2 }} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -414,7 +415,8 @@ function MiniMC({ rotulo, keys, s, meses, ultimos, P, T, despesa, destaque }) {
 
 // Tabela mês a mês: Orç./Real por mês + blocos (antes dos 3 últimos, últimos 3, período) + colunas extras.
 function TabelaMensal({ linhas, comAdm, meses, antes, ultimos, A, T, P, rotuloCab, valor, fmt, cor, extraTitulo, extra, extraCel }) {
-  const blocos = [...meses.map(m => [rotMes(m), [m], ultimos.includes(m)]), ...(antes.length ? [[A, antes, false]] : []), [T, ultimos, false], [P, meses, false]]
+  // sem o bloco "antes dos 3 últimos" (ex.: Jan–Ago) — retirado a pedido em 16/12/2026
+  const blocos = [...meses.map(m => [rotMes(m), [m], ultimos.includes(m)]), [P, meses, false], [T, ultimos, false]]
   const corpo = linhas.slice(0, -1)
   const total = linhas[linhas.length - 1]
   const render = (l, i) => (
