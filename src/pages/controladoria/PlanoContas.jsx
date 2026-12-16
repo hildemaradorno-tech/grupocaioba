@@ -291,8 +291,9 @@ export default function PlanoContas() {
       // Só conta Analítica entra na DRE — Sintética só agrupa.
       await apiService.salvarCtbPlanoConta(editingId, { ...form, linha_dre_id: form.demonstrativo === 'BALANCO' ? null : form.linha_dre_id })
       // Sintética: o Tipo de Conta pode descer pra todas as contas abaixo dela.
-      if (form.tipo === 'ANALITICA' && form.demonstrativo === 'DRE' && deParaTodas) {
-        const ids = (await apiService.getCtbContasMesmoCodigo(form.codigo.trim())).map(c => c.id)
+      // De Para (analítica) ou Cód. Grupo DRE (sintética): também nas outras empresas com a mesma conta.
+      if (form.demonstrativo === 'DRE' && deParaTodas) {
+        const ids = (await apiService.getCtbContasMesmoCodigo(form.codigo.trim(), form.tipo)).map(c => c.id)
         if (ids.length) await apiService.definirCtbLinhaDreContas(ids, form.linha_dre_id || null)
       }
       if (editingId && form.tipo === 'SINTETICA' && aplicarFilhas) {
@@ -689,6 +690,10 @@ export default function PlanoContas() {
                 <option value="">— Não vinculada —</option>
                 {linhasDreA.map(l => <option key={l.id} value={l.id}>{rotuloDre(l)}</option>)}
               </select>
+              <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+                <input type="checkbox" checked={deParaTodas} onChange={e => setDeParaTodas(e.target.checked)} className="w-3.5 h-3.5" />
+                Aplicar também nas outras empresas que têm conta com o mesmo código ({form.codigo || '—'})
+              </label>
               {(() => {
                 const atual = editingId ? contaPorId.get(editingId) : null
                 const herdada = !form.linha_dre_id && atual?.conta_pai_id ? linhaDreEfetiva(contaPorId.get(atual.conta_pai_id)) : null

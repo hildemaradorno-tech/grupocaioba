@@ -17,6 +17,9 @@ import ResumoPlanejamento from './ResumoPlanejamento'
 // Só linhas com valor ficam no banco; valor zerado/apagado some.
 
 const MENU = 'gestao/orcamentos'
+const ROT_SEL = 'text-[9px] font-semibold uppercase tracking-wide text-slate-400 leading-none pl-0.5'
+// Seletores compactos na linha do "Modo de visualização" (mesma altura dos botões Resumo/Orçamento)
+const SEL_LINHA = 'text-[11px] font-semibold px-2 py-0 h-[30px] rounded-md border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 w-auto pr-7 truncate'
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmt = (n) => n ? n.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) : ''
@@ -31,19 +34,46 @@ const competencia = (ano, mes) => `${ano}-${String(mes + 1).padStart(2, '0')}-01
 const lerNumero = (txt) => {
   const s = String(txt ?? '').trim().replace(/R\$|\s/g, '')
   if (!s) return 0
-  const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s)
+  const n = s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s) ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s)
   return Number.isFinite(n) ? n : NaN
+}
+// Máscara de digitação da meta: pontos de milhar automáticos ("1234567" → "1.234.567"; vírgula = decimais).
+const mascaraMilhar = (txt) => {
+  const s = String(txt ?? '')
+  const neg = s.trim().startsWith('-')
+  const [int, ...dec] = s.replace(/[^\d,]/g, '').split(',')
+  const intFmt = int.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return (neg ? '-' : '') + intFmt + (dec.length ? ',' + dec.join('').slice(0, 2) : '')
+}
+const valorParaEdicao = (v) => v ? mascaraMilhar(String(v).replace('.', ',')) : ''
+// Aplica a máscara no próprio campo mantendo o cursor depois do mesmo dígito.
+const aplicarMascara = (el) => {
+  const pos = el.selectionStart ?? el.value.length
+  const digitosAntes = el.value.slice(0, pos).replace(/[^\d,-]/g, '').length
+  const novo = mascaraMilhar(el.value)
+  if (novo === el.value) return novo
+  el.value = novo
+  let i = 0, cont = 0
+  while (i < novo.length && cont < digitosAntes) { if (/[\d,-]/.test(novo[i])) cont++; i++ }
+  el.setSelectionRange(i, i)
+  return novo
 }
 
 // embutido: dentro da aba Planejamento da DRE Gerencial (sem título próprio e sem margem de página).
 // empresaIdsExt / anoExt: vêm de Empresas e Data do cabeçalho da DRE Gerencial — aí a tela não mostra seletor próprio.
 // slotCabecalho: elemento do cabeçalho da DRE onde ficam o Ano e a engrenagem (portal).
 export default function Orcamentos({ embutido = false, empresaIdsExt = null, anoExt = null, slotCabecalho = null, slotAcoes = null, onAlterou = null }) {
-  const { hasActionOrDefault, userNome } = useAuth()
+  const { hasActionOrDefault, userNome, isAdminEfetivo, empresasPermitidasEfetivas, centrosPermitidosEfetivos } = useAuth()
   const canEdit = hasActionOrDefault(MENU, 'editar')
+  // Acesso do usuário (Usuários › Liberar Acessos): empresas e Centros de Resultado liberados. null = todos os centros.
+  const centrosPermitidos = centrosPermitidosEfetivos || null
+  const centroLiberado = (id) => !centrosPermitidos || (!!id && centrosPermitidos.has(id))
 
-  const [empresas, setEmpresas] = useState([])
-  const [crVisuais, setCrVisuais] = useState([])
+  const [empresasTodas, setEmpresas] = useState([])
+  const empresas = useMemo(() => isAdminEfetivo ? empresasTodas
+    : empresasTodas.filter(e => e.empresa_visual || empresasPermitidasEfetivas?.has(e.id)), [empresasTodas, isAdminEfetivo, empresasPermitidasEfetivas])
+  const [crVisuaisTodos, setCrVisuais] = useState([])
+  const crVisuais = useMemo(() => centrosPermitidos ? crVisuaisTodos.filter(v => centrosPermitidos.has(v.id)) : crVisuaisTodos, [crVisuaisTodos, centrosPermitidos])
   const [linhasDre, setLinhasDre] = useState([])
   const [anos, setAnos] = useState([])
   const [empresaIds, setEmpresaIds] = useState([]) // seletor em cascata (grupo › agrupamento › empresa)
@@ -179,12 +209,13 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       const conta = contaPorDig.get(r.empresa_id + '|' + r.conta_digitos)
       if (!conta || conta.demonstrativo === 'BALANCO') continue // conta de Balanço não entra no Planejamento
       const centroId = (r.centro_texto && centroPorSigla.get(r.empresa_id + '|' + r.centro_texto)) || conta.cr_visual_id || null
+      if (!centroLiberado(centroId)) continue // centro não liberado ao usuário
       const k = r.empresa_id + '|' + conta.id + '|' + (centroId || '')
       if (!m.has(k)) m.set(k, { conta, centroId, empresa_id: r.empresa_id, real: zeros() })
       m.get(k).real[Number(String(r.competencia).slice(5, 7)) - 1] += Number(r.valor) || 0
     }
     return m
-  }, [realizadoAnt, contas, centros])
+  }, [realizadoAnt, contas, centros, centrosPermitidos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Linhas montadas com os cadastros + valores do ano por mês (+ real do ano anterior).
   const montadas = useMemo(() => {
@@ -205,7 +236,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       semMeta: !valores.some(v => v), // linha de outro ano, sem valor neste ano
     }
     // linha sem valor no ano fica se a conta teve real no ano anterior (aparece "sem meta" para digitar)
-    }).filter(l => l.valores.some(v => v) || l.real.some(v => Math.abs(v) >= 1))
+    }).filter(l => (l.valores.some(v => v) || l.real.some(v => Math.abs(v) >= 1)) && centroLiberado(l.centroId))
     // Contas que tiveram real no ano anterior e ainda não têm meta: UMA linha por conta (real de todos os centros somado),
     // SEM centro — o usuário escolhe o Centro de Resultado (02/12/2026: centro escolhido do zero, não vem do Razão).
     // A linha só é gravada no 1º valor salvo (linha sem valor não fica no banco).
@@ -228,7 +259,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       })
     }
     return lista
-  }, [linhas, contaPorId, drePorId, realPorChave, centroVirtual]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [linhas, contaPorId, drePorId, realPorChave, centroVirtual, centrosPermitidos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const semCentro = montadas.filter(l => !l.virtual && !l.centroId)
   const semConta = montadas.filter(l => !l.virtual && !l.conta)
@@ -264,7 +295,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     let lista = montadas
     if (alerta === 'sem_centro') lista = lista.filter(l => !l.centroId)
     if (alerta === 'sem_conta') lista = lista.filter(l => !l.conta)
-    if (filtroCentro) lista = lista.filter(l => l.centroId === filtroCentro)
+    if (filtroCentro) lista = lista.filter(l => filtroCentro === '__sem' ? !l.centroId : l.centroId === filtroCentro)
     if (filtroDre) lista = lista.filter(l => filtroDre === '__sem' ? !l.dre : l.dre?.id === filtroDre)
     if (filtroConta) lista = lista.filter(l => l.conta_codigo === filtroConta)
     if (t) lista = lista.filter(l => l.conta_codigo.toLowerCase().includes(t) || (l.conta?.descricao || l.conta_descricao || '').toLowerCase().includes(t))
@@ -686,8 +717,8 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       const k = `${linha.id}|${m}`
       return (
         <td key={m} className="px-0.5 py-0.5">
-          <input defaultValue={rascunho.current.get(k) ?? (v ? String(v).replace('.', ',') : '')} disabled={salvandoTudo}
-            onChange={e => { const antes = rascunho.current.size; rascunho.current.set(k, e.target.value); if (rascunho.current.size !== antes) setQtdAlteradas(rascunho.current.size) }}
+          <input defaultValue={rascunho.current.get(k) ?? valorParaEdicao(v)} disabled={salvandoTudo} inputMode="decimal"
+            onChange={e => { const antes = rascunho.current.size; rascunho.current.set(k, aplicarMascara(e.target)); if (rascunho.current.size !== antes) setQtdAlteradas(rascunho.current.size) }}
             onFocus={e => e.target.select()}
             className="w-full min-w-[64px] text-right text-[11px] px-1 py-1 border border-slate-300 rounded bg-amber-50/40 outline-none focus:border-blue-500 focus:bg-white" />
         </td>
@@ -698,12 +729,12 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     return (
       <td key={m} className={`p-0 text-right whitespace-nowrap ${v < 0 ? 'text-red-600' : ''}`} title={v ? fmtCompleto(v) : ''}>
         {ed ? (
-          <input autoFocus value={editando.texto} onChange={e => setEditando(x => ({ ...x, texto: e.target.value }))}
+          <input autoFocus value={editando.texto} inputMode="decimal" onChange={e => { const t = mascaraMilhar(e.target.value); setEditando(x => ({ ...x, texto: t })) }}
             onBlur={salvarCelula} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditando(null) }}
             className="w-24 text-right text-[11px] px-1 py-1 border border-blue-400 rounded outline-none" />
         ) : (
           <button type="button" disabled={!canEdit || gravando}
-            onClick={() => setEditando({ linhaId: linha.id, mes: m, texto: v ? String(v).replace('.', ',') : '' })}
+            onClick={() => setEditando({ linhaId: linha.id, mes: m, texto: valorParaEdicao(v) })}
             className="w-full px-2 py-1.5 text-right hover:bg-blue-50 disabled:hover:bg-transparent disabled:cursor-default">
             {gravando ? <Loader2 className="h-3 w-3 animate-spin inline" /> : fmt(v)}
           </button>
@@ -755,7 +786,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   // Ano (o orçamento é do ano inteiro) e engrenagem de ações — na própria tela ou no cabeçalho da DRE (slotCabecalho).
   const seletorAno = (
     <select value={ano} onChange={async e => { const novo = Number(e.target.value); if (await podeSairDaEdicao()) setAno(novo) }}
-      className={slotCabecalho ? 'text-[11px] px-1.5 py-1 h-[30px] rounded-md bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40' : `${INPUT.replace('w-full ', '')} w-auto pr-7`}>
+      className={slotCabecalho ? 'text-xs font-medium px-2 py-0 h-[34px] rounded-md bg-white border border-slate-200 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40' : `${INPUT.replace('w-full ', '')} w-auto pr-7`}>
       {(anos.length ? anos : [ano]).map(a => <option key={a} value={a}>{a}</option>)}
     </select>
   )
@@ -782,7 +813,8 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   return (
     <div className={embutido ? 'space-y-4' : 'p-6 space-y-4 max-w-[1800px]'}>
       {/* Linha do título: Planejamento à esquerda e Incluir Conta no canto direito. Abaixo, à direita: empresa, ano e atalhos. */}
-      <div className={`${embutido ? '' : 'border-b border-slate-200 pb-4'} space-y-3`}>
+      {/* Dentro da DRE (ano/engrenagem vão por portal para o cabeçalho) esta faixa fica vazia: escondida para não abrir espaço abaixo das abas */}
+      <div hidden={!!(embutido && slotCabecalho)} className={`${embutido ? '' : 'border-b border-slate-200 pb-4'} space-y-3`}>
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
           {!embutido && <h1 className="text-xl font-bold text-slate-900 tracking-tight">Planejamento</h1>}
@@ -826,11 +858,22 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       </div>
 
       {/* Uma aba só (tipo pasta, mesmo modelo da DRE); a flag "Modo conta orçada" troca a visão */}
+      {/* Aviso acima do Modo de visualização */}
+      {variasEmpresas && (
+        <div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
+            <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma única empresa.
+          </span>
+        </div>
+      )}
       {(
         <div className="flex items-center justify-between gap-3 flex-wrap">
           {/* Resumo / Orçamento no mesmo modelo do "Modo de visualização" da DRE */}
-          <div className="flex items-center gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mr-1">Modo de visualização</span>
+          <div className="flex items-end gap-1 flex-wrap">
+            {/* Modo de visualização com rótulo pequeno acima, como os seletores */}
+            <div className="flex flex-col gap-0.5">
+            <span className={ROT_SEL}>Modo de visualização</span>
+            <div className="flex items-center gap-1">
             {[['resumo', 'Resumo', BarChart3], ['orcamento', 'Orçamento', Landmark]].map(([v, rot, Icone]) => (
               <button key={v} type="button" onClick={() => setAbaPlan(v)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[11px] font-semibold uppercase transition-colors ${abaPlan === v
@@ -839,13 +882,46 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                 <Icone className="h-3.5 w-3.5" /> {rot}
               </button>
             ))}
-            {variasEmpresas && (
-              <span className="ml-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
-                <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma empresa só.
-              </span>
-            )}
+            </div>
+            </div>
+            {/* Filtros do Orçamento na mesma linha do Modo de visualização */}
+            {/* Rótulo pequeno acima de cada seletor */}
+            {abaPlan === 'orcamento' && <>
+              <label className="flex flex-col gap-0.5 ml-3">
+                <span className={ROT_SEL}>Cód. Grupo DRE</span>
+                <select value={filtroDre} onChange={e => setFiltroDre(e.target.value)} className={`${SEL_LINHA} max-w-[220px]`}>
+                  <option value="">Todos os Cód. Grupo DRE</option>
+                  {dresUsados.map(d => <option key={d.id} value={d.id}>{d.codigo_grupo} · {d.descricao}</option>)}
+                  {temSemDre && <option value="__sem">Sem Cód. Grupo DRE</option>}
+                </select>
+              </label>
+              <label className="flex flex-col gap-0.5 ml-1">
+                <span className={ROT_SEL}>Conta</span>
+                <select value={filtroConta} onChange={e => setFiltroConta(e.target.value)} className={`${SEL_LINHA} max-w-[260px]`}>
+                  <option value="">Todas as contas</option>
+                  {contasUsadas.map(([cod, desc]) => <option key={cod} value={cod}>{cod} - {desc}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-0.5 ml-1">
+                <span className={ROT_SEL}>Centro de Resultado</span>
+                <select value={filtroCentro} onChange={e => setFiltroCentro(e.target.value)} className={`${SEL_LINHA} max-w-[240px]`}>
+                  <option value="">Todos os centros de resultado</option>
+                  {/* linhas ainda sem centro (botão "Definir centro") */}
+                  {montadas.some(l => !l.centroId) && <option value="__sem">Definir centro</option>}
+                  {centrosUsados.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
+                </select>
+              </label>
+            </>}
           </div>
-          {abaPlan === 'orcamento' && <div className="flex items-center gap-3 pb-1.5 ml-auto">
+        </div>
+      )}
+
+      {(
+        <>
+          {/* Linha abaixo dos seletores: Editar + flags, alertas e Expandir/Recolher */}
+          {abaPlan === 'orcamento' && <div className="flex items-center gap-3 flex-wrap">
+          {/* Editar + flags à direita, ao lado de Expandir/Recolher (alertas ficam à esquerda) */}
+          <div className="flex items-center gap-3 ml-auto order-1">
           {canEdit && empresaId && !variasEmpresas && (modoEdicao ? (
             <div className="flex items-center gap-2">
               {qtdAlteradas > 0 && <span className="text-[10px] text-amber-700 font-semibold">{qtdAlteradas} célula(s) alterada(s)</span>}
@@ -865,41 +941,16 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
             </button>
           ))}
           <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
-            <input type="checkbox" checked={soMeta} onChange={e => setSoMeta(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-[#1a4d8f] focus:ring-0" />
-            Somente meta
-          </label>
-          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
             <input type="checkbox" checked={exibicao === 'orcadas'} onChange={e => setExibicao(e.target.checked ? 'orcadas' : 'dre')}
               className="h-3.5 w-3.5 rounded border-slate-300 text-[#1a4d8f] focus:ring-0" />
             Modo conta orçada
           </label>
-          </div>}
-        </div>
-      )}
-
-      {(
-        <>
-          {abaPlan === 'orcamento' && <div className="flex items-center gap-3 flex-wrap">
-            {(
-              <select value={filtroDre} onChange={e => setFiltroDre(e.target.value)} className={`${INPUT.replace('w-full ', '')} w-auto pr-7 max-w-xs`}>
-                <option value="">Todos os Cód. Grupo DRE</option>
-                {dresUsados.map(d => <option key={d.id} value={d.id}>{d.codigo_grupo} · {d.descricao}</option>)}
-                {temSemDre && <option value="__sem">Sem Cód. Grupo DRE</option>}
-              </select>
-            )}
-            {(
-              <select value={filtroConta} onChange={e => setFiltroConta(e.target.value)} className={`${INPUT.replace('w-full ', '')} w-auto pr-7 max-w-sm`}>
-                <option value="">Todas as contas</option>
-                {contasUsadas.map(([cod, desc]) => <option key={cod} value={cod}>{cod} - {desc}</option>)}
-              </select>
-            )}
-            {(
-              <select value={filtroCentro} onChange={e => setFiltroCentro(e.target.value)} className={`${INPUT.replace('w-full ', '')} w-auto pr-7`}>
-                <option value="">Todos os centros de resultado</option>
-                {centrosUsados.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
-              </select>
-            )}
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" checked={soMeta} onChange={e => setSoMeta(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-[#1a4d8f] focus:ring-0" />
+            Somente meta
+          </label>
+          </div>
             {semCentro.length > 0 && (
               <button type="button" onClick={() => setAlerta(a => a === 'sem_centro' ? '' : 'sem_centro')}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-bold transition-colors ${alerta === 'sem_centro' ? 'bg-amber-500 border-amber-500 text-white' : 'bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100'}`}>
@@ -915,7 +966,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
             )}
             {/* Expandir / Recolher na linha dos seletores, à direita (só no Modo DRE) */}
             {exibicao === 'dre' && !filtrandoArvore && (
-              <div className="flex items-center gap-1 ml-auto shrink-0">
+              <div className="flex items-center gap-1 order-2 shrink-0">
                 <button type="button" onClick={expandirTudo} className="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
                   <ChevronsUpDown className="h-3.5 w-3.5" /> Expandir
                 </button>

@@ -382,7 +382,7 @@ export default function App() {
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },
           { path: '/ecossistema', element: <Ecossistema />, menuPath: 'ecossistema' },
           // DRE com abas; Planejamento virou aba da DRE (03/12/2026) — o endereço antigo abre direto nessa aba.
-          { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: ['gestao/dre-gerencial', 'gestao/orcamentos'] },
+          { path: '/gestao/dre-gerencial', element: <DreGerencial />, menuPath: ['gestao/dre-gerencial/resumo', 'gestao/dre-gerencial/dre', 'gestao/dre-gerencial/orcada', 'gestao/dre-gerencial/analise', 'gestao/orcamentos'] },
           { path: '/gestao/orcamentos', element: <Navigate to="/gestao/dre-gerencial?aba=planejamento" replace /> },
           { path: '/controladoria/dre', element: <Dre />, menuPath: 'controladoria/dre' },
           { path: '/controladoria/plano-contas', element: <PlanoContas />, menuPath: 'controladoria/plano-contas' },

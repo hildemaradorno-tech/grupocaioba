@@ -4808,13 +4808,35 @@ export const apiService = {
       supabase.from('permissoes_depto_usuario').select('departamento_nome').eq('usuario_id', usuarioId),
     ])
     for (const e of [e0, e1, e2]) if (e) throw e
+    // Centro de Resultado (Contabilidade) — busca à parte: sem a migration, fica "Todos".
+    let crModo = 'TODOS', crs = []
+    try {
+      const [{ data: uc, error: e3 }, { data: c, error: e4 }] = await Promise.all([
+        supabase.from('usuarios').select('cr_modo').eq('id', usuarioId).maybeSingle(),
+        supabase.from('permissoes_cr_usuario').select('cr_visual_id').eq('usuario_id', usuarioId),
+      ])
+      if (!e3 && !e4) { crModo = uc?.cr_modo || 'TODOS'; crs = (c || []).map(r => r.cr_visual_id) }
+    } catch { /* sem migration */ }
     return {
       empresas: (emps || []).map(r => r.empresa_id),
       deptoModo: u?.depto_modo || '',
       deptos: (deps || []).map(r => r.departamento_nome),
+      crModo, crs,
     }
   },
-  salvarAcessosUsuario: async (usuarioId, { empresas, deptoModo, deptos }) => {
+  salvarAcessosUsuario: async (usuarioId, { empresas, deptoModo, deptos, crModo, crs }) => {
+    if (crModo !== undefined) {
+      const cm = crModo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS'
+      const [r1, r2] = await Promise.all([
+        supabase.from('usuarios').update({ cr_modo: cm }).eq('id', usuarioId),
+        supabase.from('permissoes_cr_usuario').delete().eq('usuario_id', usuarioId),
+      ])
+      if (r1.error || r2.error) throw new Error('Acesso por Centro de Resultado ainda não está no banco (falta rodar a migration acesso_cr_usuario.sql).')
+      if (cm === 'INDIVIDUAL' && crs?.length) {
+        const r3 = await supabase.from('permissoes_cr_usuario').insert(crs.map(cr_visual_id => ({ usuario_id: usuarioId, cr_visual_id })))
+        if (r3.error) throw r3.error
+      }
+    }
     const dm = ['INDIVIDUAL', 'TODOS', 'DESABILITADO'].includes(deptoModo) ? deptoModo : 'TODOS'
     const resultados = await Promise.all([
       supabase.from('usuarios').update({ depto_modo: dm }).eq('id', usuarioId),
@@ -6896,9 +6918,10 @@ export const apiService = {
     const { error } = await supabase.from('ctb_plano_contas').update(campos).eq('id', id)
     if (error) throw error
   },
-  // Contas analíticas com o mesmo código em outras empresas (De Para vale pelo código, como no Power BI).
-  getCtbContasMesmoCodigo: async (codigo) => {
-    const { data, error } = await supabase.from('ctb_plano_contas').select('id, empresa_id, codigo, descricao').eq('tipo', 'ANALITICA').eq('codigo', codigo)
+  // Contas com o mesmo código em outras empresas (De Para / Cód. Grupo DRE valem pelo código, como no Power BI). Balanço fica de fora.
+  // tipo: ANALITICA (De Para) ou SINTETICA (Cód. Grupo DRE da conta logo acima das analíticas).
+  getCtbContasMesmoCodigo: async (codigo, tipo = 'ANALITICA') => {
+    const { data, error } = await supabase.from('ctb_plano_contas').select('id, empresa_id, codigo, descricao').eq('tipo', tipo).eq('codigo', codigo).or('demonstrativo.is.null,demonstrativo.neq.BALANCO')
     if (error) throw error
     return data || []
   },

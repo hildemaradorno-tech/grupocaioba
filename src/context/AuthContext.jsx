@@ -79,6 +79,21 @@ export function AuthProvider({ children }) {
   const [impersonandoComissaoNivelSetor, setImpersonandoComissaoNivelSetor] = useState(new Map())
   const [impersonandoCargoId, setImpersonandoCargoId] = useState(null)
   const [impersonandoAgrupamentoCargoId, setImpersonandoAgrupamentoCargoId] = useState(null)
+  // Acesso por Centro de Resultado (Contabilidade: DRE e Orçamento) — cadastro do Usuário, 16/12/2026.
+  // null = todos os centros; Set = só os centros (ctb_cr_visuais.id) marcados.
+  const [centrosPermitidos, setCentrosPermitidos] = useState(null)
+  const [impersonandoCentros, setImpersonandoCentros] = useState(null)
+  // Busca isolada: se a migration ainda não rodou, fica sem restrição em vez de derrubar o login.
+  const lerCentrosUsuario = async (usuarioIdLido) => {
+    try {
+      const [{ data: u, error: e1 }, { data: crs, error: e2 }] = await Promise.all([
+        supabase.from('usuarios').select('cr_modo').eq('id', usuarioIdLido).maybeSingle(),
+        supabase.from('permissoes_cr_usuario').select('cr_visual_id').eq('usuario_id', usuarioIdLido),
+      ])
+      if (e1 || e2) return null
+      return u?.cr_modo === 'INDIVIDUAL' ? new Set((crs || []).map(r => r.cr_visual_id)) : null
+    } catch { return null }
+  }
 
   const loadPermissions = async (authUser) => {
     if (!authUser) {
@@ -187,6 +202,7 @@ export function AuthProvider({ children }) {
       setDepartamentosPermitidosAuditoria(grupo?.auditoria_depto_modo === 'INDIVIDUAL' ? new Set((deptoAuditPerms || []).map(p => p.departamento_nome)) : new Set())
       setEmpresasPermitidasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setPermissoesAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
+      setCentrosPermitidos(await lerCentrosUsuario(perfil.id))
 
       // Busca isolada e best-effort: um problema aqui (coluna/tabela ainda não migrada, etc.)
       // nunca deve derrubar as permissões básicas já carregadas acima.
@@ -306,6 +322,7 @@ export function AuthProvider({ children }) {
       setImpersonandoDeptosAuditoria(grupo?.auditoria_depto_modo === 'INDIVIDUAL' ? new Set((deptoAuditPerms || []).map(p => p.departamento_nome)) : new Set())
       setImpersonandoEmpresasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setImpersonandoAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
+      setImpersonandoCentros(await lerCentrosUsuario(usuario.id))
       window.__visualizarComoEmail = usuario.email || perfil?.email || null
       setImpersonando({ ...usuario, ...(perfil || {}), id: usuario.id })
 
@@ -345,6 +362,7 @@ export function AuthProvider({ children }) {
     setImpersonandoComissaoNivelSetor(new Map())
     setImpersonandoCargoId(null)
     setImpersonandoAgrupamentoCargoId(null)
+    setImpersonandoCentros(null)
   }
 
   const login = async (email, senha) => {
@@ -470,6 +488,9 @@ export function AuthProvider({ children }) {
   // Cargo "em vigor" (considera visualização como outro usuário) e o Agrupamento resolvido a
   // partir dele — usado pra saber se a pessoa pode assumir uma tarefa do BPM restrita a um
   // agrupamento de cargos (bpm_tasks.responsavel_agrupamento_cargo_id compara contra este).
+  // Centros de Resultado "em vigor" (Contabilidade): null = todos (admin sempre vê todos).
+  const centrosPermitidosEfetivos = isAdminEfetivo ? null : (impersonando ? impersonandoCentros : centrosPermitidos)
+
   const cargoIdEfetivo = impersonando ? impersonandoCargoId : userCargoId
   const agrupamentoCargoIdEfetivo = impersonando ? impersonandoAgrupamentoCargoId : userAgrupamentoCargoId
 
@@ -492,7 +513,7 @@ export function AuthProvider({ children }) {
       empresasPermitidas: impersonando ? impersonandoEmpresas : empresasPermitidas, empresasPermitidasEfetivas,
       departamentosPermitidos: impersonando ? impersonandoDeptos : departamentosPermitidos, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, garantiasVisaoPadraoEfetiva, auditoriaVisaoPadraoEfetiva,
       departamentosPermitidosAuditoriaEfetivos, empresasPermitidasAuditoriaEfetivas,
-      comissaoEscopoEfetivo, comissaoNivelSetorEfetivo,
+      comissaoEscopoEfetivo, comissaoNivelSetorEfetivo, centrosPermitidosEfetivos,
       trocarSenha, marcarSenhaTrocada,
       impersonando, iniciarVisualizacao, encerrarVisualizacao,
     }}>

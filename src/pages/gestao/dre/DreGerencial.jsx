@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle, ClipboardList } from 'lucide-react'
+import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle, ClipboardList, Settings, FileSpreadsheet, FileText } from 'lucide-react'
 import logoCaioba from '../../../assets/logo-grupo.png'
 import { Link } from 'react-router-dom'
 import { apiService } from '../../../services/api'
@@ -10,6 +10,7 @@ import MatrizDre from './MatrizDre'
 import ResumoResultado from './ResumoResultado'
 import DetalheContaModal from './DetalheContaModal'
 import AnaliseResultado from './AnaliseResultado'
+import ExportarExcelModal from './ExportarExcelModal'
 import Orcamentos from '../Orcamentos'
 
 // Contabilidade › Gestão › DRE Gerencial — recriação do Power BI "DRE - Demonstrativo do Resultado do Exercício -
@@ -20,12 +21,14 @@ const MENU = 'gestao/dre-gerencial'
 // Memória dos dados já carregados (empresas|período) enquanto a aba do navegador estiver aberta.
 const CACHE = new Map() // limpa ao abrir a página (o orçamento pode ter mudado no Planejamento)
 const ABAS = [
-  { id: 'resumo', rotulo: 'RESUMO', titulo: 'RESUMO DO RESULTADO LÍQUIDO', icon: BarChart3, menu: MENU },
-  { id: 'dre', rotulo: 'DRE GERENCIAL', titulo: 'DRE GERENCIAL', icon: Landmark, menu: MENU },
-  { id: 'orcado', rotulo: 'ORÇAMENTO', titulo: 'ORÇAMENTO', icon: Presentation, menu: MENU },
-  { id: 'analise', rotulo: 'ANÁLISE DE RESULTADO', titulo: 'ANÁLISE DE RESULTADO', icon: ClipboardList, menu: MENU },
+  // 16/12/2026: cada aba tem a sua permissão no Grupo de Acessos (MENU sozinho = botão Atualizar realizado)
+  { id: 'resumo', rotulo: 'RESUMO', titulo: 'RESUMO DO RESULTADO LÍQUIDO', icon: BarChart3, menu: MENU + '/resumo' },
+  { id: 'dre', rotulo: 'DRE GERENCIAL', titulo: 'DRE GERENCIAL', icon: Landmark, menu: MENU + '/dre' },
+  { id: 'orcado', rotulo: 'DRE ORÇAMENTÁRIA', titulo: 'DRE ORÇAMENTÁRIA', icon: Presentation, menu: MENU + '/orcada' },
+  { id: 'analise', rotulo: 'ANÁLISE DE RESULTADO', titulo: 'ANÁLISE DE RESULTADO', icon: ClipboardList, menu: MENU + '/analise' },
   // Planejamento (ex-menu Contabilidade › Gestão › Planejamento, 03/12/2026): mesma permissão de antes (gestao/orcamentos).
-  { id: 'planejamento', rotulo: 'PLANEJAMENTO', titulo: 'PLANEJAMENTO', icon: Wallet, menu: 'gestao/orcamentos' },
+  // Aba renomeada para ORÇAMENTO em 16/12/2026 (id 'planejamento' e ?aba=planejamento mantidos).
+  { id: 'planejamento', rotulo: 'ORÇAMENTO', titulo: 'ORÇAMENTO', icon: Wallet, menu: 'gestao/orcamentos' },
 ]
 const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmtDataHora = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
@@ -33,10 +36,21 @@ const MES_INPUT = 'text-[11px] px-1.5 py-1 rounded-md bg-white border border-sla
 // Seletor e rótulo abaixo das abas — mesmo cinza do BI Possibilidades
 const SELETOR = 'h-8 pl-3 pr-8 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 min-w-[200px] cursor-pointer'
 const ROTULO = 'text-[10px] font-bold uppercase tracking-wide text-slate-600'
+// Rótulo pequeno acima do seletor — mesmo padrão da aba Orçamento (Orcamentos.jsx ROT_SEL)
+const ROT_SEL = 'text-[9px] font-semibold uppercase tracking-wide text-slate-400 leading-none pl-0.5'
 
 export default function DreGerencial() {
-  const { hasActionOrDefault, hasPermission } = useAuth()
-  const canEdit = hasActionOrDefault(MENU, 'editar')
+  const { hasActionOrDefault, hasPermission, isAdminEfetivo, empresasPermitidasEfetivas, centrosPermitidosEfetivos } = useAuth()
+  const centrosPermitidos = centrosPermitidosEfetivos || null // null = todos os centros
+  const canEdit = hasPermission(MENU) // botão Atualizar realizado (checkbox próprio no Grupo de Acessos)
+  // Exportar: cada modelo da engrenagem depende do "Exportar" da sua aba
+  const modelosExportar = [['gerencial', 'Exportar DRE Gerencial', 'Excel', FileSpreadsheet, 'text-emerald-600', '/dre'],
+    ['orcamentaria', 'Exportar DRE Orçamentária', 'Excel', FileSpreadsheet, 'text-emerald-600', '/orcada'],
+    ['analise', 'Exportar Análise de Resultado', 'PDF', FileText, 'text-red-600', '/analise']]
+    .filter(m => hasPermission(MENU + m[5]) && hasActionOrDefault(MENU + m[5], 'exportar'))
+  const canExportar = modelosExportar.length > 0
+  const [menuEngrenagem, setMenuEngrenagem] = useState(false)
+  const [exportarAberto, setExportarAberto] = useState(false) // false | 'gerencial' | 'orcamentaria' | 'analise'
 
   // Abre na aba do link (?aba=planejamento) ou na primeira liberada no grupo de acesso.
   const [aba, setAba] = useState(() => {
@@ -44,7 +58,10 @@ export default function DreGerencial() {
     const livres = ABAS.filter(a => hasPermission(a.menu))
     return (livres.find(a => a.id === pedida) || livres[0] || ABAS[0]).id
   })
-  const [empresas, setEmpresas] = useState([])
+  const [empresasTodas, setEmpresas] = useState([])
+  // Só as empresas liberadas ao usuário (Usuários › Liberar Acessos); admin vê todas.
+  const empresas = useMemo(() => isAdminEfetivo ? empresasTodas
+    : empresasTodas.filter(e => e.empresa_visual || empresasPermitidasEfetivas?.has(e.id)), [empresasTodas, isAdminEfetivo, empresasPermitidasEfetivas])
   const [empresaIds, setEmpresaIds] = useState([]) // vazio = todas
   // Abre de janeiro até o mês anterior (em janeiro, o ano todo anterior).
   const [de, setDe] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-01` })
@@ -143,7 +160,9 @@ export default function DreGerencial() {
   const visualPorId = useMemo(() => Object.fromEntries((base?.crVisuais || []).map(v => [v.id, v])), [base])
   const rotuloCentro = (id) => visualPorId[id]?.descricao || '(Sem centro de resultado)'
   const cad = useMemo(() => dados && base ? prepararCadastros({ contas: dados.contas, centros: base.centros, linhasDre: base.linhasDre }) : null, [dados, base])
-  const { fatos, semVinculoLista } = useMemo(() => cad ? montarFatos({ realizado: dados.realizado, orcado: dados.orcado, cad }) : { fatos: [], semVinculoLista: [] }, [cad, dados])
+  const { fatos: fatosTodos, semVinculoLista } = useMemo(() => cad ? montarFatos({ realizado: dados.realizado, orcado: dados.orcado, cad }) : { fatos: [], semVinculoLista: [] }, [cad, dados])
+  // Usuário restrito por Centro de Resultado: só os fatos dos centros liberados (sem centro fica de fora).
+  const fatos = useMemo(() => centrosPermitidos ? fatosTodos.filter(f => f.centro && centrosPermitidos.has(f.centro)) : fatosTodos, [fatosTodos, centrosPermitidos])
   const [verSemVinculo, setVerSemVinculo] = useState(true)
   // Código com pontos (como veio no Razão) das contas que não existem no Plano de Contas da empresa.
   const [codigosRazao, setCodigosRazao] = useState(() => new Map())
@@ -224,16 +243,17 @@ export default function DreGerencial() {
     const a = ABAS.find(x => x.id === aba)
     if (modoDre !== 'centro') return a
     if (aba === 'dre') return { ...a, titulo: 'DRE GERENCIAL - POR CENTRO DE RESULTADO' }
-    if (aba === 'orcado') return { ...a, titulo: 'ORÇAMENTO - POR CENTRO DE RESULTADO' }
+    if (aba === 'orcado') return { ...a, titulo: 'DRE ORÇAMENTÁRIA - POR CENTRO DE RESULTADO' }
     return a
   })()
   const empresaPorId = useMemo(() => Object.fromEntries(empresas.map(e => [e.id, e])), [empresas])
   // Aviso: somas do Razão que não entram na DRE (conta fora do Plano de Contas ou sem Cód. Grupo DRE).
-  const avisoContas = useMemo(() => (semVinculoLista || []).map(it => ({
+  // Usuário restrito por centro não vê os avisos de cadastro (são do Razão inteiro da empresa).
+  const avisoContas = useMemo(() => centrosPermitidos ? [] : (semVinculoLista || []).map(it => ({
     ...it, codigo: it.noPlano ? it.conta : (codigosRazao.get(it.empresa_id + '|' + it.digitos) || it.conta),
     empresa: nomeEmpresa(empresaPorId[it.empresa_id]),
     mesesTxt: [...it.meses].sort().map(m => m.slice(5) + '/' + m.slice(0, 4)).join(', '),
-  })).sort((a, b) => (a.noPlano - b.noPlano) || a.empresa.localeCompare(b.empresa) || a.codigo.localeCompare(b.codigo)), [semVinculoLista, codigosRazao, empresaPorId])
+  })).sort((a, b) => (a.noPlano - b.noPlano) || a.empresa.localeCompare(b.empresa) || a.codigo.localeCompare(b.codigo)), [semVinculoLista, codigosRazao, empresaPorId, centrosPermitidos])
   const qtdForaPlano = avisoContas.filter(it => !it.noPlano).length
   const centroDoLancamento = (l) => l.centro ? (cad?.centroPorSigla.get(l.empresa_id + '|' + l.centro) || null) : null
 
@@ -266,6 +286,28 @@ export default function DreGerencial() {
                   className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors">
                   <RefreshCw className={`h-4 w-4 ${leitura?.rodando ? 'animate-spin' : ''}`} />
                 </button>
+              )}
+              {/* Engrenagem da DRE (depois do Atualizar): Exportar Excel. Na aba Planejamento fica a engrenagem dele. */}
+              {aba !== 'planejamento' && canExportar && (
+                <div className="relative">
+                  <button type="button" onClick={() => setMenuEngrenagem(v => !v)} title="Ações" aria-label="Ações"
+                    className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
+                    <Settings className="h-4 w-4" />
+                  </button>
+                  {menuEngrenagem && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setMenuEngrenagem(false)} />
+                      <div className="absolute right-0 mt-1 z-40 w-72 bg-white border border-slate-200 rounded-lg shadow-lg p-1">
+                        {modelosExportar.map(([m, rot, tipo, Ic, cor]) => (
+                          <button key={m} type="button" onClick={() => { setMenuEngrenagem(false); setExportarAberto(m) }} disabled={!dados}
+                            className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">
+                            <Ic className={`h-3.5 w-3.5 ${cor}`} /> {rot} <span className="ml-auto text-[10px] font-normal text-slate-400">{tipo}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -318,11 +360,12 @@ export default function DreGerencial() {
       {/* Fica montado ao ir para o Planejamento (voltar não refaz nada) */}
       <div className={aba === 'planejamento' ? 'hidden' : 'space-y-5'}>
       {/* SELETORES da aba — abaixo da linha das abas, no cinza do BI */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-4">
           {(aba === 'dre' || aba === 'orcado') && (
-            <div className="flex items-center gap-1">
-              <span className={`${ROTULO} mr-1`}>Modo de visualização</span>
+            <div className="flex flex-col gap-0.5">
+              <span className={ROT_SEL}>Modo de visualização</span>
+              <div className="flex items-center gap-1">
               {[['conta', 'Por conta'], ['centro', 'Por centro de resultado']].map(([v, rot]) => (
                 <button key={v} type="button" onClick={() => setModoDre(v)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[11px] font-semibold uppercase transition-colors ${modoDre === v
@@ -331,10 +374,11 @@ export default function DreGerencial() {
                   {v === 'centro' ? <CircleDollarSign className="h-3.5 w-3.5" /> : <Landmark className="h-3.5 w-3.5" />}{rot}
                 </button>
               ))}
+              </div>
             </div>
           )}
-          {aba !== 'analise' && <div className="flex items-center gap-2">
-            <span className={ROTULO}>Centro de Resultado</span>
+          {aba !== 'analise' && <div className="flex flex-col gap-0.5">
+            <span className={ROT_SEL}>Centro de Resultado</span>
             <select value={centro} onChange={e => setCentro(e.target.value)} className={SELETOR}>
               <option value="">Todos</option>
               {centrosNoPeriodo.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
@@ -342,8 +386,8 @@ export default function DreGerencial() {
             </select>
           </div>}
           {aba === 'resumo' && (
-            <div className="flex items-center gap-2">
-              <span className={ROTULO}>Tipo Indicador</span>
+            <div className="flex flex-col gap-0.5">
+              <span className={ROT_SEL}>Tipo Indicador</span>
               <select value={indicador} onChange={e => setIndicador(e.target.value)} className={SELETOR}>
                 <option value="RESULTADO">Resultado líquido por mês</option>
                 <option value="DESPESAS">Despesas por mês</option>
@@ -351,18 +395,18 @@ export default function DreGerencial() {
             </div>
           )}
           {aba === 'dre' && (
-            <div className="flex items-center gap-2">
-              <span className={ROTULO}>Tipo de Análise</span>
+            <div className="flex flex-col gap-0.5">
+              <span className={ROT_SEL}>Tipo de Análise</span>
               <select value={analise} onChange={e => setAnalise(e.target.value)} className={SELETOR.replace('min-w-[200px]', 'w-auto')}>
                 <option value="AV">AV (%)</option>
                 <option value="AH">AH (%)</option>
               </select>
             </div>
           )}
-        </div>
+        {/* Conta Analítica logo depois dos seletores (na DRE Gerencial, ao lado de Tipo de Análise) */}
         {aba !== 'resumo' && aba !== 'analise' && (
-          <div className="flex items-center gap-2">
-            <span className={ROTULO}>Conta Analítica</span>
+          <div className="flex flex-col gap-0.5">
+            <span className={ROT_SEL}>Conta Analítica</span>
             <div className="relative">
               <Search className="h-3.5 w-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input value={buscaConta} onChange={e => setBuscaConta(e.target.value)} placeholder="BUSCA CÓDIGO OU TEXTO"
@@ -370,12 +414,18 @@ export default function DreGerencial() {
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {erro && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-700">{erro}</div>}
       {de > ate && <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">A data inicial está depois da final.</div>}
 
-      {!carregando && alertasArquivos.length > 0 && (
+      {!isAdminEfetivo && empresasTodas.length > 0 && !empresas.some(e => !e.empresa_visual) && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">
+          Nenhuma empresa liberada para o seu usuário. Peça ao administrador para liberar em Usuários › Liberar Acessos.
+        </div>
+      )}
+      {!carregando && !centrosPermitidos && alertasArquivos.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-[11px] text-red-800">
           <div className="flex items-center gap-2 flex-wrap">
             <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
@@ -467,10 +517,17 @@ export default function DreGerencial() {
       )}
       </div>
 
+      {exportarAberto && base && (
+        <ExportarExcelModal modelo={exportarAberto} empresaIds={idsEfetivos} deInicial={de} ateInicial={ate} dadosTela={dados} base={base}
+          visualPorId={visualPorId} nomeEmpresa={(id) => nomeEmpresa(empresaPorId[id])} rotuloCentro={rotuloCentro} centrosPermitidos={centrosPermitidos}
+          nomeEmpresas={idsEfetivos.length === 1 ? nomeEmpresa(empresaPorId[idsEfetivos[0]]) : empresaIds.length ? `${idsEfetivos.length} empresas` : 'Grupo Caiobá'}
+          onClose={() => setExportarAberto(false)} />
+      )}
+
       {detalhe && (
         <DetalheContaModal conta={detalhe.conta} empresaIds={idsEfetivos} de={de} ate={ate} centroVisualId={detalhe.centro}
           centroDoLancamento={centroDoLancamento} nomeEmpresa={(id) => nomeEmpresa(empresaPorId[id])} rotuloCentro={rotuloCentro}
-          onClose={() => setDetalhe(null)} />
+          centrosPermitidos={centrosPermitidos} onClose={() => setDetalhe(null)} />
       )}
     </div>
   )

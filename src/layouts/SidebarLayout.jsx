@@ -528,9 +528,10 @@ export default function SidebarLayout() {
                   <FlyItem to="/auditoria-externa/dashboard" icon={ShieldAlert} onClose={closeFlyout}>Auditoria Externa</FlyItem>
                 )}
                 {/* DRE com abas (Resumo, DRE Gerencial, Orçamento, Análise de Resultado, Planejamento) — Planejamento é aba desde 03/12/2026 */}
-                {(canView('gestao/dre-gerencial') || canView('gestao/orcamentos')) && (
-                  <FlyItem to={canView('gestao/dre-gerencial') ? '/gestao/dre-gerencial' : '/gestao/dre-gerencial?aba=planejamento'} icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>
-                )}
+                {/* 16/12/2026: uma permissão por aba; a página abre na primeira aba liberada */}
+                {['resumo', 'dre', 'orcada', 'analise'].some(a => canView('gestao/dre-gerencial/' + a)) || canView('gestao/orcamentos') ? (
+                  <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>
+                ) : null}
               </>
             )}
           </>

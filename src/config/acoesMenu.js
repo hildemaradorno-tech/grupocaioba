@@ -441,16 +441,14 @@ export const ACOES_POR_MENU = [
       { value: 'excluir', label: 'Excluir' },
     ],
   })),
-  {
-    menuPath: 'gestao/dre-gerencial',
-    acoes: [
-      { value: 'editar', label: 'Atualizar realizado (ler o Livro Razão)' },
-    ],
-  },
+  // DRE: exportar por aba (engrenagem mostra só os modelos liberados)
+  { menuPath: 'gestao/dre-gerencial/dre', acoes: [{ value: 'exportar', label: 'Exportar DRE Gerencial (Excel)' }] },
+  { menuPath: 'gestao/dre-gerencial/orcada', acoes: [{ value: 'exportar', label: 'Exportar DRE Orçamentária (Excel)' }] },
+  { menuPath: 'gestao/dre-gerencial/analise', acoes: [{ value: 'exportar', label: 'Exportar Análise de Resultado (PDF)' }] },
   {
     menuPath: 'gestao/orcamentos',
     acoes: [
-      { value: 'editar', label: 'Editar valores e Centro de Resultado' },
+      { value: 'editar', label: 'Editar valores, Centro de Resultado e Incluir Conta' },
     ],
   },
   {

@@ -123,7 +123,7 @@ const COLUNAS_USUARIOS = [
   { id: 'ultimo_login', label: 'Último login' },
   { id: 'senha', label: 'Senha' },
 ]
-const ACESSOS_VAZIO = { empresas: new Set(), deptoModo: 'TODOS', deptos: new Set(),
+const ACESSOS_VAZIO = { empresas: new Set(), deptoModo: 'TODOS', deptos: new Set(), crModo: 'TODOS', crs: new Set(),
   comissao: { habilitado: false, setor: { modo: 'TODOS', valores: new Set() }, setorNivel: {}, responsavelEmpresas: null } }
 
 // Data/hora de acesso com destaque: até 7 dias normal, até 30 dias âmbar, mais de 30 dias vermelho.
@@ -142,7 +142,7 @@ function DataAcesso({ valor }) {
 }
 
 // Aba "Liberar Acessos": Empresas que o usuário vê, Departamentos de Projetos e o acesso a Comissões
-function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departamentos, setores, ehAdmin }) {
+function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departamentos, setores, centros = [], ehAdmin }) {
   const alternar = (campo, valor) => setAcessos(a => {
     const n = new Set(a[campo]); if (n.has(valor)) n.delete(valor); else n.add(valor); return { ...a, [campo]: n }
   })
@@ -219,6 +219,31 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
               <label key={d} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
                 <input type="checkbox" checked={acessos.deptos.has(d)} onChange={() => alternar('deptos', d)} className="w-3.5 h-3.5 rounded accent-blue-600" />
                 <span className="text-sm text-slate-700 truncate">{d}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Centro de Resultado — Contabilidade (DRE, Análise de Resultado e Orçamento) */}
+      <div className="border-t border-slate-100 pt-4">
+        <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
+          <span className="text-sm font-bold text-slate-800">Acesso por Centro de Resultado — Contabilidade</span>
+          <div className="flex items-center gap-3">
+            {acessos.crModo === 'INDIVIDUAL' && <span className="text-xs text-slate-400">{acessos.crs.size}/{centros.length}</span>}
+            <Modo valor={acessos.crModo || 'TODOS'} onChange={v => setAcessos(a => ({ ...a, crModo: v }))}
+              opcoes={[['TODOS', 'Todos'], ['INDIVIDUAL', 'Individual']]} />
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-400 mb-2">
+          Vale para a DRE (Resumo, DRE Gerencial, DRE Orçamentária, Análise de Resultado) e o Orçamento, sempre dentro das empresas marcadas acima. Todos = todos os centros; Individual = só os centros marcados.
+        </p>
+        {acessos.crModo === 'INDIVIDUAL' && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 max-h-72 overflow-y-auto border border-slate-200 rounded-md p-1.5">
+            {centros.map(c => (
+              <label key={c.id} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
+                <input type="checkbox" checked={acessos.crs.has(c.id)} onChange={() => alternar('crs', c.id)} className="w-3.5 h-3.5 rounded accent-blue-600" />
+                <span className="text-sm text-slate-700 truncate" title={c.descricao}>{c.descricao}</span>
               </label>
             ))}
           </div>
@@ -365,6 +390,7 @@ export default function Usuarios() {
   const [empresasLista, setEmpresasLista] = useState([])
   const [departamentosLista, setDepartamentosLista] = useState([])
   const [setoresLista, setSetoresLista] = useState([])
+  const [centrosLista, setCentrosLista] = useState([])
   const [grupos, setGrupos] = useState([])
   const [cargos, setCargos] = useState([])
   const [funcionarios, setFuncionarios] = useState([])
@@ -415,6 +441,8 @@ export default function Usuarios() {
           .map(x => ({ id: x.id, nome: x.nome_setor, departamento: nomeDep.get(x.departamento_id) || '' }))
           .sort((a, b) => a.departamento.localeCompare(b.departamento, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR')))
       }).catch(() => {})
+      apiService.getCtbCrVisuais().then(c => setCentrosLista((c || []).filter(x => x.ativo !== false)
+        .sort((a, b) => (a.descricao || '').localeCompare(b.descricao || '', 'pt-BR')))).catch(() => {})
     } catch (err) {
       console.error('Erro ao carregar dados', err)
       setError(err.message || String(err))
@@ -425,6 +453,7 @@ export default function Usuarios() {
 
   const acessosParaSalvar = () => ({
     empresas: [...acessos.empresas], deptoModo: acessos.deptoModo, deptos: [...acessos.deptos],
+    crModo: acessos.crModo, crs: [...acessos.crs],
   })
 
   const handleSubmit = async (e) => {
@@ -495,6 +524,7 @@ export default function Usuarios() {
     Promise.all([apiService.getAcessosUsuario(usuario.id), apiService.getPermissoesComissaoUsuario(usuario.id)])
       .then(([a, c]) => setAcessos({
         empresas: new Set(a.empresas), deptoModo: a.deptoModo, deptos: new Set(a.deptos),
+        crModo: a.crModo || 'TODOS', crs: new Set(a.crs || []),
         comissao: { habilitado: c.habilitado, setor: { modo: c.setor.modo, valores: new Set(c.setor.valores) }, setorNivel: c.setorNivel, responsavelEmpresas: c.responsavelEmpresas },
       }))
       .catch(() => {})
@@ -646,7 +676,7 @@ export default function Usuarios() {
               {abaForm === 'acessos' && (
                 <LiberarAcessos
                   acessos={acessos} setAcessos={setAcessos} carregando={carregandoAcessos}
-                  empresas={empresasLista} departamentos={departamentosLista} setores={setoresLista}
+                  empresas={empresasLista} departamentos={departamentosLista} setores={setoresLista} centros={centrosLista}
                   ehAdmin={!!grupos.find(g => g.id === form.grupo_id)?.is_admin}
                 />
               )}

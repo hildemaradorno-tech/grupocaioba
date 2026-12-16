@@ -188,8 +188,13 @@ export const MENU_TREE = [
             label: 'DRE',
             navTo: 'gestao/dre-gerencial',
             children: [
-              { key: 'gestao/dre-gerencial', label: 'Resumo, DRE Gerencial, Orçamento e Análise de Resultado' },
-              { key: 'gestao/orcamentos', label: 'Planejamento' },
+              // 16/12/2026: uma permissão por aba (antes as 4 abas eram gestao/dre-gerencial)
+              { key: 'gestao/dre-gerencial/resumo', label: 'Resumo' },
+              { key: 'gestao/dre-gerencial/dre', label: 'DRE Gerencial' },
+              { key: 'gestao/dre-gerencial/orcada', label: 'DRE Orçamentária' },
+              { key: 'gestao/dre-gerencial/analise', label: 'Análise de Resultado' },
+              { key: 'gestao/orcamentos', label: 'Orçamento' },
+              { key: 'gestao/dre-gerencial', label: 'Atualizar realizado (botão Atualizar — ler o Livro Razão)' },
             ],
           },
         ],
@@ -447,13 +452,13 @@ export const MENU_TREE = [
       children: [
       {
         // BI Agendamento de Serviços (09/12/2026): a key da tela (bi/agendamento-servicos) continua dando o acesso
-        // à tela e às abas de sempre; só a aba Geração de Campanhas tem liberação própria (marcar = pode ver a aba).
+        // à tela e às abas de sempre; só a Geração de Campanhas (item da engrenagem) tem liberação própria.
         key: '_bi.agendamento-servicos',
         label: 'Agendamento de Serviços',
         navTo: 'bi/agendamento-servicos',
         children: [
           { key: 'bi/agendamento-servicos', label: 'Tela BI — Agendamento de Serviços' },
-          { key: 'bi/agendamento-servicos/geracao-campanhas', label: 'Aba Geração de Campanhas' },
+          { key: 'bi/agendamento-servicos/geracao-campanhas', label: 'Geração de Campanhas (engrenagem)' },
         ],
       },
       {

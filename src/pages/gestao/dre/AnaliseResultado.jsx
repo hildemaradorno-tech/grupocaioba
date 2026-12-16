@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react'
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, Cell, ReferenceArea, LabelList, CartesianGrid } from 'recharts'
-import { montarAnalise, despesasPorConta, GRUPOS } from './motorAnalise'
+import { montarAnalise, GRUPOS, SUBGRUPOS } from './motorAnalise'
 
-// Aba "Análise de Resultado" — modelo do relatório "Análise de Resultado · Orçado x Realizado" (PDF da Diretoria):
-//  1. Resumo executivo (Receita Bruta, Receita Líquida, Margem Bruta por departamento) · 1.1 Despesas
-//  2. Margem bruta por departamento (gráficos) · consolidada mensal · último trimestre · mês a mês (R$ e %)
+// Aba "Análise de Resultado" — modelo "Margem de Contribuição · Orçado x Realizado" (PDF da Diretoria, Caiobá Trucks CG):
+//  1. Resumo executivo (Receita Bruta, Receita Líquida, Margem de Contribuição por departamento)
+//  1.1 Despesas · 1.2 Despesas financeiras (por tipo, por departamento, tipo x departamento, resultado financeiro)
+//  2. Margem de contribuição por departamento (gráficos) · consolidada mensal · último trimestre · mês a mês (R$ e %)
 //  3. Resumo da DRE mês a mês · 4. Fechamento do período (contribuição dos departamentos)
 // Período = filtro Data da página; "últimos 3 meses" = os 3 últimos meses desse período. Valores em R$ mil.
 const MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
@@ -16,7 +17,7 @@ const faixa = (ms) => {
   const r = (m) => rotMes(m) + (ano ? '/' + m.slice(2, 4) : '')
   return a === b ? r(a) : `${r(a)}–${r(b)}`
 }
-const mil = (v, casas = 0) => (v / 1000).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })
+const mil = (v, casas = 0) => (Math.abs(v / 1000) < 0.5 / 10 ** casas ? 0 : v / 1000).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })
 const milSinal = (v, casas = 0) => { const r = Number((v / 1000).toFixed(casas)); return (r > 0 ? '+' : '') + mil(v, casas) }
 const pct = (v, casas = 1) => v == null || !Number.isFinite(v) ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }) + '%'
 const div = (a, b) => b ? a / b : null
@@ -25,11 +26,18 @@ const VERDE = 'bg-emerald-50 text-emerald-700', AMARELO = 'bg-amber-50 text-ambe
 const corAting = (p) => p == null ? CINZA : p >= 1 ? VERDE : p >= 0.9 ? AMARELO : VERMELHO
 // Despesa (cores invertidas): até 3% acima verde · 3–10% amarelo · mais de 10% vermelho
 const corDesp = (p) => p == null ? CINZA : p <= 1.03 ? VERDE : p <= 1.10 ? AMARELO : VERMELHO
-// MB % realizada × orçada: igual/acima verde · até 2 p.p. abaixo amarelo · pior vermelho
+// MC % realizada × orçada: igual/acima verde · até 2 p.p. abaixo amarelo · pior vermelho
 const corPP = (real, orc) => real == null || orc == null ? '' : real - orc >= -0.0005 ? VERDE : real - orc >= -0.02 ? AMARELO : VERMELHO
 const corDesvio = (v) => Math.round(v / 1000) > 0 ? 'text-emerald-700' : Math.round(v / 1000) < 0 ? 'text-red-700' : 'text-slate-600'
-const sOrc = (p) => p == null ? 's/ orç.' : pct(p, 0)
+// Realizado ÷ orçado. Orçado negativo (prejuízo orçado): "acima*" / "abaixo*" no lugar do %.
+const ating = (r, o, desp = false) => {
+  if (!Math.round(o / 1000)) return { txt: 's/ orç.', cor: CINZA, p: null }
+  if (o < 0) return r >= o ? { txt: 'acima*', cor: desp ? VERMELHO : VERDE, p: null } : { txt: 'abaixo*', cor: desp ? VERDE : VERMELHO, p: null }
+  const p = r / o
+  return { txt: pct(p, 0), cor: desp ? corDesp(p) : corAting(p), p }
+}
 const LARANJA = '#e07b24', AZUL_CL = '#9fb3d9', MARINHO = '#1f3864'
+const COR_TXT = { [VERDE]: '#047857', [AMARELO]: '#b45309', [VERMELHO]: '#b91c1c', [CINZA]: '#64748b' }
 
 const TH = 'px-2 py-1 font-semibold text-right whitespace-nowrap border-l border-white/20'
 const TD = 'px-2 py-0.5 text-right tabular-nums whitespace-nowrap'
@@ -57,7 +65,37 @@ function Tabela({ cab, children, minW }) {
     </div>
   )
 }
-const estiloLinha = (tipo) => tipo === 'total' ? 'bg-blue-50 font-bold border-t border-slate-300' : tipo === 'grupo' ? 'bg-slate-100 font-bold' : 'border-t border-slate-100'
+const estiloLinha = (tipo) => tipo === 'total' ? 'bg-blue-50 font-bold border-t border-slate-300' : (tipo === 'grupo' || tipo === 'sub') ? 'bg-slate-100 font-bold' : 'border-t border-slate-100'
+const recuo = (tipo) => tipo === 'dep' ? 'pl-4' : ''
+
+// Tabela padrão: Orç P | AV | Real P | AV | % P | Orç T | AV | Real T | AV | % T. A última linha é a base do AV.
+function TabelaPadrao({ cabecalho, linhas, meses, ultimos, P, T, desp }) {
+  const tot = linhas[linhas.length - 1]
+  const b = { OP: tot.f('O', meses), RP: tot.f('R', meses), OT: tot.f('O', ultimos), RT: tot.f('R', ultimos) }
+  return (
+    <Tabela cab={<>
+      <th className="px-2 py-1 font-semibold text-left min-w-[220px]">{cabecalho}</th>
+      <th className={TH}>Orç. {P}</th><th className={TH}>AV %</th><th className={TH}>Real {P}</th><th className={TH}>AV %</th><th className={TH}>% {P}</th>
+      <th className={TH}>Orç. {T}</th><th className={TH}>AV %</th><th className={TH}>Real {T}</th><th className={TH}>AV %</th><th className={TH}>% {T}</th>
+    </>}>
+      {linhas.map((l, i) => {
+        const OP = l.f('O', meses), RP = l.f('R', meses), OT = l.f('O', ultimos), RT = l.f('R', ultimos)
+        const aP = ating(RP, OP, desp), aT = ating(RT, OT, desp)
+        return (
+          <tr key={i} className={estiloLinha(l.tipo)}>
+            <td className={`px-2 py-0.5 ${recuo(l.tipo)}`}>{l.rotulo}</td>
+            <td className={TD}>{mil(OP)}</td><td className={`${TD} text-blue-700`}>{pct(div(OP, b.OP))}</td>
+            <td className={TD}>{mil(RP)}</td><td className={`${TD} text-blue-700`}>{pct(div(RP, b.RP))}</td>
+            <td className={`${TD} font-bold ${aP.cor}`}>{aP.txt}</td>
+            <td className={TD}>{mil(OT)}</td><td className={`${TD} text-blue-700`}>{pct(div(OT, b.OT))}</td>
+            <td className={TD}>{mil(RT)}</td><td className={`${TD} text-blue-700`}>{pct(div(RT, b.RT))}</td>
+            <td className={`${TD} font-bold ${aT.cor}`}>{aT.txt}</td>
+          </tr>
+        )
+      })}
+    </Tabela>
+  )
+}
 
 // memo: só redesenha quando mudam os dados ou o período (não a cada estado da página).
 export default React.memo(AnaliseResultado)
@@ -66,63 +104,52 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
   const antes = meses.slice(0, -3)
   const P = faixa(meses), T = faixa(ultimos), A = faixa(antes)
   const an = useMemo(() => montarAnalise({ fatos, visualPorId, meses }), [fatos, visualPorId, meses])
-  const desp = useMemo(() => despesasPorConta({ fatos, meses }), [fatos, meses])
   const s = (keys, t, ms, campo) => an.soma(keys, t, ms, campo)
 
-  // Linhas por departamento: Veículos e Pós-venda (com subtotal) + total; Administrativo só quando pedido.
+  // Linhas por departamento: Veículos e Pós-venda (Balcão, Oficina, Funilaria) com subtotais + total;
+  // Administrativo só quando pedido.
   const linhasDeps = (campo, { comAdm = false, comGrupos = true } = {}) => {
     const temValor = (keys) => ['O', 'R'].some(t => Math.abs(s(keys, t, meses, campo)) >= 0.5)
     const out = []
     const grupos = GRUPOS.filter(g => comAdm || g.id !== 'ADM')
     for (const g of grupos) {
+      const deps = an.deps.filter(x => x.grupo === g.id)
+      let atual = null, mostrados = 0
+      const fecharSub = () => {
+        if (comGrupos && atual && mostrados > 1) {
+          const keys = deps.filter(d => d.sub === atual).map(d => d.key)
+          out.push({ tipo: 'sub', rotulo: Object.values(SUBGRUPOS).find(x => x.id === atual)?.rotulo || atual, keys })
+        }
+        mostrados = 0
+      }
+      for (const d of deps) {
+        if (d.sub !== atual) { fecharSub(); atual = d.sub }
+        if (temValor([d.key])) { out.push({ tipo: 'dep', rotulo: d.rotulo, keys: [d.key] }); mostrados++ }
+      }
+      fecharSub()
       const keys = an.doGrupo(g.id)
-      for (const d of an.deps.filter(x => x.grupo === g.id)) if (temValor([d.key])) out.push({ tipo: 'dep', rotulo: d.rotulo, keys: [d.key] })
       if (comGrupos && keys.length && temValor(keys)) out.push({ tipo: 'grupo', rotulo: g.rotulo, keys })
     }
     out.push({ tipo: 'total', rotulo: 'Total', keys: grupos.flatMap(g => an.doGrupo(g.id)) })
     return out
   }
+  const comF = (linhas, campo, sinal = 1) => linhas.map(l => ({ ...l, f: (t, ms) => sinal * s(l.keys, t, ms, campo) }))
 
-  // Tabela padrão do resumo: Orç P | AV | Real P | AV | % P | Orç T | AV | Real T | AV | % T
-  const tabelaResumo = ({ campo, sinal = 1, cor = corAting, opcoes }) => {
-    const linhas = linhasDeps(campo, opcoes)
-    const total = linhas[linhas.length - 1].keys
-    const v = (keys, t, ms) => sinal * s(keys, t, ms, campo)
-    const tot = { OP: v(total, 'O', meses), RP: v(total, 'R', meses), OT: v(total, 'O', ultimos), RT: v(total, 'R', ultimos) }
-    return (
-      <Tabela cab={<>
-        <th className="px-2 py-1 font-semibold text-left min-w-[220px]">{opcoes?.comAdm ? 'Departamento' : 'Negócio / departamento'} (R$ mil)</th>
-        <th className={TH}>Orç. {P}</th><th className={TH}>AV %</th><th className={TH}>Real {P}</th><th className={TH}>AV %</th><th className={TH}>% {P}</th>
-        <th className={TH}>Orç. {T}</th><th className={TH}>AV %</th><th className={TH}>Real {T}</th><th className={TH}>AV %</th><th className={TH}>% {T}</th>
-      </>}>
-        {linhas.map((l, i) => {
-          const OP = v(l.keys, 'O', meses), RP = v(l.keys, 'R', meses), OT = v(l.keys, 'O', ultimos), RT = v(l.keys, 'R', ultimos)
-          const pP = Math.round(OP / 1000) ? RP / OP : null, pT = Math.round(OT / 1000) ? RT / OT : null
-          return (
-            <tr key={i} className={estiloLinha(l.tipo)}>
-              <td className={`px-2 py-0.5 ${l.tipo === 'dep' ? 'pl-4' : ''}`}>{l.rotulo}</td>
-              <td className={TD}>{mil(OP)}</td><td className={`${TD} text-blue-700`}>{pct(div(OP, tot.OP))}</td>
-              <td className={TD}>{mil(RP)}</td><td className={`${TD} text-blue-700`}>{pct(div(RP, tot.RP))}</td>
-              <td className={`${TD} font-bold ${cor(pP)}`}>{sOrc(pP)}</td>
-              <td className={TD}>{mil(OT)}</td><td className={`${TD} text-blue-700`}>{pct(div(OT, tot.OT))}</td>
-              <td className={TD}>{mil(RT)}</td><td className={`${TD} text-blue-700`}>{pct(div(RT, tot.RT))}</td>
-              <td className={`${TD} font-bold ${cor(pT)}`}>{sOrc(pT)}</td>
-            </tr>
-          )
-        })}
-      </Tabela>
-    )
-  }
-
-  // ── dados de margem bruta por departamento (gráficos e tabelas mês a mês)
-  const depsMB = linhasDeps('MB')
-  const totalMB = depsMB[depsMB.length - 1].keys
+  // ── margem de contribuição por departamento (gráficos e tabelas mês a mês)
+  const depsMC = linhasDeps('MC')
+  const totalMC = depsMC[depsMC.length - 1].keys
   const admKeys = an.doGrupo('ADM')
-  const mbPct = (keys, t, ms) => div(s(keys, t, ms, 'MB'), s(keys, t, ms, 'RL'))
+  const mcPct = (keys, t, ms) => div(s(keys, t, ms, 'MC'), s(keys, t, ms, 'RL'))
 
   // ── maiores aumentos de despesa por conta
   const despTotal = { O: -s(an.todos, 'O', meses, 'DESP'), R: -s(an.todos, 'R', meses, 'DESP') }
-  const aumentos = desp.map(d => ({ ...d, aum: d.R - d.O })).filter(d => d.aum >= 500).sort((a, b) => b.aum - a.aum).slice(0, 6)
+  const aumentos = an.despConta.map(d => ({ ...d, aum: d.R - d.O })).filter(d => d.aum >= 500).sort((a, b) => b.aum - a.aum).slice(0, 6)
+
+  // ── financeiro
+  const despFin = an.tiposFin.filter(x => !x.receita).map(x => x.tipo)
+  const recFin = an.tiposFin.filter(x => x.receita).map(x => x.tipo)
+  const fs = (tipos, deps, t, ms) => an.finSoma(tipos, deps, t, ms)
+  const temFin = an.tiposFin.length > 0
 
   if (!meses.length) return null
   return (
@@ -130,17 +157,17 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
       {/* 1. RESUMO EXECUTIVO */}
       <Secao numero="1." titulo="Resumo executivo" destaque="">
         <Subtitulo destaque="RECEITA BRUTA" texto="(faturamento bruto)" />
-        {tabelaResumo({ campo: 'RB' })}
+        <TabelaPadrao cabecalho="Negócio / departamento (R$ mil)" linhas={comF(linhasDeps('RB'), 'RB')} meses={meses} ultimos={ultimos} P={P} T={T} />
         <Subtitulo destaque="RECEITA LÍQUIDA" texto="(receita bruta − devoluções e descontos − impostos sobre vendas)" />
-        {tabelaResumo({ campo: 'RL' })}
-        <Subtitulo destaque="MARGEM BRUTA" texto="(receita líquida − custo das mercadorias e serviços vendidos)" />
-        {tabelaResumo({ campo: 'MB' })}
+        <TabelaPadrao cabecalho="Negócio / departamento (R$ mil)" linhas={comF(linhasDeps('RL'), 'RL')} meses={meses} ultimos={ultimos} P={P} T={T} />
+        <Subtitulo destaque="MARGEM DE CONTRIBUIÇÃO" texto="(receita líquida − custo das mercadorias e serviços vendidos)" />
+        <TabelaPadrao cabecalho="Negócio / departamento (R$ mil)" linhas={comF(depsMC, 'MC')} meses={meses} ultimos={ultimos} P={P} T={T} />
       </Secao>
 
       {/* 1.1 DESPESAS */}
       <Secao numero="1.1" titulo="Resumo executivo das" destaque="DESPESAS">
         <Subtitulo destaque="DESPESAS" texto="por departamento (R$ mil)" />
-        {tabelaResumo({ campo: 'DESP', sinal: -1, cor: corDesp, opcoes: { comAdm: true, comGrupos: false } })}
+        <TabelaPadrao cabecalho="Departamento (R$ mil)" linhas={comF(linhasDeps('DESP', { comAdm: true, comGrupos: false }), 'DESP', -1)} meses={meses} ultimos={ultimos} P={P} T={T} desp />
         {aumentos.length > 0 && <>
           <Subtitulo destaque="DESPESAS" texto="— maiores aumentos no período por conta (R$ mil)" />
           <div className="max-w-[900px]">
@@ -162,8 +189,44 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
         </>}
       </Secao>
 
-      {/* 2. MARGEM BRUTA — gráficos por departamento */}
-      <Secao numero="2." destaque="MARGEM BRUTA">
+      {/* 1.2 DESPESAS FINANCEIRAS */}
+      {temFin && (
+        <Secao numero="1.2" titulo="Resumo das" destaque="DESPESAS FINANCEIRAS">
+          {despFin.length > 0 && <>
+            <Subtitulo destaque="DESPESAS FINANCEIRAS" texto="por tipo (R$ mil)" />
+            <TabelaPadrao cabecalho="Tipo de despesa (R$ mil)" desp meses={meses} ultimos={ultimos} P={P} T={T}
+              linhas={[...despFin.map(tp => ({ tipo: 'dep0', rotulo: tp, f: (t, ms) => -fs([tp], an.depsFin, t, ms) })),
+                { tipo: 'total', rotulo: 'Total', f: (t, ms) => -fs(despFin, an.depsFin, t, ms) }]} />
+            <Subtitulo destaque="DESPESAS FINANCEIRAS" texto="por departamento (R$ mil)" />
+            <TabelaPadrao cabecalho="Departamento (R$ mil)" desp meses={meses} ultimos={ultimos} P={P} T={T}
+              linhas={[...an.depsFin.filter(d => ['O', 'R'].some(t => Math.abs(fs(despFin, [d], t, meses)) >= 0.5)).map(d => ({ tipo: 'dep0', rotulo: d, f: (t, ms) => -fs(despFin, [d], t, ms) })),
+                { tipo: 'total', rotulo: 'Total', f: (t, ms) => -fs(despFin, an.depsFin, t, ms) }]} />
+            <Subtitulo destaque="DESPESAS FINANCEIRAS" texto="— tipo x departamento" />
+            <MatrizFin despFin={despFin} an={an} meses={meses} P={P} />
+          </>}
+          <Subtitulo destaque="RESULTADO FINANCEIRO" texto="— despesas x receitas financeiras" />
+          <div className="max-w-[760px]">
+            <Tabela cab={<>
+              <th className="px-2 py-1 font-semibold text-left min-w-[240px]">R$ mil</th>
+              <th className={TH}>Orç. {P}</th><th className={TH}>Real {P}</th><th className={TH}>Orç. {T}</th><th className={TH}>Real {T}</th>
+            </>}>
+              {[
+                ...(despFin.length ? [{ rot: '(−) Despesas financeiras', tipos: despFin }] : []),
+                ...recFin.map(tp => ({ rot: `(+) ${tp}`, tipos: [tp], sinal: true })),
+                { rot: 'Resultado financeiro líquido', tipos: [...despFin, ...recFin], forte: true },
+              ].map(l => (
+                <tr key={l.rot} className={l.forte ? 'bg-blue-50 font-bold border-t border-slate-300' : 'border-t border-slate-100'}>
+                  <td className="px-2 py-0.5">{l.rot}</td>
+                  {[['O', meses], ['R', meses], ['O', ultimos], ['R', ultimos]].map(([t, ms], i) => { const v = fs(l.tipos, an.depsFin, t, ms); return <td key={i} className={TD}>{l.sinal ? milSinal(v) : mil(v)}</td> })}
+                </tr>
+              ))}
+            </Tabela>
+          </div>
+        </Secao>
+      )}
+
+      {/* 2. MARGEM DE CONTRIBUIÇÃO — gráficos por departamento */}
+      <Secao numero="2." destaque="MARGEM DE CONTRIBUIÇÃO">
         <div className="flex flex-wrap items-center gap-4 text-[10px] text-slate-600">
           <span className="flex items-center gap-1"><span className="w-5 border-t-2 border-dashed" style={{ borderColor: MARINHO }} /> Orçado (linha tracejada)</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3" style={{ background: AZUL_CL }} /> Realizado {A || '—'} (barra azul)</span>
@@ -171,17 +234,18 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
           <span className="flex items-center gap-1"><span className="w-3 h-3 bg-orange-100" /> Faixa = últimos 3 meses ({T})</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-          {depsMB.filter(l => l.tipo === 'dep').map(l => <MiniMB key={l.rotulo} rotulo={l.rotulo} keys={l.keys} s={s} meses={meses} ultimos={ultimos} P={P} T={T} />)}
-          {admKeys.length > 0 && <MiniMB rotulo="Centro adm. e financeiro (despesa líquida)" keys={admKeys} s={s} meses={meses} ultimos={ultimos} P={P} T={T} despesa />}
-          <MiniMB rotulo="Total (margem bruta)" keys={totalMB} s={s} meses={meses} ultimos={ultimos} P={P} T={T} destaque />
+          {depsMC.filter(l => l.tipo === 'dep').map(l => <MiniMC key={l.rotulo} rotulo={l.rotulo} keys={l.keys} s={s} meses={meses} ultimos={ultimos} P={P} T={T} />)}
+          {admKeys.length > 0 && <MiniMC rotulo="Centro adm. e financeiro (despesa líquida)" s={s} meses={meses} ultimos={ultimos} P={P} T={T}
+            despesa={(t, ms) => -(s(admKeys, t, ms, 'CONTRIB') + s(an.todos, t, ms, 'FIN'))} />}
+          <MiniMC rotulo="Total (margem de contribuição)" keys={totalMC} s={s} meses={meses} ultimos={ultimos} P={P} T={T} destaque />
         </div>
       </Secao>
 
-      {/* MARGEM BRUTA consolidada mensal */}
-      <Secao destaque="MARGEM BRUTA" sub="consolidada mensal">
+      {/* MARGEM DE CONTRIBUIÇÃO consolidada mensal */}
+      <Secao destaque="MARGEM DE CONTRIBUIÇÃO" sub="consolidada mensal">
         <div className="h-[260px] border border-slate-200 rounded p-2">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={meses.map(m => ({ mes: rotMes(m), m, orc: s(totalMB, 'O', [m], 'MB') / 1000, real: s(totalMB, 'R', [m], 'MB') / 1000, p: div(s(totalMB, 'R', [m], 'MB'), s(totalMB, 'O', [m], 'MB')) }))} barGap={2}>
+            <ComposedChart data={meses.map(m => { const o = s(totalMC, 'O', [m], 'MC'), r = s(totalMC, 'R', [m], 'MC'); return { mes: rotMes(m), m, orc: o / 1000, real: r / 1000, a: ating(r, o) } })} barGap={2}>
               <CartesianGrid vertical={false} stroke="#e2e8f0" />
               {ultimos.length > 0 && <ReferenceArea x1={rotMes(ultimos[0])} x2={rotMes(ultimos[ultimos.length - 1])} fill="#fde7d4" fillOpacity={0.7} />}
               <XAxis dataKey="mes" tick={{ fontSize: 10 }} />
@@ -190,77 +254,85 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
               <Bar isAnimationActive={false} dataKey="orc" name="Orçado" fill="#c9d3e3" />
               <Bar isAnimationActive={false} dataKey="real" name="Realizado" >
                 {meses.map(m => <Cell key={m} fill={ultimos.includes(m) ? LARANJA : AZUL_CL} />)}
-                <LabelList isAnimationActive={false} dataKey="p" position="top" formatter={(v) => v == null ? '' : pct(v, 0)} style={{ fontSize: 10, fontWeight: 700, fill: '#b91c1c' }} />
+                <LabelList isAnimationActive={false} dataKey="a" position="top"
+                  content={({ x, y, width, value }) => value && value.txt !== 's/ orç.' ? <text x={x + width / 2} y={y - 4} textAnchor="middle" fontSize={10} fontWeight={700} fill={COR_TXT[value.cor] || '#334155'}>{value.txt}</text> : null} />
               </Bar>
             </ComposedChart>
           </ResponsiveContainer>
         </div>
         <Tabela cab={<>
-          <th className="px-2 py-1 font-semibold text-left">Margem bruta (R$ mil)</th>
+          <th className="px-2 py-1 font-semibold text-left">Margem de contribuição (R$ mil)</th>
           {meses.map(m => <th key={m} className={TH}>{rotMes(m)}</th>)}
           {antes.length > 0 && <th className={TH}>{A}</th>}<th className={TH}>{T}</th><th className={TH}>{P}</th>
         </>}>
           {(() => {
             const cols = [...meses.map(m => [m]), ...(antes.length ? [antes] : []), ultimos, meses]
             return <>
-              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">Orçado</td>{cols.map((c, i) => <td key={i} className={TD}>{mil(s(totalMB, 'O', c, 'MB'))}</td>)}</tr>
-              <tr className="border-t border-slate-100 font-bold"><td className="px-2 py-0.5">Realizado</td>{cols.map((c, i) => <td key={i} className={TD}>{mil(s(totalMB, 'R', c, 'MB'))}</td>)}</tr>
-              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">% do orçado</td>{cols.map((c, i) => { const p = div(s(totalMB, 'R', c, 'MB'), s(totalMB, 'O', c, 'MB')); return <td key={i} className={`${TD} font-bold ${corAting(p)}`}>{sOrc(p)}</td> })}</tr>
-              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">MB % orçada</td>{cols.map((c, i) => <td key={i} className={TD}>{pct(mbPct(totalMB, 'O', c))}</td>)}</tr>
-              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">MB % realizada</td>{cols.map((c, i) => <td key={i} className={`${TD} font-bold ${corPP(mbPct(totalMB, 'R', c), mbPct(totalMB, 'O', c))}`}>{pct(mbPct(totalMB, 'R', c))}</td>)}</tr>
+              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">Orçado</td>{cols.map((c, i) => <td key={i} className={TD}>{mil(s(totalMC, 'O', c, 'MC'))}</td>)}</tr>
+              <tr className="border-t border-slate-100 font-bold"><td className="px-2 py-0.5">Realizado</td>{cols.map((c, i) => <td key={i} className={TD}>{mil(s(totalMC, 'R', c, 'MC'))}</td>)}</tr>
+              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">% do orçado</td>{cols.map((c, i) => { const a = ating(s(totalMC, 'R', c, 'MC'), s(totalMC, 'O', c, 'MC')); return <td key={i} className={`${TD} font-bold ${a.cor}`}>{a.txt}</td> })}</tr>
+              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">MC % orçada</td>{cols.map((c, i) => <td key={i} className={TD}>{pct(mcPct(totalMC, 'O', c))}</td>)}</tr>
+              <tr className="border-t border-slate-100"><td className="px-2 py-0.5">MC % realizada</td>{cols.map((c, i) => <td key={i} className={`${TD} font-bold ${corPP(mcPct(totalMC, 'R', c), mcPct(totalMC, 'O', c))}`}>{pct(mcPct(totalMC, 'R', c))}</td>)}</tr>
             </>
           })()}
         </Tabela>
       </Secao>
 
-      {/* MARGEM BRUTA do último trimestre por departamento */}
-      <Secao destaque="MARGEM BRUTA" sub={`dos últimos 3 meses (${T}) por departamento`}>
+      {/* MARGEM DE CONTRIBUIÇÃO do último trimestre por departamento */}
+      <Secao destaque="MARGEM DE CONTRIBUIÇÃO" sub={`dos últimos 3 meses (${T}) por departamento`}>
         <Tabela minW="min-w-[1100px]" cab={<>
           <th className="px-2 py-1 font-semibold text-left min-w-[200px]">Departamento</th>
           {ultimos.map(m => <th key={m} className={TH}>{rotMes(m)} %</th>)}<th className={TH}>{T} %</th>
           <th className={TH}>Orç. {T} (R$ mil)</th><th className={TH}>AV %</th><th className={TH}>Real {T} (R$ mil)</th><th className={TH}>AV %</th>
-          <th className={TH}>Desvio (R$ mil)</th><th className={TH}>MB % orç.</th><th className={TH}>MB % real</th><th className={`${TH} text-left`}>MB % real x orçada ({T})</th>
+          <th className={TH}>Desvio (R$ mil)</th><th className={TH}>MC % orç.</th><th className={TH}>MC % real</th><th className={`${TH} text-left`}>MC % real x orçada ({T})</th>
         </>}>
           {(() => {
-            const totO = s(totalMB, 'O', ultimos, 'MB'), totR = s(totalMB, 'R', ultimos, 'MB')
-            const linhas = depsMB.slice(0, -1)
+            const totO = s(totalMC, 'O', ultimos, 'MC'), totR = s(totalMC, 'R', ultimos, 'MC')
+            const linhas = depsMC.slice(0, -1)
             const render = (l, i) => {
-              const O = s(l.keys, 'O', ultimos, 'MB'), R = s(l.keys, 'R', ultimos, 'MB')
-              const pO = mbPct(l.keys, 'O', ultimos), pR = mbPct(l.keys, 'R', ultimos)
-              const dif = pO == null || pR == null ? null : pR - pO
-              const txt = pO == null || !Math.round(O / 1000) ? 'Sem orçamento' : Math.abs(dif) < 0.0005 ? 'Igual ao orçado (0,0 p.p.)' : `${dif > 0 ? 'Acima' : 'Abaixo'} do orçado (${dif > 0 ? '+' : ''}${(dif * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} p.p.)`
+              const O = s(l.keys, 'O', ultimos, 'MC'), R = s(l.keys, 'R', ultimos, 'MC')
+              const pO = mcPct(l.keys, 'O', ultimos), pR = mcPct(l.keys, 'R', ultimos)
+              const semRec = !Math.round(s(l.keys, 'O', ultimos, 'RL') / 1000) && !Math.round(s(l.keys, 'R', ultimos, 'RL') / 1000)
+              const temOrc = pO != null && Math.round(s(l.keys, 'O', ultimos, 'RL') / 1000)
+              const dif = !temOrc || pR == null ? null : pR - pO
+              const txt = semRec ? 'Sem receita' : !temOrc ? 'Sem orçamento' : dif == null ? '—' : Math.abs(dif) < 0.0005 ? 'Igual ao orçado (0,0 p.p.)' : `${dif > 0 ? 'Acima' : 'Abaixo'} do orçado (${dif > 0 ? '+' : ''}${(dif * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} p.p.)`
+              const aT = ating(R, O)
               return (
                 <tr key={i} className={estiloLinha(l.tipo)}>
-                  <td className={`px-2 py-0.5 ${l.tipo === 'dep' ? 'pl-4' : ''}`}>{l.rotulo}</td>
-                  {ultimos.map(m => { const p = Math.round(s(l.keys, 'O', [m], 'MB') / 1000) ? div(s(l.keys, 'R', [m], 'MB'), s(l.keys, 'O', [m], 'MB')) : null; return <td key={m} className={`${TD} font-bold ${corAting(p)}`}>{sOrc(p)}</td> })}
-                  {(() => { const p = Math.round(O / 1000) ? R / O : null; return <td className={`${TD} font-bold ${corAting(p)}`}>{sOrc(p)}</td> })()}
+                  <td className={`px-2 py-0.5 ${recuo(l.tipo)}`}>{l.rotulo}</td>
+                  {ultimos.map(m => { const a = ating(s(l.keys, 'R', [m], 'MC'), s(l.keys, 'O', [m], 'MC')); return <td key={m} className={`${TD} font-bold ${a.cor}`}>{a.txt}</td> })}
+                  <td className={`${TD} font-bold ${aT.cor}`}>{aT.txt}</td>
                   <td className={TD}>{mil(O)}</td><td className={`${TD} text-blue-700`}>{pct(div(O, totO))}</td>
                   <td className={TD}>{mil(R)}</td><td className={`${TD} text-blue-700`}>{pct(div(R, totR))}</td>
                   <td className={TD}>{milSinal(R - O)}</td>
-                  <td className={TD}>{pO == null || !Math.round(O / 1000) ? '—' : pct(pO)}</td>
-                  <td className={`${TD} font-bold ${corPP(pR, Math.round(O / 1000) ? pO : null)}`}>{pct(pR)}</td>
-                  <td className={`px-2 py-0.5 font-semibold whitespace-nowrap ${txt.startsWith('Abaixo') ? 'text-red-700' : txt.startsWith('Sem') ? 'text-slate-700' : 'text-emerald-700'}`}>{txt}</td>
+                  <td className={TD}>{temOrc ? pct(pO) : '—'}</td>
+                  <td className={`${TD} font-bold ${corPP(pR, temOrc ? pO : null)}`}>{pct(pR)}</td>
+                  <td className={`px-2 py-0.5 font-semibold whitespace-nowrap ${txt.startsWith('Abaixo') ? 'text-red-700' : txt.startsWith('Sem') || txt === '—' ? 'text-slate-700' : 'text-emerald-700'}`}>{txt}</td>
                 </tr>
               )
             }
             return <>{linhas.map(render)}{admKeys.length > 0 && (
-              <tr className="border-t border-slate-100 bg-slate-50 text-slate-400"><td className="px-2 py-0.5">Administrativo (sem margem bruta)</td>{Array.from({ length: ultimos.length + 10 }).map((_, i) => <td key={i} className={TD}>—</td>)}</tr>
-            )}{render(depsMB[depsMB.length - 1], 'tot')}</>
+              <tr className="border-t border-slate-100 bg-slate-50 text-slate-400"><td className="px-2 py-0.5">Administrativo (sem margem de contribuição)</td>{Array.from({ length: ultimos.length + 10 }).map((_, i) => <td key={i} className={TD}>—</td>)}</tr>
+            )}{render(depsMC[depsMC.length - 1], 'tot')}</>
           })()}
         </Tabela>
       </Secao>
 
-      {/* MARGEM BRUTA mês a mês (R$) e (%) */}
-      <Secao destaque="MARGEM BRUTA" sub={`do período — orçado x realizado, mês a mês (R$ mil)`}>
-        <TabelaMensal linhas={depsMB} meses={meses} antes={antes} ultimos={ultimos} A={A} T={T} P={P}
-          valor={(keys, t, ms) => s(keys, t, ms, 'MB')} fmt={(v) => mil(v)} cor={(r, o) => corAting(Math.round(o / 1000) ? r / o : null)}
-          extra={[[`% orç. ${T}`, ultimos], [`% orç. ${P}`, meses]]} extraValor={(keys, ms) => { const o = s(keys, 'O', ms, 'MB'); return Math.round(o / 1000) ? s(keys, 'R', ms, 'MB') / o : null }} extraFmt={sOrc} extraCor={corAting} />
+      {/* MARGEM DE CONTRIBUIÇÃO mês a mês (R$) e (%) */}
+      <Secao destaque="MARGEM DE CONTRIBUIÇÃO" sub={`do período — orçado x realizado, mês a mês (R$ mil)`}>
+        <TabelaMensal linhas={depsMC} comAdm={admKeys.length > 0} meses={meses} antes={antes} ultimos={ultimos} A={A} T={T} P={P} rotuloCab="Marg. contrib. R$ mil"
+          valor={(keys, t, ms) => s(keys, t, ms, 'MC')} fmt={(v) => mil(v)} cor={(r, o) => ating(r, o).cor}
+          extraTitulo="% orç." extra={[[T, ultimos], ['Ano', meses]]} extraCel={(keys, ms) => ating(s(keys, 'R', ms, 'MC'), s(keys, 'O', ms, 'MC'))} />
       </Secao>
-      <Secao destaque="MARGEM BRUTA EM %" sub={`por departamento, mês a mês — orçada x realizada`}>
-        <TabelaMensal linhas={depsMB} meses={meses} antes={antes} ultimos={ultimos} A={A} T={T} P={P}
-          valor={(keys, t, ms) => mbPct(keys, t, ms)} fmt={(v) => pct(v)} cor={(r, o) => corPP(r, o)}
-          extra={[[`Δ p.p. ${T}`, ultimos], [`Δ p.p. ${P}`, meses]]} extraValor={(keys, ms) => { const r = mbPct(keys, 'R', ms), o = mbPct(keys, 'O', ms); return r == null || o == null ? null : (r - o) * 100 }}
-          extraFmt={(v) => v == null ? '—' : (v > 0 ? '+' : '') + v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} extraCor={(v) => v == null ? '' : v >= 0 ? 'text-emerald-700' : 'text-red-700'} />
+      <Secao destaque="MARGEM DE CONTRIBUIÇÃO EM %" sub={`por departamento, mês a mês — orçada x realizada`}>
+        <TabelaMensal linhas={depsMC} comAdm={admKeys.length > 0} meses={meses} antes={antes} ultimos={ultimos} A={A} T={T} P={P} rotuloCab="MC %"
+          valor={(keys, t, ms) => mcPct(keys, t, ms)} fmt={(v) => pct(v)} cor={(r, o) => corPP(r, o)}
+          extraTitulo="Δ p.p." extra={[[T, ultimos], ['Ano', meses]]} extraCel={(keys, ms) => {
+            const r = mcPct(keys, 'R', ms), o = mcPct(keys, 'O', ms)
+            if (r == null || o == null) return { txt: '—', cor: '' }
+            const v = (r - o) * 100
+            return { txt: (v > 0 ? '+' : '') + v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), cor: v >= 0 ? 'text-emerald-700' : 'text-red-700' }
+          }} />
       </Secao>
 
       {/* 3. RESUMO DA DRE */}
@@ -270,31 +342,58 @@ function AnaliseResultado({ fatos, visualPorId, meses }) {
 
       {/* 4. FECHAMENTO */}
       <Secao numero="4." destaque="FECHAMENTO DO PERÍODO" sub="— totalização">
-        <p className="text-[11px] text-slate-600"><strong>Ótica de trabalho:</strong> cada departamento é avaliado pela sua contribuição operacional (margem bruta menos as despesas do próprio departamento). As despesas administrativas e o resultado financeiro formam um centro de resultado separado, avaliado à parte. Valores em R$ mil; desvio = realizado − orçado (verde melhora o resultado, vermelho piora).</p>
-        <Fechamento an={an} s={s} meses={meses} ultimos={ultimos} P={P} T={T} />
+        <p className="text-[11px] text-slate-600"><strong>Ótica de trabalho:</strong> cada departamento é avaliado pela sua contribuição operacional (margem de contribuição menos as despesas do próprio departamento). As despesas administrativas e o resultado financeiro formam um centro de resultado separado, avaliado à parte. Valores em R$ mil; desvio = realizado − orçado (verde melhora o resultado, vermelho piora).</p>
+        <Fechamento linhas={linhasDeps('CONTRIB')} an={an} s={s} meses={meses} ultimos={ultimos} P={P} T={T} />
       </Secao>
     </div>
   )
 }
 
-// Gráfico pequeno de margem bruta de um departamento (barras realizado, linha tracejada orçado, faixa dos últimos 3 meses).
-function MiniMB({ rotulo, keys, s, meses, ultimos, P, T, despesa, destaque }) {
-  const campo = despesa ? 'CONTRIB' : 'MB'
-  const val = (t, ms) => (despesa ? -1 : 1) * s(keys, t, ms, campo)
-  const dados = meses.map(m => ({ mes: rotMes(m).charAt(0), m, real: val('R', [m]) / 1000, orc: val('O', [m]) / 1000 }))
+// Despesas financeiras realizadas: tipo (linhas) x departamento (colunas) + total realizado e orçado.
+function MatrizFin({ despFin, an, meses, P }) {
+  const fs = (tipos, deps, t) => -an.finSoma(tipos, deps, t, meses)
+  const deps = an.depsFin.filter(d => Math.abs(fs(despFin, [d], 'R')) >= 0.5)
+  const cel = (v) => Math.abs(v) < 500 ? '—' : mil(v)
+  return (
+    <Tabela cab={<>
+      <th className="px-2 py-1 font-semibold text-left min-w-[280px]">Tipo / departamento — realizado {P} (R$ mil)</th>
+      {deps.map(d => <th key={d} className={TH}>{d}</th>)}<th className={TH}>Total real</th><th className={TH}>Total orç.</th>
+    </>}>
+      {despFin.map(tp => (
+        <tr key={tp} className="border-t border-slate-100">
+          <td className="px-2 py-0.5">{tp}</td>
+          {deps.map(d => <td key={d} className={`${TD} text-slate-700`}>{cel(fs([tp], [d], 'R'))}</td>)}
+          <td className={TD}>{mil(fs([tp], an.depsFin, 'R'))}</td><td className={TD}>{mil(fs([tp], an.depsFin, 'O'))}</td>
+        </tr>
+      ))}
+      <tr className="bg-blue-50 font-bold border-t border-slate-300">
+        <td className="px-2 py-0.5">Total</td>
+        {deps.map(d => <td key={d} className={TD}>{mil(fs(despFin, [d], 'R'))}</td>)}
+        <td className={TD}>{mil(fs(despFin, an.depsFin, 'R'))}</td><td className={TD}>{mil(fs(despFin, an.depsFin, 'O'))}</td>
+      </tr>
+    </Tabela>
+  )
+}
+
+// Gráfico pequeno de margem de contribuição de um departamento (barras realizado, linha tracejada orçado, faixa dos
+// últimos 3 meses). despesa = função do valor (despesa líquida) no lugar da margem.
+function MiniMC({ rotulo, keys, s, meses, ultimos, P, T, despesa, destaque }) {
+  const val = (t, ms) => despesa ? despesa(t, ms) : s(keys, t, ms, 'MC')
+  const dados = meses.map(m => ({ m, real: val('R', [m]) / 1000, orc: val('O', [m]) / 1000 }))
   const oP = val('O', meses), rP = val('R', meses), oT = val('O', ultimos), rT = val('R', ultimos)
-  const pT = Math.round(oT / 1000) ? rT / oT : null, pP = Math.round(oP / 1000) ? rP / oP : null
-  const cor = despesa ? corDesp : corAting
-  const mbR = div(s(keys, 'R', ultimos, 'MB'), s(keys, 'R', ultimos, 'RL')), mbO = div(s(keys, 'O', ultimos, 'MB'), s(keys, 'O', ultimos, 'RL'))
+  const aT = ating(rT, oT, !!despesa), aP = ating(rP, oP, !!despesa)
+  const mcR = despesa ? null : div(s(keys, 'R', ultimos, 'MC'), s(keys, 'R', ultimos, 'RL'))
+  const mcO = despesa ? null : div(s(keys, 'O', ultimos, 'MC'), s(keys, 'O', ultimos, 'RL'))
+  const pT = aT.p
   return (
     <div className={`p-2 rounded ${destaque ? 'border-2 border-[#1f3864]' : 'border border-slate-200'}`}>
       <p className="text-[11px] font-bold text-[#1f3864] truncate" title={rotulo}>{rotulo}</p>
-      <span className={`inline-block mt-1 px-1.5 rounded text-[10px] font-bold ${cor(pT)}`}>{T} {pT == null ? 's/ orç.' : pct(pT, 0)}</span>
+      <span className={`inline-block mt-1 px-1.5 rounded text-[10px] font-bold ${aT.cor}`}>{T} {aT.txt}{despesa && pT != null ? ' do orçado' : ''}</span>
       <p className="text-[9.5px] text-slate-600 mt-0.5">
-        {P} {pP == null ? '' : pct(pP, 0) + ' · '}{Math.round(oP / 1000) ? `orç. ${mil(oP)} mil x real ${mil(rP)} mil` : `real ${mil(rP)} mil · sem orçamento`}
+        {P} {aP.txt === 's/ orç.' ? '' : aP.txt + ' · '}{Math.round(oP / 1000) ? `orç. ${mil(oP)} mil x real ${mil(rP)} mil` : `real ${mil(rP)} mil · sem orçamento`}
       </p>
-      <p className={`text-[9.5px] font-bold ${despesa ? (pT != null && pT > 1 ? 'text-red-700' : 'text-emerald-700') : corPP(mbR, mbO).split(' ')[1] || 'text-slate-700'}`}>
-        {despesa ? (pT == null ? '' : `Despesa líquida ${T} ${pT > 1 ? 'acima' : 'abaixo'} do orçado em ${pct(Math.abs(pT - 1), 0)}`) : `MB % ${T}: real ${pct(mbR)} · orç. ${mbO == null ? '—' : pct(mbO)}`}
+      <p className={`text-[9.5px] font-bold ${despesa ? (pT != null && pT > 1 ? 'text-red-700' : 'text-emerald-700') : corPP(mcR, mcO).split(' ')[1] || 'text-slate-700'}`}>
+        {despesa ? (pT == null ? '' : `Despesa líquida ${T} ${pT > 1 ? 'acima' : 'abaixo'} do orçado em ${pct(Math.abs(pT - 1), 0)}`) : `MC % ${T}: real ${pct(mcR)} · orç. ${mcO == null ? '—' : pct(mcO)}`}
       </p>
       <div className="h-[130px] mt-1">
         <ResponsiveContainer width="100%" height="100%">
@@ -314,32 +413,39 @@ function MiniMB({ rotulo, keys, s, meses, ultimos, P, T, despesa, destaque }) {
 }
 
 // Tabela mês a mês: Orç./Real por mês + blocos (antes dos 3 últimos, últimos 3, período) + colunas extras.
-function TabelaMensal({ linhas, meses, antes, ultimos, A, T, P, valor, fmt, cor, extra, extraValor, extraFmt, extraCor }) {
+function TabelaMensal({ linhas, comAdm, meses, antes, ultimos, A, T, P, rotuloCab, valor, fmt, cor, extraTitulo, extra, extraCel }) {
   const blocos = [...meses.map(m => [rotMes(m), [m], ultimos.includes(m)]), ...(antes.length ? [[A, antes, false]] : []), [T, ultimos, false], [P, meses, false]]
+  const corpo = linhas.slice(0, -1)
+  const total = linhas[linhas.length - 1]
+  const render = (l, i) => (
+    <tr key={i} className={estiloLinha(l.tipo)}>
+      <td className={`px-2 py-0.5 ${recuo(l.tipo)}`}>{l.rotulo}</td>
+      {blocos.map(([, ms], j) => {
+        const o = valor(l.keys, 'O', ms), r = valor(l.keys, 'R', ms)
+        return <React.Fragment key={j}><td className="px-1.5 py-0.5 text-right tabular-nums">{fmt(o)}</td><td className={`px-1.5 py-0.5 text-right tabular-nums font-bold ${cor(r, o)}`}>{fmt(r)}</td></React.Fragment>
+      })}
+      {extra.map(([r, ms]) => { const c = extraCel(l.keys, ms); return <td key={r} className={`px-1.5 py-0.5 text-right tabular-nums font-bold ${c.cor}`}>{c.txt}</td> })}
+    </tr>
+  )
   return (
     <div className="overflow-x-auto border border-slate-200 rounded">
       <table className="text-[10.5px] border-collapse min-w-full">
         <thead>
           <tr className="text-white" style={{ background: MARINHO }}>
-            <th rowSpan={2} className="px-2 py-1 text-left font-semibold min-w-[150px]">Departamento</th>
+            <th className="px-2 py-1 text-left font-semibold min-w-[150px]">Departamento</th>
             {blocos.map(([r, , u], i) => <th key={i} colSpan={2} className="px-2 py-1 font-semibold border-l border-white/20" style={u ? { background: '#c55a11' } : undefined}>{r}</th>)}
-            {extra.map(([r]) => <th key={r} rowSpan={2} className="px-2 py-1 font-semibold text-right border-l border-white/20 whitespace-nowrap">{r}</th>)}
+            <th colSpan={extra.length} className="px-2 py-1 font-semibold border-l border-white/20 whitespace-nowrap">{extraTitulo}</th>
           </tr>
           <tr className="bg-slate-200 text-slate-700">
+            <th className="px-2 py-0.5 text-left font-semibold">{rotuloCab}</th>
             {blocos.map((_, i) => <React.Fragment key={i}><th className="px-1.5 py-0.5 font-semibold text-right">Orç.</th><th className="px-1.5 py-0.5 font-semibold text-right">Real</th></React.Fragment>)}
+            {extra.map(([r]) => <th key={r} className="px-1.5 py-0.5 font-semibold text-right whitespace-nowrap">{r}</th>)}
           </tr>
         </thead>
         <tbody>
-          {linhas.map((l, i) => (
-            <tr key={i} className={estiloLinha(l.tipo)}>
-              <td className={`px-2 py-0.5 ${l.tipo === 'dep' ? 'pl-4' : ''}`}>{l.rotulo}</td>
-              {blocos.map(([, ms], j) => {
-                const o = valor(l.keys, 'O', ms), r = valor(l.keys, 'R', ms)
-                return <React.Fragment key={j}><td className="px-1.5 py-0.5 text-right tabular-nums">{fmt(o)}</td><td className={`px-1.5 py-0.5 text-right tabular-nums font-bold ${cor(r, o)}`}>{fmt(r)}</td></React.Fragment>
-              })}
-              {extra.map(([r, ms]) => { const v = extraValor(l.keys, ms); return <td key={r} className={`px-1.5 py-0.5 text-right tabular-nums font-bold ${extraCor(v)}`}>{extraFmt(v)}</td> })}
-            </tr>
-          ))}
+          {corpo.map(render)}
+          {comAdm && <tr className="border-t border-slate-100 bg-slate-50 text-slate-400"><td className="px-2 py-0.5">Administrativo (sem margem de contribuição)</td>{Array.from({ length: blocos.length * 2 + extra.length }).map((_, i) => <td key={i} className="px-1.5 py-0.5 text-right">—</td>)}</tr>}
+          {render(total, 'tot')}
         </tbody>
       </table>
     </div>
@@ -352,8 +458,8 @@ function ResumoDre({ s, keys, meses, P }) {
   const linhas = [
     { rot: '( = ) RECEITA LÍQUIDA', f: (t, ms) => v(t, ms, 'RL') },
     { rot: '( - ) Custos das Mercadorias/Serviços', f: (t, ms) => v(t, ms, 'CU') },
-    { rot: '( = ) MARGEM BRUTA (resultado bruto)', f: (t, ms) => v(t, ms, 'MB'), forte: true },
-    { rot: '% MARGEM BRUTA', f: (t, ms) => div(v(t, ms, 'MB'), v(t, ms, 'RL')), p: true },
+    { rot: '( = ) MARGEM DE CONTRIBUIÇÃO', f: (t, ms) => v(t, ms, 'MC'), forte: true },
+    { rot: '% MARGEM DE CONTRIBUIÇÃO', f: (t, ms) => div(v(t, ms, 'MC'), v(t, ms, 'RL')), p: true },
     { rot: '( - ) Despesas e outras operacionais', f: (t, ms) => v(t, ms, 'DESP') },
     { rot: '( = ) RESULTADO OPERACIONAL', f: (t, ms) => v(t, ms, 'CONTRIB'), forte: true },
     { rot: '( - ) Financeiro e não operacional', f: (t, ms) => v(t, ms, 'FIN') + v(t, ms, 'NOP') },
@@ -390,21 +496,15 @@ function ResumoDre({ s, keys, meses, P }) {
   )
 }
 
-// Fechamento: contribuição dos departamentos, centro administrativo e financeiro, não operacional e IRPJ/CSLL.
-function Fechamento({ an, s, meses, ultimos, P, T }) {
+// Fechamento: contribuição dos departamentos (mesma estrutura das tabelas de margem), centro administrativo e
+// financeiro, não operacional e IRPJ/CSLL.
+function Fechamento({ linhas, an, s, meses, ultimos, P, T }) {
   const cols = [['O', meses], ['R', meses], null, ['O', ultimos], ['R', ultimos], null]
   const linha = (rot, keys, campo, tipo = 'dep') => ({ rot, tipo, f: (t, ms) => typeof campo === 'function' ? campo(t, ms) : s(keys, t, ms, campo) })
-  const temValor = (keys) => ['O', 'R'].some(t => Math.abs(s(keys, t, meses, 'CONTRIB')) >= 0.5)
   const corpo = []
-  corpo.push({ cab: '1. Contribuição operacional dos departamentos (margem bruta − despesas do departamento)' })
-  const depKeys = []
-  for (const g of GRUPOS.filter(x => x.id !== 'ADM')) {
-    const keys = an.doGrupo(g.id)
-    for (const d of an.deps.filter(x => x.grupo === g.id)) if (temValor([d.key])) corpo.push(linha(d.rotulo, [d.key], 'CONTRIB'))
-    if (keys.length && temValor(keys)) corpo.push(linha(g.rotulo, keys, 'CONTRIB', 'grupo'))
-    depKeys.push(...keys)
-  }
-  corpo.push(linha('Total dos departamentos', depKeys, 'CONTRIB', 'grupo'))
+  corpo.push({ cab: '1. Contribuição operacional dos departamentos (margem de contribuição − despesas do departamento)' })
+  for (const l of linhas.slice(0, -1)) corpo.push(linha(l.rotulo, l.keys, 'CONTRIB', l.tipo))
+  corpo.push(linha('Total dos departamentos', linhas[linhas.length - 1].keys, 'CONTRIB', 'grupo'))
   const adm = an.doGrupo('ADM')
   corpo.push({ cab: '2. Centro administrativo e financeiro (avaliado separadamente)' })
   corpo.push(linha('Despesas administrativas (líquidas)', adm, 'CONTRIB'))
@@ -424,8 +524,8 @@ function Fechamento({ an, s, meses, ultimos, P, T }) {
         {corpo.map((l, i) => l.cab ? (
           <tr key={i} className="bg-blue-50 font-bold border-t border-slate-200"><td colSpan={7} className="px-2 py-0.5">{l.cab}</td></tr>
         ) : (
-          <tr key={i} className={l.tipo === 'final' ? 'bg-amber-100 font-bold border-t border-slate-300' : l.tipo === 'grupo' ? 'bg-slate-50 font-bold border-t border-slate-200' : 'border-t border-slate-100'}>
-            <td className={`px-2 py-0.5 ${l.tipo === 'dep' ? 'pl-4' : ''}`}>{l.rot}</td>
+          <tr key={i} className={l.tipo === 'final' ? 'bg-amber-100 font-bold border-t border-slate-300' : (l.tipo === 'grupo' || l.tipo === 'sub') ? 'bg-slate-50 font-bold border-t border-slate-200' : 'border-t border-slate-100'}>
+            <td className={`px-2 py-0.5 ${recuo(l.tipo)}`}>{l.rot}</td>
             {cols.map((c, j) => {
               if (c) return <td key={j} className={TD}>{mil(l.f(c[0], c[1]))}</td>
               const ms = j < 3 ? meses : ultimos

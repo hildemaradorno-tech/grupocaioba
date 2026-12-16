@@ -8,7 +8,7 @@ const fmtR = (v) => (v < 0 ? '-' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-
 const fmtData = (d) => d ? d.split('-').reverse().join('/') : ''
 const fmtP = (v) => v == null || !Number.isFinite(v) ? '' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
 
-export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVisualId, centroDoLancamento, nomeEmpresa, rotuloCentro, onClose }) {
+export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVisualId, centroDoLancamento, nomeEmpresa, rotuloCentro, centrosPermitidos = null, onClose }) {
   const [lancs, setLancs] = useState(null)
   const [erro, setErro] = useState(null)
   const [busca, setBusca] = useState('')
@@ -39,9 +39,10 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
     if (!lancs) return []
     const t = busca.trim().toLowerCase()
     return lancs.filter(l =>
+      (!centrosPermitidos || centrosPermitidos.has(centroDoLancamento(l))) &&
       (!centroVisualId || centroDoLancamento(l) === (centroVisualId === '__sem' ? null : centroVisualId)) &&
       (!t || `${l.historico} ${l.documento} ${l.lancamento} ${l.contrapartida}`.toLowerCase().includes(t)))
-  }, [lancs, busca, centroVisualId, centroDoLancamento])
+  }, [lancs, busca, centroVisualId, centroDoLancamento, centrosPermitidos])
   const total = visiveis.reduce((s, l) => s + l.saldo, 0)
 
   return (

@@ -68,6 +68,11 @@ router.post('/geracao-campanhas/gerar', requireMenu('bi/agendamento-servicos/ger
   if (!iso.test(String(referencia || '')) || !Number.isInteger(passagem) || !Number.isInteger(range)) {
     return res.status(400).json({ error: 'Parâmetros inválidos: informe a data da campanha, os dias de "Clientes que passaram a mais de" e o range.' })
   }
+  // Data da campanha não pode ser antes de hoje (16/12/2026), pelo fuso de Campo Grande (o servidor roda em UTC).
+  const hojeMs = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(new Date())
+  if (referencia < hojeMs) {
+    return res.status(400).json({ error: 'A data da campanha não pode ser anterior a hoje.' })
+  }
   // Uma geração por data da campanha (pedido do usuário, 09/12/2026): se já existe, só segue com sobrescrever = true
   // (a tela pergunta antes). Conferido ANTES de gravar o arquivo, para não trocar o Excel sem confirmação.
   const db = getSupabaseAdmin()

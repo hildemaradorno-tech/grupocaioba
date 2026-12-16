@@ -56,8 +56,8 @@ const META_IGUAL = {
 const expandirMetas = (m) => ({ ...m, ...Object.fromEntries(Object.entries(META_IGUAL).map(([k, base]) => [k, m[base]])) })
 
 // Engrenagem do cabeçalho (ao lado de Atualizar): menu de configurações, mesmo padrão do BI Planos de Manutenção.
-// Lista em portal (acima de tudo); clicar fora fecha.
-function MenuEngrenagem({ onMetas }) {
+// Lista em portal (acima de tudo); clicar fora fecha. onGeracao só vem para quem tem a liberação da Geração de Campanhas.
+function MenuEngrenagem({ onMetas, onGeracao }) {
   const [pos, setPos] = useState(null)
   const ref = useRef(null)
   const abrir = () => {
@@ -82,6 +82,16 @@ function MenuEngrenagem({ onMetas }) {
                 <span className="text-[11px] text-slate-500">Meta (%) de cada velocímetro das abas</span>
               </span>
             </button>
+            {onGeracao && (
+              <button type="button" onClick={() => { setPos(null); onGeracao() }}
+                className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-start gap-2">
+                <Calendar className="h-3.5 w-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                <span>
+                  <span className="font-semibold block">Geração de Campanhas</span>
+                  <span className="text-[11px] text-slate-500">Datas do filtro de O.S. e arquivo para o Robert Automation</span>
+                </span>
+              </button>
+            )}
           </div>
         </>,
         document.body
@@ -403,8 +413,7 @@ const ABA_CONTATOS = 'Contatos Gerados'
 // Campanhas Geradas (25/11/2026): a antiga tabela "Campanhas por data de geração" da aba Por Campanhas, agora como aba.
 const ABA_CAMP_GERADAS = 'Campanhas Geradas'
 // Calculadora das 3 datas do filtro do Dealer.net para trazer os clientes a agendar (passagem anterior)
-const ABA_DATAS = 'Geração de Campanhas'
-const ABAS = ['Por Campanhas', 'Por Data Agendamento', 'Por Data da O.S.', ABA_CAMP_GERADAS, ABA_CONTATOS, ABA_DATAS]
+const ABAS = ['Por Campanhas', 'Por Data Agendamento', 'Por Data da O.S.', ABA_CAMP_GERADAS, ABA_CONTATOS]
 // Passagens: O.S. abertas e agendamentos; Por Data Agendamento: agenda pela data do agendamento e o que aconteceu; Campanhas: painel de cards/velocímetros; Visão Período: gráficos mensais.
 const ABA_PASSAGENS = 'Por Data da O.S.'
 const ABA_AGENDAMENTOS = 'Por Data Agendamento'
@@ -417,7 +426,7 @@ const EMPRESA_DA_SIGLA = {
   TLG: 'CAIOBA TRUCKS - TRES LAGOAS',
   CPD: 'CAIOBA TRUCKS - CHAPADAO',
 }
-const ICONE_ABA = { [ABA_DATAS]: Calendar, [ABA_CAMPANHAS]: Megaphone, [ABA_AGENDAMENTOS]: CalendarCheck, [ABA_PASSAGENS]: Wrench, [ABA_CONTATOS]: ListChecks, [ABA_CAMP_GERADAS]: Table2 }
+const ICONE_ABA = { [ABA_CAMPANHAS]: Megaphone, [ABA_AGENDAMENTOS]: CalendarCheck, [ABA_PASSAGENS]: Wrench, [ABA_CONTATOS]: ListChecks, [ABA_CAMP_GERADAS]: Table2 }
 // Botões do cabeçalho (Atualizar, Metas, Manual): brancos, como no BI Possibilidades.
 const BOTAO_CABECALHO = 'flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
 
@@ -640,7 +649,23 @@ function TabelaPorData({ titulo, colunas, linhas, total, vazio, onClose, inline 
 }
 const fmtData = (d) => (d ? d.split('-').reverse().join('/') : 'Total')
 const taxa = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
-// ── Aba "Geração de Campanhas" ─────────────────────────────────────────────────────────────────────────────
+// Engrenagem › Geração de Campanhas (era uma aba até 16/12/2026): a mesma tela, numa janela sobre o BI.
+function JanelaGeracaoCampanhas({ onClose, ...props }) {
+  return createPortal(
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/40 p-4 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="bg-slate-50 rounded-lg shadow-xl w-full max-w-6xl my-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-white rounded-t-lg">
+          <p className="text-sm font-bold text-slate-900 flex items-center gap-2"><Calendar className="h-4 w-4 text-emerald-600" /> Geração de Campanhas</p>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="p-4"><CalculadoraDatasAgendamento {...props} /></div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+// ── Geração de Campanhas (engrenagem) ─────────────────────────────────────────────────────────────────────────────
 // Calcula as 3 datas do filtro de O.S. no Dealer.net (tabela OS, coluna Data de Criação) que trazem os clientes
 // que devem ser agendados — mesma conta da planilha:
 //   Data inicial = data da campanha  − Passagem anterior (dias)   → Condição "MAIOR OU IGUAL A"
@@ -792,7 +817,10 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
   }, [passagem, range, intervalo])
 
   const nPass = Number(passagem), nRange = Number(range)
-  const valido = referencia && Number.isInteger(nPass) && nPass >= 0 && Number.isInteger(nRange) && nRange >= 0
+  // Data da campanha não pode ser antes de hoje (pedido do usuário, 16/12/2026).
+  const hoje = isoHoje()
+  const dataPassada = !!referencia && referencia < hoje
+  const valido = referencia && !dataPassada && Number.isInteger(nPass) && nPass >= 0 && Number.isInteger(nRange) && nRange >= 0
   const inicial = valido ? somaDiasIso(referencia, -nPass) : null
   const final = valido ? somaDiasIso(inicial, nRange) : null
   const restricao = valido ? somaDiasIso(final, 1) : null
@@ -889,12 +917,23 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
   ]
 
   return (
+    <div className="space-y-4">
+    {/* Orientação de como funciona (pedido do usuário, 16/12/2026). */}
+    <div className="flex gap-3 bg-blue-50 border border-blue-200 rounded-lg p-4 text-[12px] text-slate-700 leading-relaxed">
+      <Info className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+      <div className="space-y-1.5">
+        <p className="font-bold text-blue-800">Como funciona a Geração de Campanhas</p>
+        <p>Depois de informar os parâmetros e clicar em <strong>Gerar campanhas</strong>, o sistema grava um arquivo que o <strong>Robert Automation</strong> lê todos os dias.</p>
+        <p>O robô só cria as campanhas quando a <strong>data da campanha</strong> for igual à data do dia em que ele estiver executando, usando os parâmetros informados.</p>
+        <p><strong>Exemplo:</strong> se hoje é 15/12 e você informar a data da campanha 20/12, as campanhas serão criadas somente no dia 20/12, quando o robô executar nessa data.</p>
+      </div>
+    </div>
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-4">
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4 space-y-3">
         <p className="text-xs font-bold text-slate-700 uppercase">Parâmetros</p>
         <label className="block">
           <span className="text-[10px] font-bold text-slate-500 uppercase">Data da campanha</span>
-          <input type="date" value={referencia} onChange={e => setReferencia(e.target.value)} className={campo} />
+          <input type="date" min={hoje} value={referencia} onChange={e => setReferencia(e.target.value)} className={`${campo}${dataPassada ? ' border-red-500' : ''}`} />
         </label>
         <label className="block">
           <span className="text-[10px] font-bold text-slate-500 uppercase">Clientes que passaram a mais de (Dias)</span>
@@ -909,7 +948,8 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
           <p>Data inicial: <strong>{brDe(inicial)}</strong></p>
           <p>Data final: <strong>{brDe(final)}</strong></p>
         </div>
-        {!valido && <p className="text-[11px] text-red-600">Informe a data e dias inteiros (0 ou mais).</p>}
+        {dataPassada ? <p className="text-[11px] text-red-600">A data da campanha não pode ser anterior a hoje ({brDe(hoje)}).</p>
+          : !valido && <p className="text-[11px] text-red-600">Informe a data e dias inteiros (0 ou mais).</p>}
         {/* Aviso (antes de clicar em Gerar campanhas), no fim de Parâmetros: campanha já gerada na Data Inicial
             Distribuição e contatos a realizar nas campanhas dos últimos 30 dias. */}
         {temPendencia && (
@@ -1022,6 +1062,7 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
           document.body,
         )}
       </div>
+    </div>
     </div>
   )
 }
@@ -1382,9 +1423,10 @@ export default function BiAgendamentoServicos() {
   const [tipo, setTipo] = useState(TIPOS[0])
   // ?aba=<nome da aba> (ex.: atalho da Matriz de KPIs) abre direto nela.
   const [paramsUrl] = useSearchParams()
-  // Aba Geração de Campanhas: liberação própria no Grupo de Acessos (bi/agendamento-servicos/geracao-campanhas)
+  // Geração de Campanhas (engrenagem): liberação própria no Grupo de Acessos (bi/agendamento-servicos/geracao-campanhas)
   const podeGeracao = hasPermission('bi/agendamento-servicos/geracao-campanhas')
-  const abasVisiveis = ABAS.filter(a => a !== ABA_DATAS || podeGeracao)
+  const [geracaoAberta, setGeracaoAberta] = useState(false)
+  const abasVisiveis = ABAS
   const [aba, setAba] = useState(() => (abasVisiveis.includes(paramsUrl.get('aba')) ? paramsUrl.get('aba') : ABAS[0]))
 
   // Empresas do cadastro (sem as "visuais"), agrupadas por Agrupamento (Motos, Trucks...); só os agrupamentos Motos e Trucks (ex.: "Outras Caiobá" fica de fora).
@@ -1698,8 +1740,11 @@ export default function BiAgendamentoServicos() {
               >
                 <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
               </button>
-              {/* Engrenagem: menu de configurações (Metas dos indicadores). */}
-              <MenuEngrenagem onMetas={() => setMetasAberto(true)} />
+              {/* Engrenagem: menu de configurações (Metas dos indicadores; Geração de Campanhas, com liberação). */}
+              <MenuEngrenagem onMetas={() => setMetasAberto(true)} onGeracao={podeGeracao ? () => setGeracaoAberta(true) : null} />
+              {geracaoAberta && podeGeracao && (
+                <JanelaGeracaoCampanhas onClose={() => setGeracaoAberta(false)} campanhas={crm?.rows || null} empresasSel={empresasSel} permiteEmpresa={permiteId} />
+              )}
               {/* Manual operacional: página própria, sempre em outra aba (mesmo padrão do BI Planos de Manutenção). */}
               <a href="/bi/agendamento-servicos/manual" target="_blank" rel="noopener noreferrer"
                 title="Manual operacional do BI (abre em outra aba)" aria-label="Manual operacional do BI"
@@ -1781,9 +1826,7 @@ export default function BiAgendamentoServicos() {
       )}
 
       {/* Aba Contatos Gerados: a antiga Conferência linha a linha, dentro da página (sem pop-up). */}
-      {aba === ABA_DATAS && podeGeracao ? (
-        <CalculadoraDatasAgendamento campanhas={crm?.rows || null} empresasSel={empresasSel} permiteEmpresa={permiteId} />
-      ) : aba === ABA_CONTATOS ? (
+      {aba === ABA_CONTATOS ? (
         crm ? <ConferenciaCampanhas rows={contatosDoMes} inline />
           : <p className="text-[11px] text-slate-300">{carregando ? 'Carregando contatos gerados...' : 'Sem dados das campanhas.'}</p>
       ) : aba === ABA_CAMP_GERADAS ? (
