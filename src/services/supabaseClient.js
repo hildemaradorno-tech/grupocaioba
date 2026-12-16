@@ -4826,7 +4826,7 @@ export const apiService = {
   },
   salvarAcessosUsuario: async (usuarioId, { empresas, deptoModo, deptos, crModo, crs }) => {
     if (crModo !== undefined) {
-      const cm = crModo === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'TODOS'
+      const cm = ['INDIVIDUAL', 'DESABILITADO'].includes(crModo) ? crModo : 'TODOS'
       const [r1, r2] = await Promise.all([
         supabase.from('usuarios').update({ cr_modo: cm }).eq('id', usuarioId),
         supabase.from('permissoes_cr_usuario').delete().eq('usuario_id', usuarioId),

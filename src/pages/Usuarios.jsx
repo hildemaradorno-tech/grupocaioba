@@ -123,7 +123,8 @@ const COLUNAS_USUARIOS = [
   { id: 'ultimo_login', label: 'Último login' },
   { id: 'senha', label: 'Senha' },
 ]
-const ACESSOS_VAZIO = { empresas: new Set(), deptoModo: 'TODOS', deptos: new Set(), crModo: 'TODOS', crs: new Set(),
+// Usuário novo: tudo Desabilitado (Projetos, Centro de Resultado e Comissões) até liberar
+const ACESSOS_VAZIO = { empresas: new Set(), deptoModo: 'DESABILITADO', deptos: new Set(), crModo: 'DESABILITADO', crs: new Set(),
   comissao: { habilitado: false, setor: { modo: 'TODOS', valores: new Set() }, setorNivel: {}, responsavelEmpresas: null } }
 
 // Data/hora de acesso com destaque: até 7 dias normal, até 30 dias âmbar, mais de 30 dias vermelho.
@@ -232,11 +233,11 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
           <div className="flex items-center gap-3">
             {acessos.crModo === 'INDIVIDUAL' && <span className="text-xs text-slate-400">{acessos.crs.size}/{centros.length}</span>}
             <Modo valor={acessos.crModo || 'TODOS'} onChange={v => setAcessos(a => ({ ...a, crModo: v }))}
-              opcoes={[['TODOS', 'Todos'], ['INDIVIDUAL', 'Individual']]} />
+              opcoes={[['TODOS', 'Todos'], ['INDIVIDUAL', 'Individual'], ['DESABILITADO', 'Desabilitado']]} />
           </div>
         </div>
         <p className="text-[11px] text-slate-400 mb-2">
-          Vale para a DRE (Resumo, DRE Gerencial, DRE Orçamentária, Análise de Resultado) e o Orçamento, sempre dentro das empresas marcadas acima. Todos = todos os centros; Individual = só os centros marcados.
+          Vale para a DRE (Resumo, DRE Gerencial, DRE Orçamentária, Análise de Resultado) e o Orçamento, sempre dentro das empresas marcadas acima. Todos = todos os centros; Individual = só os centros marcados; Desabilitado = não vê nenhum centro.
         </p>
         {acessos.crModo === 'INDIVIDUAL' && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 max-h-72 overflow-y-auto border border-slate-200 rounded-md p-1.5">

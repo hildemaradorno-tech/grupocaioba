@@ -91,6 +91,7 @@ export function AuthProvider({ children }) {
         supabase.from('permissoes_cr_usuario').select('cr_visual_id').eq('usuario_id', usuarioIdLido),
       ])
       if (e1 || e2) return null
+      if (u?.cr_modo === 'DESABILITADO') return new Set() // nenhum centro
       return u?.cr_modo === 'INDIVIDUAL' ? new Set((crs || []).map(r => r.cr_visual_id)) : null
     } catch { return null }
   }

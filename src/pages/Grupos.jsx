@@ -821,9 +821,16 @@ export default function Grupos() {
 
   const nomeTipo = (g) => tiposGrupo.find(t => t.id === g.tipo_id)?.nome || ''
   const nomeAgrupamento = (g) => agrupamentosEmpresa.find(a => a.id === g.agrupamento_empresa_id)?.nome_agrupamento || ''
+  // Busca também pelo usuário (nome, nome completo ou e-mail): mostra o grupo em que ele está
+  const termoBusca = busca.trim().toLowerCase()
+  const usuariosDaBusca = (g) => termoBusca
+    ? todosUsuarios.filter(u => u.grupo_id === g.id &&
+        `${u.nome || ''} ${u.nome_completo || ''} ${u.email || ''}`.toLowerCase().includes(termoBusca))
+    : []
   const gruposFiltrados = busca.trim()
     ? grupos.filter(g => {
         const termo = busca.toLowerCase()
+        if (usuariosDaBusca(g).length) return true
         const siglas = (siglasPorGrupo[g.id] || []).join(' ').toLowerCase()
         const tipo = g.is_admin ? 'administrador' : 'personalizado'
         const qtdUsuarios = String(todosUsuarios.filter(u => u.grupo_id === g.id).length)
@@ -894,7 +901,7 @@ export default function Grupos() {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             <input
               type="text"
-              placeholder="Buscar em todas as colunas..."
+              placeholder="Buscar grupo, coluna ou usuário..."
               value={busca}
               onChange={e => setBusca(e.target.value)}
               className="pl-8 pr-8 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 w-64"
@@ -939,7 +946,16 @@ export default function Grupos() {
               )}
               {gruposOrdenados.map(g => (
                 <tr key={g.id} className="hover:bg-slate-50">
-                  <td className="px-5 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{g.nome_grupo}</td>
+                  <td className="px-5 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">
+                    {g.nome_grupo}
+                    {usuariosDaBusca(g).map(u => (
+                      <div key={u.id} className="flex items-center gap-1 mt-0.5 text-[11px] font-normal text-blue-700">
+                        <Users className="h-3 w-3" /> {u.nome_completo || u.nome}
+                        <span className="text-slate-400">— {u.email}</span>
+                        {u.ativo === false && <span className="text-red-500">(inativo)</span>}
+                      </div>
+                    ))}
+                  </td>
                   <td className="px-5 py-3 text-sm text-slate-600 whitespace-nowrap">
                     {nomeAgrupamento(g) || <span className="text-slate-300">—</span>}
                   </td>
