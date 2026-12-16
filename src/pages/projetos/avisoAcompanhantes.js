@@ -50,6 +50,15 @@ export const perguntarAvisoTarefaConcluida = (tarefaId, deliberacao = null) => p
   salvo: 'A tarefa foi concluída',
 })
 
+// Mudança rápida de status (botão Iniciar, status na lista) — 16/12/2026. Mesmo e-mail "Tarefa atualizada" do formulário.
+const ROTULO_STATUS = { mapeado: 'Mapeado', programado: 'Programado', em_andamento: 'Em Andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }
+export const perguntarAvisoStatus = (tarefaId, de, para) => perguntarEEnviar({
+  caminho: `tarefas/${tarefaId}/avisar-acompanhantes`,
+  corpo: { alteracoes: [{ campo: 'Status', de: ROTULO_STATUS[de] || de || '', para: ROTULO_STATUS[para] || para || '' }] },
+  pergunta: para === 'em_andamento' ? 'Enviar e-mail de que a tarefa foi iniciada para quem acompanha?' : 'Enviar e-mail da mudança de status para quem acompanha a tarefa?',
+  salvo: 'O status foi salvo',
+})
+
 // Recebe quem acompanha qualquer tarefa do projeto (um e-mail por pessoa).
 export const perguntarAvisoProjetoConcluido = (projetoId) => perguntarEEnviar({
   caminho: `${projetoId}/avisar-conclusao`,

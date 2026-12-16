@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router-dom'
 import { CalendarDays, FileDown, FolderOpen, Users, CheckCircle2, PlayCircle, Activity, CheckCircle, AlertTriangle, Layers, Eye, PartyPopper } from 'lucide-react'
 import ProjetosNav from './ProjetosNav'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
-import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
+import { perguntarAvisoStatus, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import jsPDF from 'jspdf'
 import ComentariosTarefa from './ComentariosTarefa'
 import html2canvas from 'html2canvas'
@@ -165,7 +165,8 @@ export default function CalendarioProjetos() {
     try {
       await apiService.updateTarefa(tarefa.id, { status_kanban: 'em_andamento' })
       recarregarDados()
-    } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))) }
+    } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))); return }
+    await perguntarAvisoStatus(tarefa.id, tarefa.status_kanban, 'em_andamento')
   }
 
   const handleConcluirTarefa = async () => {

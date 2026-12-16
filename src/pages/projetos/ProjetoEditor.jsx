@@ -10,7 +10,7 @@ import TarefaFormModal from './TarefaFormModal'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
 import EditorTextoRico, { TextoFormatado } from './textoFormatado'
 import AprovacaoComentario from './AprovacaoComentario'
-import { perguntarAvisoDeliberacao, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
+import { perguntarAvisoStatus, perguntarAvisoDeliberacao, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import { confirmar } from '../../components/AvisoGlobal'
 
 const STATUS_PROJ = {
@@ -370,7 +370,8 @@ export default function ProjetoEditor() {
     try {
       await apiService.updateTarefa(t.id, { status_kanban: 'em_andamento' })
       setTarefas(prev => prev.map(x => x.id === t.id ? { ...x, status_kanban: 'em_andamento' } : x))
-    } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))) }
+    } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))); return }
+    await perguntarAvisoStatus(t.id, t.status_kanban, 'em_andamento')
   }
 
   const handleConcluirTarefa = async () => {

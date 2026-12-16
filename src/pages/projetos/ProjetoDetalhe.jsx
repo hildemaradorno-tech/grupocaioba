@@ -9,7 +9,7 @@ import TarefaFormModal from './TarefaFormModal'
 import DependenciaBadge from './DependenciaBadge'
 import DeliberacoesModal from './DeliberacoesModal'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
-import { perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
+import { perguntarAvisoStatus, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import ManifestacoesTab from './ManifestacoesTab'
 import IniciarFaseModal from './IniciarFaseModal'
 
@@ -294,7 +294,8 @@ const abrirModalMover = async (tarefa) => {
     try {
       await apiService.updateTarefa(tarefa.id, { status_kanban: 'em_andamento' })
       await loadData()
-    } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))) }
+    } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))); return }
+    await perguntarAvisoStatus(tarefa.id, tarefa.status_kanban, 'em_andamento')
   }
 
   const handleConcluirTarefa = async () => {
@@ -498,6 +499,8 @@ const abrirModalMover = async (tarefa) => {
   }
 
   const salvarStatus = async (id, novoStatus) => {
+    const anterior = tarefas.find(x => x.id === id)?.status_kanban
+    if (anterior === novoStatus) { setEditStatus(null); return }
     const concluiuAgora = novoStatus === 'concluido' && tarefas.find(x => x.id === id)?.status_kanban !== 'concluido'
     try {
       await apiService.updateTarefa(id, { status_kanban: novoStatus })
@@ -505,6 +508,7 @@ const abrirModalMover = async (tarefa) => {
     } catch (err) { alert('Erro ao salvar status: ' + (err.message || String(err))); return }
     finally { setEditStatus(null) }
     if (concluiuAgora) await perguntarAvisoTarefaConcluida(id)
+    else await perguntarAvisoStatus(id, anterior, novoStatus)
   }
 
   const salvarProgresso = async (id, valor) => {
