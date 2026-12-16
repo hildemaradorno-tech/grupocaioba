@@ -92,6 +92,10 @@ export default function ProjetoDetalhe() {
   const [modalExcluir, setModalExcluir] = useState(null)
   const [sortConfig, setSortConfig] = useState({ campo: 'etapa', dir: 'asc' })
   const [filtroStatusCard, setFiltroStatusCard] = useState(new Set())
+  // link dos e-mails de aviso (?tarefa=id): a lista abre mostrando só essa tarefa, até tirar o filtro (15/12/2026)
+  const [filtroTarefaId, setFiltroTarefaId] = useState(() => _searchParams.get('tarefa') || '')
+  useEffect(() => { setFiltroTarefaId(new URLSearchParams(search).get('tarefa') || '') }, [id, search])
+  const tirarFiltroTarefa = () => { setFiltroTarefaId(''); navigate(`/projetos/detalhe/${id}`, { replace: true }) }
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const [filtroResponsavel, setFiltroResponsavel] = useState('')
   const [filtroArea, setFiltroArea] = useState('')
@@ -357,6 +361,7 @@ const abrirModalMover = async (tarefa) => {
   // Filtros Avançados aplicados sem considerar seleção de card
   const tarefasFiltradas = (() => {
     let base = [...tarefas]
+    if (filtroTarefaId)    base = base.filter(t => t.id === filtroTarefaId)
     if (filtroResponsavel) base = base.filter(t => t.responsavel_nome === filtroResponsavel)
     if (filtroArea)        base = base.filter(t => t.area_nome === filtroArea)
     if (filtroSistema)     base = base.filter(t => t.sistema_nome === filtroSistema)
@@ -712,13 +717,14 @@ const abrirModalMover = async (tarefa) => {
       {/* BARRA FILTROS + NOVA TAREFA */}
       {(() => {
         const filterCount = [filtroResponsavel, filtroArea, filtroSistema, filtroFase, filtroUnidade].filter(Boolean).length
-          + ((filtroDataTermIni || filtroDataTermFim) ? 1 : 0) + (filtroBusca.trim() ? 1 : 0)
+          + ((filtroDataTermIni || filtroDataTermFim) ? 1 : 0) + (filtroBusca.trim() ? 1 : 0) + (filtroTarefaId ? 1 : 0)
         return (
           <div className="flex items-start justify-end gap-2">
             <div className="flex flex-col items-end gap-1.5">
               {filterCount > 0 && (
                 <div className="flex items-center gap-1.5 flex-wrap justify-end">
                   {[
+                    filtroTarefaId && { key: 'tarefa', text: `Só a tarefa do e-mail: ${textoPlano(tarefas.find(t => t.id === filtroTarefaId)?.nome || '…')}`, clear: tirarFiltroTarefa },
                     filtroResponsavel && { key: 'resp', text: `Resp.: ${filtroResponsavel}`, clear: () => setFiltroResponsavel('') },
                     filtroArea        && { key: 'area', text: `Área: ${filtroArea}`,          clear: () => setFiltroArea('') },
                     filtroSistema     && { key: 'sist', text: `Sistema: ${filtroSistema}`,    clear: () => setFiltroSistema('') },
@@ -737,7 +743,7 @@ const abrirModalMover = async (tarefa) => {
                     </span>
                   ))}
                   <button
-                    onClick={() => { setFiltroResponsavel(''); setFiltroArea(''); setFiltroSistema(''); setFiltroFase(''); setFiltroUnidade(''); setFiltroDataTermIni(''); setFiltroDataTermFim(''); setFiltroBusca('') }}
+                    onClick={() => { setFiltroResponsavel(''); setFiltroArea(''); setFiltroSistema(''); setFiltroFase(''); setFiltroUnidade(''); setFiltroDataTermIni(''); setFiltroDataTermFim(''); setFiltroBusca(''); if (filtroTarefaId) tirarFiltroTarefa() }}
                     className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-red-500 hover:bg-red-50 border border-red-200 transition-colors shrink-0"
                   >
                     <RotateCcw className="h-3 w-3" /> Limpar tudo

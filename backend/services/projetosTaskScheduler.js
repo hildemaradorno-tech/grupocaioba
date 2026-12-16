@@ -80,7 +80,7 @@ function htmlDeliberacoes(delibs) {
 }
 
 export function htmlNotificacao({ aviso, tarefa, projeto, deliberacoes = [] }) {
-  const link = `${FRONTEND_URL}/projetos/detalhe/${tarefa.projeto_id}`
+  const link = `${FRONTEND_URL}/projetos/detalhe/${tarefa.projeto_id}?tarefa=${tarefa.id}` // abre só esta tarefa
   return `
     <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
       <div style="background:${aviso.cor};color:#fff;padding:16px 24px;border-radius:8px 8px 0 0">
@@ -259,7 +259,7 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null, 
     const atraso = diasAte(t.data_fim, hoje)
     return `<tr>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0">${t.proj_projetos?.nome || '—'}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0"><a href="${FRONTEND_URL}/projetos/detalhe/${t.projeto_id}" style="color:#1e293b">${textoPlano(t.nome)}</a></td>
+      <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0"><a href="${FRONTEND_URL}/projetos/detalhe/${t.projeto_id}?tarefa=${t.id}" style="color:#1e293b">${textoPlano(t.nome)}</a></td>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap">${fmtData(t.data_fim)}</td>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap;color:${cor};font-weight:600">${atraso > 0 ? `${atraso} dia(s) de atraso` : 'vence hoje'}</td>
     </tr>`

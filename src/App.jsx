@@ -163,9 +163,9 @@ function ProtectedRoute({ children }) {
     </div>
   )
   if (!user) {
-    // Link do e-mail de aprovação de comentário: depois do login, volta para a página da aprovação
-    if (window.location.pathname.startsWith('/projetos/aprovar-comentario/')) {
-      try { sessionStorage.setItem('voltarAposLogin', window.location.pathname) } catch { /* sem storage */ }
+    // Links dos e-mails de Projetos (aprovação de comentário, tarefa do aviso): depois do login, volta para o link
+    if (/^\/projetos\/(aprovar-comentario|detalhe)\//.test(window.location.pathname)) {
+      try { sessionStorage.setItem('voltarAposLogin', window.location.pathname + window.location.search) } catch { /* sem storage */ }
     }
     return <Navigate to="/login" replace />
   }

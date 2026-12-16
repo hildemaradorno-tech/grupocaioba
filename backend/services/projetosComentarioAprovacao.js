@@ -188,7 +188,7 @@ export async function responderAprovacao({ comentarioId, aprovado, motivo, usuar
   const emails = [...new Set(lista.filter(Boolean).map(e => e.toLowerCase()))]
   const titulo = aprovado ? '✅ Comentário aprovado' : '❌ Comentário não aprovado'
   const cor = aprovado ? '#16a34a' : '#dc2626'
-  const link = `${PORTAL_URL}/projetos/detalhe/${c.proj_tarefas?.projeto_id || ''}`
+  const link = `${PORTAL_URL}/projetos/detalhe/${c.proj_tarefas?.projeto_id || ''}?tarefa=${c.tarefa_id}` // abre só esta tarefa
   const html = moldura(cor, titulo, `
     <p style="margin:0 0 8px"><strong>${aprovado ? 'Aprovado' : 'Não aprovado'} por:</strong> ${esc(respondidaPor)}</p>
     <p style="margin:0 0 8px"><strong>Data e hora:</strong> ${esc(dataHoraBr(agora))}</p>

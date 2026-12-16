@@ -174,7 +174,7 @@ export async function avisarAcompanhantes({ tarefaId, alteracoes = [], nova = fa
   const rotuloAutor = concluida ? 'Concluída' : deliberacao ? 'Incluída' : nova ? 'Criada' : 'Alterada'
   const projeto = t.proj_projetos
   const nomeTarefa = textoPlano(t.nome)
-  const link = `${PORTAL_URL}/projetos/detalhe/${t.projeto_id}`
+  const link = `${PORTAL_URL}/projetos/detalhe/${t.projeto_id}?tarefa=${t.id}` // abre só esta tarefa
   const linhas = (alteracoes || []).slice(0, 30).map(a => `
     <tr>
       <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;color:#64748b;white-space:nowrap">${esc(a.campo)}</td>
