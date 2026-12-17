@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle, ClipboardList, Settings, FileSpreadsheet, FileText } from 'lucide-react'
+import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle, ClipboardList, Settings, FileSpreadsheet, FileText, Download, X, Plus } from 'lucide-react'
 import logoCaioba from '../../../assets/logo-grupo.png'
 import { Link } from 'react-router-dom'
 import { apiService } from '../../../services/api'
@@ -49,8 +49,16 @@ export default function DreGerencial() {
     ['analise', 'Exportar Análise de Resultado', 'PDF', FileText, 'text-red-600', '/analise']]
     .filter(m => hasPermission(MENU + m[5]) && hasActionOrDefault(MENU + m[5], 'exportar'))
   const canExportar = modelosExportar.length > 0
+  // Orçamento (aba): exportar no modelo da tela e Incluir Conta — ações do próprio Orçamento (acoesOrc)
+  const canExpOrc = hasPermission('gestao/orcamentos') && hasActionOrDefault('gestao/orcamentos', 'exportar')
+  const canIncOrc = hasPermission('gestao/orcamentos') && hasActionOrDefault('gestao/orcamentos', 'incluir')
+  const acoesOrc = useRef(null)
+  const [exportandoOrc, setExportandoOrc] = useState(false)
+  const [erroOrc, setErroOrc] = useState(null)
+  const [sinalIncluir, setSinalIncluir] = useState(0) // engrenagem › Incluir conta no orçamento
   const [menuEngrenagem, setMenuEngrenagem] = useState(false)
   const [exportarAberto, setExportarAberto] = useState(false) // false | 'gerencial' | 'orcamentaria' | 'analise'
+  const [escolherExportar, setEscolherExportar] = useState(false) // janela com os modelos de exportação
 
   // Abre na aba do link (?aba=planejamento) ou na primeira liberada no grupo de acesso.
   const [aba, setAba] = useState(() => {
@@ -63,6 +71,15 @@ export default function DreGerencial() {
   const empresas = useMemo(() => isAdminEfetivo ? empresasTodas
     : empresasTodas.filter(e => e.empresa_visual || empresasPermitidasEfetivas?.has(e.id)), [empresasTodas, isAdminEfetivo, empresasPermitidasEfetivas])
   const [empresaIds, setEmpresaIds] = useState([]) // vazio = todas
+  // Usuário com uma empresa só ou com empresas de um agrupamento só: já abre com elas selecionadas no seletor.
+  const preSelecionou = useRef(false)
+  useEffect(() => {
+    if (preSelecionou.current || isAdminEfetivo || empresaIds.length) return
+    const reais = empresas.filter(e => !e.empresa_visual)
+    if (!reais.length) return
+    preSelecionou.current = true
+    if (new Set(reais.map(e => e.agrupamento_nome || '')).size === 1) setEmpresaIds(reais.map(e => e.id))
+  }, [empresas, isAdminEfetivo]) // eslint-disable-line react-hooks/exhaustive-deps
   // Abre de janeiro até o mês anterior (em janeiro, o ano todo anterior).
   const [de, setDe] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-01` })
   const [ate, setAte] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}` })
@@ -239,13 +256,8 @@ export default function DreGerencial() {
     if (aba === 'planejamento' && nova !== 'planejamento' && orcamentoAlterado.current) { orcamentoAlterado.current = false; CACHE.clear(); carregar(true) }
     setAba(nova)
   }
-  const abaAtual = (() => {
-    const a = ABAS.find(x => x.id === aba)
-    if (modoDre !== 'centro') return a
-    if (aba === 'dre') return { ...a, titulo: 'DRE GERENCIAL - POR CENTRO DE RESULTADO' }
-    if (aba === 'orcado') return { ...a, titulo: 'DRE ORÇAMENTÁRIA - POR CENTRO DE RESULTADO' }
-    return a
-  })()
+  // Título igual nos dois modos (Por conta / Por centro de resultado) — 17/12/2026
+  const abaAtual = ABAS.find(x => x.id === aba)
   const empresaPorId = useMemo(() => Object.fromEntries(empresas.map(e => [e.id, e])), [empresas])
   // Aviso: somas do Razão que não entram na DRE (conta fora do Plano de Contas ou sem Cód. Grupo DRE).
   // Usuário restrito por centro não vê os avisos de cadastro (são do Razão inteiro da empresa).
@@ -287,8 +299,8 @@ export default function DreGerencial() {
                   <RefreshCw className={`h-4 w-4 ${leitura?.rodando ? 'animate-spin' : ''}`} />
                 </button>
               )}
-              {/* Engrenagem da DRE (depois do Atualizar): Exportar Excel. Na aba Planejamento fica a engrenagem dele. */}
-              {aba !== 'planejamento' && canExportar && (
+              {/* Engrenagem da DRE (depois do Atualizar), em todas as abas: Exportar (+ Incluir Conta na aba Orçamento) */}
+              {(canExportar || canExpOrc || canIncOrc) && (
                 <div className="relative">
                   <button type="button" onClick={() => setMenuEngrenagem(v => !v)} title="Ações" aria-label="Ações"
                     className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
@@ -297,13 +309,23 @@ export default function DreGerencial() {
                   {menuEngrenagem && (
                     <>
                       <div className="fixed inset-0 z-30" onClick={() => setMenuEngrenagem(false)} />
-                      <div className="absolute right-0 mt-1 z-40 w-72 bg-white border border-slate-200 rounded-lg shadow-lg p-1">
-                        {modelosExportar.map(([m, rot, tipo, Ic, cor]) => (
-                          <button key={m} type="button" onClick={() => { setMenuEngrenagem(false); setExportarAberto(m) }} disabled={!dados}
-                            className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">
-                            <Ic className={`h-3.5 w-3.5 ${cor}`} /> {rot} <span className="ml-auto text-[10px] font-normal text-slate-400">{tipo}</span>
+                      <div className="absolute right-0 mt-1 z-40 min-w-[13rem] bg-white border border-slate-200 rounded-lg shadow-lg p-1">
+                        {/* Exportar: abre a janela com os modelos liberados */}
+                        {(canExportar || canExpOrc) && (
+                          <button type="button" onClick={() => { setMenuEngrenagem(false); setErroOrc(null); setEscolherExportar(true) }}
+                            className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            <Download className="h-3.5 w-3.5 text-[#1a4d8f]" /> Exportar
                           </button>
-                        ))}
+                        )}
+                        {/* Incluir conta no orçamento (todas as abas): vai para a aba Orçamento e abre a janela */}
+                        {canIncOrc && (
+                          <button type="button" disabled={empresaIds.length !== 1}
+                            title={empresaIds.length === 1 ? undefined : 'Selecione uma única empresa'}
+                            onClick={() => { setMenuEngrenagem(false); trocarAba('planejamento'); setSinalIncluir(n => n + 1) }}
+                            className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap">
+                            <Plus className="h-3.5 w-3.5 text-[#1a4d8f]" /> Incluir conta no orçamento
+                          </button>
+                        )}
                       </div>
                     </>
                   )}
@@ -353,7 +375,7 @@ export default function DreGerencial() {
       {/* Planejamento: fica montado depois de aberto (não perde valores digitados ao trocar de aba). */}
       {planejamentoAberto && (
         <div className={aba === 'planejamento' ? '' : 'hidden'}>
-          <Orcamentos embutido empresaIdsExt={idsEfetivos} slotCabecalho={slotPlan} slotAcoes={slotAcoes} onAlterou={() => { orcamentoAlterado.current = true }} />
+          <Orcamentos embutido empresaIdsExt={idsEfetivos} slotCabecalho={slotPlan} slotAcoes={slotAcoes} acoesRef={acoesOrc} sinalIncluir={sinalIncluir} onAlterou={() => { orcamentoAlterado.current = true }} />
         </div>
       )}
 
@@ -517,10 +539,49 @@ export default function DreGerencial() {
       )}
       </div>
 
+      {/* Janela "Exportar": escolhe o arquivo a baixar (só os modelos liberados no Grupo de Acessos) */}
+      {escolherExportar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setEscolherExportar(false)}>
+          <div className="w-full max-w-md bg-white rounded-lg shadow-xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2"><Download className="h-4 w-4 text-[#1a4d8f]" /> Exportar</h3>
+              <button type="button" onClick={() => setEscolherExportar(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500" aria-label="Fechar"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-3 space-y-2">
+              <p className="text-[11px] text-slate-500 px-1">Escolha o arquivo que deseja baixar:</p>
+              {modelosExportar.map(([m, rot, tipo, Ic, cor]) => (
+                <button key={m} type="button" disabled={!dados} onClick={() => { setEscolherExportar(false); setExportarAberto(m) }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50">
+                  <Ic className={`h-4 w-4 ${cor}`} /> {rot}
+                  <span className="ml-auto text-[10px] font-normal text-slate-400">{tipo}</span>
+                </button>
+              ))}
+              {/* Orçamento no modelo que está na tela (só na aba Orçamento) */}
+              {aba === 'planejamento' && canExpOrc && (
+                <button type="button" disabled={!acoesOrc.current?.exportar || exportandoOrc}
+                  title={acoesOrc.current?.exportar ? 'Baixa exatamente o que está na tela: filtros, linhas abertas, Modo conta orçada e Somente meta' : 'Aguarde os valores carregarem'}
+                  onClick={async () => {
+                    setExportandoOrc(true)
+                    try { await acoesOrc.current?.exportar?.(); setEscolherExportar(false) }
+                    catch (err) { setErroOrc('Erro ao exportar o Orçamento: ' + (err.message || String(err))) }
+                    finally { setExportandoOrc(false) }
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50">
+                  {exportandoOrc ? <Loader2 className="h-4 w-4 animate-spin text-emerald-600" /> : <FileSpreadsheet className="h-4 w-4 text-emerald-600" />} Exportar Orçamento (modelo da tela)
+                  <span className="ml-auto text-[10px] font-normal text-slate-400">Excel</span>
+                </button>
+              )}
+              {aba !== 'planejamento' && canExpOrc && <p className="text-[10px] text-slate-400 px-1">O Orçamento é exportado na aba ORÇAMENTO, no modelo que estiver na tela.</p>}
+              {erroOrc && <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{erroOrc}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
       {exportarAberto && base && (
         <ExportarExcelModal modelo={exportarAberto} empresaIds={idsEfetivos} deInicial={de} ateInicial={ate} dadosTela={dados} base={base}
           visualPorId={visualPorId} nomeEmpresa={(id) => nomeEmpresa(empresaPorId[id])} rotuloCentro={rotuloCentro} centrosPermitidos={centrosPermitidos}
-          nomeEmpresas={idsEfetivos.length === 1 ? nomeEmpresa(empresaPorId[idsEfetivos[0]]) : empresaIds.length ? `${idsEfetivos.length} empresas` : 'Grupo Caiobá'}
+          nomeEmpresas={idsEfetivos.length === 1 ? nomeEmpresa(empresaPorId[idsEfetivos[0]]) : empresaIds.length || !isAdminEfetivo ? `${idsEfetivos.length} empresas` : 'Grupo Caiobá'}
           onClose={() => setExportarAberto(false)} />
       )}
 

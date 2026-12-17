@@ -73,6 +73,16 @@ router.post('/geracao-campanhas/gerar', requireMenu('bi/agendamento-servicos/ger
   if (referencia < hojeMs) {
     return res.status(400).json({ error: 'A data da campanha não pode ser anterior a hoje.' })
   }
+  // Campanha pendente (17/12/2026): geração de outra data, de hoje em diante, que o robô ainda não executou (sem arquivo
+  // RCR038 com essa data) bloqueia a nova — o arquivo do robô é um só e a pendente seria trocada antes de rodar.
+  const { data: futuras, error: erroFut } = await getSupabaseAdmin().from('bi_agendamento_geracoes')
+    .select('id, data_campanha, gerado_em, gerado_por, agendador_funcionario').gte('data_campanha', hojeMs).neq('data_campanha', referencia)
+  if (erroFut) return res.status(500).json({ error: `Não foi possível verificar as campanhas pendentes: ${erroFut.message}` })
+  if (futuras?.length) {
+    const executadas = new Set((await getCampanhasCrm()).arquivos.map(a => a.data).filter(Boolean))
+    const pendente = futuras.filter(g => !executadas.has(g.data_campanha)).sort((a, b) => a.data_campanha.localeCompare(b.data_campanha))[0]
+    if (pendente) return res.status(409).json({ error: 'pendente', pendente })
+  }
   // Uma geração por data da campanha (pedido do usuário, 09/12/2026): se já existe, só segue com sobrescrever = true
   // (a tela pergunta antes). Conferido ANTES de gravar o arquivo, para não trocar o Excel sem confirmação.
   const db = getSupabaseAdmin()

@@ -389,6 +389,13 @@ ${COL_AGEND}`,
     filtros: `${REGRAS_CAMPANHA}\n${REGRAS_AGENDADO}`,
     colunas: `${COL_CAMPANHA}\n${COL_AGEND_CAMPANHA}`,
   },
+  taxaEncerrados: {
+    objetivo: 'Medir quanto dos contatos gerados nas campanhas já foi trabalhado e encerrado sem agendamento.',
+    fonte: `${ARQ_CAMPANHA}\n${ARQ_AGEND}\n${ARQ_CONTATO}`,
+    calculo: `Contatos encerrados ÷ Contatos gerados × 100. Contatos encerrados = contatos não agendados (ROF037) cujo atendimento tem, no RCR017, motivo de encerramento, venda perdida ou um contato ativo com "Serviços:" — o mesmo número do card Contatos encerrados.\n${META}`,
+    filtros: `${REGRAS_CAMPANHA}\n${REGRAS_AGENDADO}\n${REGRAS_CONTATO}`,
+    colunas: `${COL_CAMPANHA}\n${COL_AGEND_CAMPANHA}\n${COL_CONTATO}`,
+  },
   taxaConversao: {
     objetivo: 'Medir quanto dos agendamentos das campanhas compareceu (abriu O.S.).',
     fonte: `${ARQ_CAMPANHA}\n${ARQ_AGEND}`,
@@ -597,6 +604,7 @@ const TABELA_PASSAGENS = {
 // 26/11/2026). Fontes, regras, filtros e colunas ficam nos cards e tabelas.
 export const CALCULO_INDICADOR = {
   taxaAgendamento: 'Card Contatos agendados ÷ card Contatos gerados × 100.',
+  taxaEncerrados: 'Card Contatos encerrados ÷ card Contatos gerados × 100.',
   taxaConversao: 'Agendamentos comparecidos (quadro Contatos agendados) ÷ card Contatos agendados × 100.',
   taxaNoShow: 'Agendamentos não comparecidos (No-show) (quadro Contatos agendados) ÷ card Contatos agendados × 100. Quanto menor, melhor.',
   agTaxaConversao: 'Card Agendamentos comparecidos ÷ card Agendamentos realizados × 100.',
@@ -613,6 +621,7 @@ export const CALCULO_INDICADOR = {
 export const MANUAL_ABAS_CARDS = [
   ['Aba Por Campanhas', [
     ['Indicador — Taxa de Agendamento', 'taxaAgendamento'],
+    ['Indicador — Taxa de Contatos Encerrados', 'taxaEncerrados'],
     ['Indicador — Taxa de Conversão', 'taxaConversao'],
     ['Indicador — Taxa de No-show', 'taxaNoShow'],
     ['Card — Campanhas geradas', 'campanhas'],

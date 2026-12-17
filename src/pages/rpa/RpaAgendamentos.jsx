@@ -511,7 +511,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     if (s.has(chave)) s.delete(chave); else s.add(chave)
     return s
   })
-  const [docProcesso, setDocProcesso] = useState({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
+  const [docProcesso, setDocProcesso] = useState({ video_url: '', tipo_processo: '', tempo_humano_min: '', data_inicio: '', objetivo: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
   const [criandoProcessoHeader, setCriandoProcessoHeader] = useState(false)
   const [procEditId, setProcEditId] = useState(null)
   const [modalExcluirProcAberto, setModalExcluirProcAberto] = useState(false)
@@ -812,7 +812,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     setNovoProcessoRpaVincIdHeader('')
     setNovoProcessoTempoHeader(15)
     setNovoProcessoAtivoHeader(true)
-    setDocProcesso({ video_url: '', tipo_processo: '', tempo_humano_min: '', objetivo: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
+    setDocProcesso({ video_url: '', tipo_processo: '', tempo_humano_min: '', data_inicio: '', objetivo: '', relatorios_extraidos: '', local_fonte: '', arquivos_extraidos: [] })
     setErroProcessoHeader(null)
     setModalNovoProcessoAberto(true)
   }
@@ -826,7 +826,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
     setNovoProcessoRpaVincIdHeader(p.rpa_vinculado_id || '')
     setNovoProcessoTempoHeader(p.tempo_atualizacao_min ?? 15)
     setNovoProcessoAtivoHeader(p.ativo)
-    setDocProcesso({ video_url: p.video_url || '', arquivos_extraidos: arquivosDoProcesso(p), tempo_humano_min: p.tempo_humano_min ?? '', tipo_processo: p.tipo_processo || '', objetivo: p.objetivo || '', relatorios_extraidos: p.relatorios_extraidos || '', local_fonte: p.local_fonte || '' })
+    setDocProcesso({ video_url: p.video_url || '', arquivos_extraidos: arquivosDoProcesso(p), tempo_humano_min: p.tempo_humano_min ?? '', data_inicio: p.data_inicio || '', tipo_processo: p.tipo_processo || '', objetivo: p.objetivo || '', relatorios_extraidos: p.relatorios_extraidos || '', local_fonte: p.local_fonte || '' })
     setErroProcessoHeader(null)
     setModalNovoProcessoAberto(true)
   }
@@ -2162,7 +2162,7 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                   />
                 </div>
                 {/* Setor, Tipo e Tempo médio na mesma linha (18/11/2026) */}
-                <div className={`grid ${sistema ? 'grid-cols-4' : 'grid-cols-5'} gap-3 items-start`}>
+                <div className={`grid ${sistema ? 'grid-cols-5' : 'grid-cols-6'} gap-3 items-start`}>
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Setor</label>
                   <select
@@ -2222,6 +2222,18 @@ export default function RpaAgendamentos({ acoesDireita = null, slotAcoes = null,
                     onChange={e => setDocProcesso(d => ({ ...d, tempo_humano_min: e.target.value }))}
                     placeholder="Ex.: 60"
                     title="Quanto tempo uma pessoa levaria para fazer à mão uma execução deste processo"
+                    className="w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+                {/* Início do robô (17/12/2026): antes desta data o Monitor Robert não mostra "Não executado".
+                    Opcional: em branco, o monitor usa a data do primeiro log do robô. */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide whitespace-nowrap" title="Opcional. Em branco, o Monitor Robert usa a data do primeiro log do robô. Antes desta data os horários não contam como Não executado.">Início do Robô</label>
+                  <input
+                    type="date"
+                    value={docProcesso.data_inicio || ''}
+                    onChange={e => setDocProcesso(d => ({ ...d, data_inicio: e.target.value }))}
+                    title="Opcional — em branco, vale a data do primeiro log do robô"
                     className="w-full text-xs p-2 border border-slate-200 rounded-md font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
                 </div>

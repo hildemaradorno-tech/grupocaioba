@@ -7,8 +7,9 @@ import { useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   Bot, Users, RefreshCw, CheckCircle2, XCircle, Clock, AlertTriangle, Timer, Activity, FileText, X, CalendarClock,
-  ListChecks, LayoutDashboard, Bug, CalendarX2, BarChart2, ClipboardList, ExternalLink,
+  ListChecks, LayoutDashboard, Bug, CalendarX2, BarChart2, ClipboardList, ExternalLink, Presentation,
 } from 'lucide-react'
+import ApresentacaoRobert from './ApresentacaoRobert'
 import { useAuth } from '../../context/AuthContext'
 import RpaAgendamentos from '../rpa/RpaAgendamentos'
 import logoRobert from '../../assets/logo-robert.jpg'
@@ -21,6 +22,8 @@ const ABAS = [
   // Execuções e Agenda × Execução viraram uma aba só (21/11/2026)
   ['execucoes', 'Execuções', ListChecks],
   ['erros', 'Erros', Bug],
+  // Apresentação do Robert em slides, com os números do período do filtro (17/12/2026)
+  ['apresentacao', 'Apresentação', Presentation],
 ]
 // Abas do Controle (antes um seletor de ícones Dashboard | Controle) — 21/11/2026: tudo numa fileira só de abas
 const ABAS_CONTROLE = [
@@ -38,6 +41,29 @@ const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 const chaveSetor = (s) => normalizar(s).replace(/[^A-Z0-9]/g, '')
 // Chave de ligação: sem "PROCESSO <nº> -/:" no começo e sem pontuação/espaços
 const chaveLigacao = (s) => normalizar(s).replace(/^PROCESSO\s*\d*\s*[-:–.]?\s*/, '').replace(/[^A-Z0-9]/g, '')
+// Causa provável do erro (17/12/2026): estimada pelo texto do erro do log do Robert. É uma pista, não certeza.
+// Ordem importa: "browser fechado" e "page.goto: Timeout" também têm "Timeout ... exceeded".
+const CAUSAS_ERRO = [
+  { chave: 'equipamento', rotulo: 'Equipamento', cor: 'bg-violet-100 text-violet-700',
+    re: /screen is not available|desktop is accessible|ModuleNotFoundError|No module named|browser has been closed|Target page, context or browser|out of memory|no space left/i,
+    explica: 'Problema na máquina onde o robô roda: tela bloqueada ou sessão do Windows inativa, navegador fechado no meio da execução ou programa/biblioteca faltando no computador.' },
+  { chave: 'internet', rotulo: 'Internet / site fora', cor: 'bg-amber-100 text-amber-700',
+    re: /net::ERR_|ERR_NAME_NOT_RESOLVED|ECONNRESET|ETIMEDOUT|ECONNREFUSED|getaddrinfo|page\.goto: Timeout|Status HTTP|Download timeout/i,
+    explica: 'O robô não conseguiu falar com o site: internet caiu, endereço não encontrado, site fora do ar ou download que não terminou a tempo.' },
+  { chave: 'robo', rotulo: 'Robô (automação)', cor: 'bg-red-100 text-red-700',
+    // "Imagem não encontrada" saiu daqui para Sistema (17/12/2026, decisão do usuário): fica só passo escrito errado
+    re: /not a valid XPath|SyntaxError/i,
+    explica: 'Um passo da automação está escrito errado (ex.: caminho do elemento inválido). Precisa de ajuste no robô.' },
+  { chave: 'sistema', rotulo: 'Sistema lento / tela mudou', cor: 'bg-sky-100 text-sky-700',
+    re: /FindFailed|find the image|wait for the image|Timeout \d+ms exceeded|waitForSelector|locator\.|frame\.|not attached to the DOM/i,
+    explica: 'O sistema (Dealer.net, MicroWork, Pégasus...) demorou a responder ou a tela mudou, e o botão, campo ou imagem que o robô esperava não apareceu a tempo. Se repetir sempre no mesmo passo, pode ser preciso atualizar a imagem de referência do robô.' },
+]
+const CAUSA_OUTRA = { chave: 'outra', rotulo: 'Não identificada', cor: 'bg-slate-100 text-slate-600', explica: 'O texto do erro não indica a causa. Abra o log para ver os detalhes.' }
+const causaErro = (texto) => CAUSAS_ERRO.find(c => c.re.test(texto || '')) || CAUSA_OUTRA
+function CausaErro({ texto }) {
+  const c = causaErro(texto)
+  return <span title={`Causa provável (pelo texto do erro): ${c.explica}`} className={`inline-block px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap cursor-help ${c.cor}`}>{c.rotulo}</span>
+}
 // Número do processo no começo do nome ("PROCESSO 8: ..." → "8"); null se não tiver
 const numeroProcesso = (s) => { const r = normalizar(s).match(/^PROCESSO\s*0*(\d+)/); return r ? r[1] : null }
 // Exibição padronizada em MAIÚSCULAS (21/11/2026); a ligação log × cadastro usa normalizar(), não isto
@@ -304,11 +330,18 @@ export default function BiRpaExecucoes({ sistema = null }) {
     const agoraMin = Math.round(agora.getTime() / 60000)
     const slots = []
     const usadas = new Set()
+    // Início do robô (17/12/2026): data do cadastro; em branco, a do 1º log do processo; nunca rodou = só a partir
+    // de hoje. Antes dela não há horário a cobrar (o robô ainda não existia) → nada de "Não executado".
+    const primeiroLog = new Map()
+    todas.forEach(e => { const k = chaveRobo(e.robo); const d = e.inicio.slice(0, 10); if (!primeiroLog.has(k) || d < primeiroLog.get(k)) primeiroLog.set(k, d) })
+    const hojeIso = isoDia(agora)
+    const inicioDe = new Map(agenda.map(p => [p.id, p.data_inicio || primeiroLog.get(normalizar(p.nome)) || hojeIso]))
     for (let d = new Date(`${inicioCalc}T12:00:00`); isoDia(d) <= fimFaixa; d = new Date(d.getTime() + 86400000)) {
       const dia = isoDia(d)
       const ds = diaSemana(dia)
       for (const p of agenda) {
         if (!p.ativo) continue
+        if (dia < inicioDe.get(p.id)) continue
         const horas = [...new Set(p.horarios.filter(h => h.dia_semana === ds).map(h => h.hora))].sort()
         if (!horas.length) continue
         const nomeN = normalizar(p.nome)
@@ -331,6 +364,18 @@ export default function BiRpaExecucoes({ sistema = null }) {
           depois.filter(e => e.inicio <= suc.inicio).forEach(e => { sl.execs.push(e); usadas.add(e) })
           sl.execs.sort((a, b) => a.inicio.localeCompare(b.inicio))
           sl.rodouDepois = true
+        })
+        // Outro horário (17/12/2026): horário já vencido sem nenhuma execução, mas o processo rodou no mesmo dia
+        // em outro horário (ex.: horário trocado no cadastro e o robô ainda no antigo) → conta a execução mais próxima
+        meus.forEach(sl => {
+          if (sl.execs.length) return
+          const slotMin = minutosDe(`${dia}T${sl.hora}:00`)
+          if (agoraMin <= slotMin + ESPERA_MIN) return
+          const livres = execsDia.filter(e => !usadas.has(e))
+          if (!livres.length) return
+          const perto = livres.reduce((b, e) => (Math.abs(minutosDe(e.inicio) - slotMin) < Math.abs(minutosDe(b.inicio) - slotMin) ? e : b))
+          sl.execs.push(perto); usadas.add(perto)
+          sl.outroHorario = true
         })
         for (const s of meus) {
           const slotMin = minutosDe(`${dia}T${s.hora}:00`)
@@ -384,27 +429,34 @@ export default function BiRpaExecucoes({ sistema = null }) {
 
   const porDia = useMemo(() => {
     const m = new Map()
-    for (let d = new Date(`${gIni}T12:00:00`); isoDia(d) <= gFim; d = new Date(d.getTime() + 86400000)) m.set(isoDia(d), { dia: fmtDia(isoDia(d)), Sucesso: 0, Erro: 0, 'Não executado': 0 })
+    for (let d = new Date(`${gIni}T12:00:00`); isoDia(d) <= gFim; d = new Date(d.getTime() + 86400000)) m.set(isoDia(d), { iso: isoDia(d), dia: fmtDia(isoDia(d)), Sucesso: 0, Erro: 0, 'Não executado': 0 })
     execsG.forEach(e => { const r = m.get(e.inicio.slice(0, 10)); if (r) r[e.status === 'Sucesso' ? 'Sucesso' : 'Erro']++ })
     slotsG.forEach(s => { if (s.status === 'Não executado') { const r = m.get(s.dia); if (r) r['Não executado']++ } })
     return [...m.values()]
   }, [execsG, slotsG, gIni, gFim])
 
+  // Dia clicado no gráfico (17/12/2026): a Situação por processos passa a mostrar só esse dia; null = período do gráfico
+  const [diaSel, setDiaSel] = useState(null)
+  const diaTabela = diaSel && diaSel >= gIni && diaSel <= gFim ? diaSel : null
+  // Trocou o De/até à mão para outro período → a tabela volta ao período do gráfico
+  useEffect(() => { if (diaSel && (ini !== diaSel || fim !== diaSel)) setDiaSel(null) }, [ini, fim, diaSel])
   const porRobo = useMemo(() => {
+    const execsG_ = diaTabela ? execsG.filter(e => e.inicio.slice(0, 10) === diaTabela) : execsG
+    const slotsG_ = diaTabela ? slotsG.filter(s => s.dia === diaTabela) : slotsG
     const m = new Map()
     const linha = (nome, setorNome, processo) => {
       const k = chaveRobo(nome)
       if (!m.has(k)) m.set(k, { nome, setor: setorNome, processo, execs: [], naoExec: 0, slots: 0 })
       return m.get(k)
     }
-    execsG.forEach(e => linha(e.processo?.nome || e.robo, e.processo?.setor || e.pasta, e.processo).execs.push(e))
-    slotsG.forEach(s => { if (s.status === 'Aguardando') return; const l = linha(s.processo.nome, s.processo.setor, s.processo); l.slots++; if (s.status === 'Não executado') l.naoExec++ })
+    execsG_.forEach(e => linha(e.processo?.nome || e.robo, e.processo?.setor || e.pasta, e.processo).execs.push(e))
+    slotsG_.forEach(s => { if (s.status === 'Aguardando') return; const l = linha(s.processo.nome, s.processo.setor, s.processo); l.slots++; if (s.status === 'Não executado') l.naoExec++ })
     return [...m.values()].map(l => {
       const ord = [...l.execs].sort((a, b) => b.inicio.localeCompare(a.inicio))
       const suc = l.execs.filter(e => e.status === 'Sucesso').length
       return { ...l, ultima: ord[0] || null, suc, err: l.execs.length - suc, media: l.execs.length ? l.execs.reduce((s, e) => s + e.duracao_seg, 0) / l.execs.length : null }
     }).sort((a, b) => (b.ultima?.status === 'Erro') - (a.ultima?.status === 'Erro') || b.naoExec - a.naoExec || b.err - a.err || a.nome.localeCompare(b.nome))
-  }, [execsG, slotsG])
+  }, [execsG, slotsG, diaTabela])
 
   // Aba Execuções × Agenda: um horário agendado por linha (com a execução que contou para ele) + as execuções que
   // rodaram fora da agenda. Mais recente primeiro.
@@ -413,7 +465,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
     const doSlot = slotsF.map(s => ({
       chave: 'a|' + s.dia + s.hora + s.processo.id, quando: `${s.dia}T${s.hora}`, dia: s.dia, agendado: s.hora,
       nome: s.processo.nome, setor: s.processo.setor, situacao: s.status, exec: s.execucao || s.execs?.[0] || null,
-      atrasoMin: s.atrasoMin, tentativas: s.execs?.length || 0, processo: s.processo, rodouDepois: !!s.rodouDepois,
+      atrasoMin: s.atrasoMin, tentativas: s.execs?.length || 0, processo: s.processo, rodouDepois: !!s.rodouDepois, outroHorario: !!s.outroHorario,
     }))
     const fora = foraF.filter(e => !status || status === 'Fora da agenda' || e.status === status).map(e => ({
       chave: 'f|' + e.inicio + e.robo, quando: e.inicio, dia: e.inicio.slice(0, 10), agendado: null,
@@ -462,13 +514,16 @@ export default function BiRpaExecucoes({ sistema = null }) {
 
   // Coluna Status da Situação por processos (11/12/2026): rodou HOJE (com sucesso ou erro) = Executado; senão = Não
   // executado. Usa o log inteiro, sem o filtro de status da tela, para o filtro não mudar a resposta.
-  const rodouHoje = useMemo(() => new Set((dados?.execucoes || []).filter(e => e.inicio.slice(0, 10) === hoje).map(e => chaveRobo(e.robo)))
+  // Com um dia clicado no gráfico, o status é desse dia (17/12/2026)
+  const diaStatus = diaTabela || hoje
+  const rodouHoje = useMemo(() => new Set((dados?.execucoes || []).filter(e => e.inicio.slice(0, 10) === diaStatus).map(e => chaveRobo(e.robo)))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  , [dados, hoje, agendaPorNome, agendaPorChave])
+  , [dados, diaStatus, agendaPorNome, agendaPorChave])
   const statusHoje = (l) => (rodouHoje.has(chaveRobo(l.nome)) ? 'Executado' : 'Não executado')
   const horariosHoje = (l) => {
-    const hs = [...new Set((l.processo?.ativo ? l.processo.horarios : []).filter(h => h.dia_semana === diaSemana(hoje)).map(h => h.hora))].sort()
-    return hs.length ? `Agendado para hoje: ${hs.join(', ')}` : 'Sem horário agendado para hoje'
+    const quando = diaStatus === hoje ? 'hoje' : `o dia ${fmtDia(diaStatus)}`
+    const hs = [...new Set((l.processo?.ativo ? l.processo.horarios : []).filter(h => h.dia_semana === diaSemana(diaStatus)).map(h => h.hora))].sort()
+    return hs.length ? `Agendado para ${quando}: ${hs.join(', ')}` : `Sem horário agendado para ${quando}`
   }
 
   const [ordErros, setOrdErros] = useState({ col: 'ultima', dir: 'desc' })
@@ -488,6 +543,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [porRobo, ordResumo, rodouHoje])
 
+  const [causaFiltro, setCausaFiltro] = useState('') // filtro Causa provável da aba Erros (17/12/2026)
   const erros = useMemo(() => {
     const m = new Map()
     execs.filter(e => e.status === 'Erro').forEach(e => {
@@ -502,14 +558,20 @@ export default function BiRpaExecucoes({ sistema = null }) {
   const errosOrdenados = useMemo(() => {
     const val = {
       ultima: g => g.ultima.inicio, nome: g => maiusc(g.robo), setor: g => maiusc(g.pasta), acao: g => g.acao || '',
-      ocorr: g => g.ocorrencias.length, msg: g => g.ultima.erro || '',
+      ocorr: g => g.ocorrencias.length, msg: g => g.ultima.erro || '', causa: g => causaErro(g.ultima.erro).rotulo,
     }[ordErros.col] || (g => g.ultima.inicio)
     const dir = ordErros.dir === 'asc' ? 1 : -1
-    return [...erros].sort((a, b) => {
+    return erros.filter(g => !causaFiltro || causaErro(g.ultima.erro).chave === causaFiltro).sort((a, b) => {
       const x = val(a), y = val(b)
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR')) * dir
     })
-  }, [erros, ordErros])
+  }, [erros, ordErros, causaFiltro])
+  // Quantos grupos de erro por causa (para o filtro)
+  const contaCausas = useMemo(() => {
+    const m = {}
+    erros.forEach(g => { const k = causaErro(g.ultima.erro).chave; m[k] = (m[k] || 0) + g.ocorrencias.length })
+    return m
+  }, [erros])
 
 
   const sel ='border border-slate-200 rounded-md px-2 py-1 text-[11px] bg-white text-slate-700'
@@ -557,7 +619,16 @@ export default function BiRpaExecucoes({ sistema = null }) {
       {/* Fileira única de abas (21/11/2026): Dashboard (Resumo, Execuções, Agenda × Execução, Erros) + Controle
           (Processos, Agenda, Atualização). Cada grupo só aparece com a permissão dele. */}
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
-        {[...(podeDashboard ? ABAS : []), ...(podeControle ? abasControle : [])].map(([k, n, Icon], i, lista) => (
+        {/* Apresentação vai para depois de Agenda (17/12/2026); sem a aba Agenda, fica no fim do Dashboard */}
+        {(() => {
+          const lista = [...(podeDashboard ? ABAS : []), ...(podeControle ? abasControle : [])]
+          const ap = lista.find(a => a[0] === 'apresentacao')
+          const resto = lista.filter(a => a[0] !== 'apresentacao')
+          const pos = resto.findIndex(a => a[0] === 'horario')
+          if (ap && pos >= 0) resto.splice(pos + 1, 0, ap)
+          else if (ap) resto.splice(resto.findIndex(a => a[0] === 'erros') + 1, 0, ap)
+          return resto
+        })().map(([k, n, Icon]) => (
           <button key={k} onClick={() => setAba(k)}
             className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold border-b-2 -mb-px ${aba === k ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
             <Icon className="h-3.5 w-3.5" /> {n}
@@ -575,6 +646,8 @@ export default function BiRpaExecucoes({ sistema = null }) {
         <input type="date" value={ini} max={fim} onChange={e => e.target.value && setIni(e.target.value)} className={sel} />
         <label className="text-[11px] text-slate-500">até</label>
         <input type="date" value={fim} min={ini} onChange={e => e.target.value && setFim(e.target.value)} className={sel} />
+        {/* Na Apresentação só o período (17/12/2026): sem setor, processo e status */}
+        {aba !== 'apresentacao' && <>
         <select value={setor} onChange={e => escolherSetor(e.target.value, setores.find(([k]) => k === e.target.value)?.[1])} className={sel}>
           <option value="">Todos os setores</option>
           {setores.map(([k, n]) => <option key={k} value={k}>{maiusc(n)}</option>)}
@@ -588,7 +661,8 @@ export default function BiRpaExecucoes({ sistema = null }) {
           <option value="">Todos os status</option>
           {['Sucesso', 'Erro', 'Não executado', 'Aguardando', 'Fora da agenda'].map(s => <option key={s} value={s}>{ROTULO_STATUS[s] || s}</option>)}
         </select>
-        {(setor || robo || status) && (
+        </>}
+        {aba !== 'apresentacao' && (setor || robo || status) && (
           <button onClick={() => { escolherSetor('', ''); setRobo(''); setStatus('') }} className="text-[11px] text-slate-500 hover:text-slate-700 underline">Limpar filtros</button>
         )}
       </div>
@@ -653,7 +727,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
               <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
                 {/* Período rápido no gráfico (21/11/2026): sempre termina HOJE; a tela abre em 7 dias */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">Execuções por dia</p>
+                  <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">Execuções por dia <span className="normal-case font-normal text-slate-400">· clique em um dia para ver só ele na tela</span></p>
                 <div className="flex items-center gap-0.5 bg-slate-100 rounded-md p-0.5">
                   {[[7, '7 dias'], [14, '14 dias'], [30, '1 mês']].map(([n, rot]) => {
                     const iniBtn = isoDia(new Date(Date.now() - (n - 1) * 86400000))
@@ -669,7 +743,13 @@ export default function BiRpaExecucoes({ sistema = null }) {
                 </div>
                 <div style={{ height: 220 }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={porDia} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                    {/* Clique no dia (17/12/2026): o De/até da tela vai para esse dia e tudo se atualiza */}
+                    <BarChart data={porDia} margin={{ top: 4, right: 8, left: -20, bottom: 0 }} style={{ cursor: 'pointer' }}
+                      onClick={st => {
+                        const i = Number(st?.activeIndex)
+                        const r = Number.isInteger(i) && porDia[i] ? porDia[i] : porDia.find(x => x.dia === st?.activeLabel)
+                        if (r) { setIni(r.iso); setFim(r.iso); setDiaSel(r.iso) }
+                      }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                       <XAxis dataKey="dia" tick={{ fontSize: 11 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
@@ -684,12 +764,20 @@ export default function BiRpaExecucoes({ sistema = null }) {
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide px-3 pt-3">Situação por processos</p>
+                <div className="flex items-center gap-2 px-3 pt-3">
+                  <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">Situação por processos{diaTabela ? ` — ${fmtDia(diaTabela)}` : ''}</p>
+                  {diaTabela && (
+                    <button type="button" onClick={() => setDiaSel(null)} title="Voltar a mostrar o período do gráfico"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">
+                      Ver o período do gráfico <XCircle className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
                 <table className="w-full mt-2">
                   <thead className="bg-slate-50 border-y border-slate-200"><tr>
                     <ThOrd col="nome" ord={ordResumo} setOrd={setOrdResumo}>Processos</ThOrd>
                     <ThOrd col="setor" ord={ordResumo} setOrd={setOrdResumo}>Setor</ThOrd>
-                    <ThOrd col="hoje" ord={ordResumo} setOrd={setOrdResumo}>Status hoje</ThOrd>
+                    <ThOrd col="hoje" ord={ordResumo} setOrd={setOrdResumo}>{diaStatus === hoje ? 'Status hoje' : `Status ${fmtDia(diaStatus)}`}</ThOrd>
                     <ThOrd col="ultima" ord={ordResumo} setOrd={setOrdResumo}>Última execução</ThOrd>
                     <ThOrd col="execs" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Execuções</ThOrd>
                     <ThOrd col="suc" ord={ordResumo} setOrd={setOrdResumo} className="text-right">Sucesso</ThOrd>
@@ -738,7 +826,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
                   <thead className="bg-slate-50 border-b border-slate-200"><tr>
                     <Th>Dia</Th><Th>Agendado</Th><Th>Processos</Th><Th>Setor</Th><Th>Situação</Th>
                     <Th>Início real</Th><Th>Fim</Th><Th className="text-right">Duração</Th><Th className="text-right">Atraso</Th>
-                    <Th className="text-right">Tentativas</Th><Th>Erro</Th><Th></Th>
+                    <Th className="text-right">Tentativas</Th><Th>Causa provável</Th><Th>Erro</Th><Th></Th>
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {linhasExecAgenda.map(l => (
@@ -747,32 +835,55 @@ export default function BiRpaExecucoes({ sistema = null }) {
                         <Td className="whitespace-nowrap">{l.agendado || <span className="text-slate-300">—</span>}</Td>
                         <Td className="font-semibold text-slate-800 whitespace-nowrap">{maiusc(l.nome)}{l.semCadastro && <span className="ml-1 text-[10px] font-normal text-amber-600">(sem cadastro)</span>}</Td>
                         <Td className="whitespace-nowrap">{maiusc(l.setor)}</Td>
-                        <Td><span className="flex gap-1 whitespace-nowrap"><Badge status={l.situacao} />{l.situacao === 'Fora da agenda' && l.exec && <Badge status={l.exec.status} />}{l.rodouDepois && <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-violet-100 text-violet-700" title="O horário agendado falhou ou não rodou, e o processo foi executado com sucesso mais tarde no mesmo dia (manual)">Manual</span>}</span></Td>
+                        <Td><span className="flex gap-1 whitespace-nowrap"><Badge status={l.situacao} />{l.situacao === 'Fora da agenda' && l.exec && <Badge status={l.exec.status} />}{l.rodouDepois && <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-violet-100 text-violet-700" title="O horário agendado falhou ou não rodou, e o processo foi executado com sucesso mais tarde no mesmo dia (manual)">Manual</span>}{l.outroHorario && <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-sky-700" title={`O processo não rodou no horário agendado, mas rodou no mesmo dia em outro horário${l.exec?.inicio ? ` (${l.exec.inicio.slice(11, 16)})` : ''} — confira se o horário do cadastro está igual ao do robô`}>Outro horário</span>}</span></Td>
                         <Td className="whitespace-nowrap">{l.exec ? fmtHora(l.exec.inicio) : '—'}</Td>
                         <Td className="whitespace-nowrap">{l.exec ? fmtHora(l.exec.fim) : ''}</Td>
                         <Td className="text-right whitespace-nowrap">{l.exec ? fmtDuracao(l.exec.duracao_seg) : ''}</Td>
                         <Td className={`text-right whitespace-nowrap ${l.atrasoMin > 15 ? 'text-orange-600 font-semibold' : ''}`}>{l.atrasoMin == null ? '' : `${l.atrasoMin} min`}</Td>
                         <Td className="text-right">{l.tentativas || ''}</Td>
+                        <Td>{l.exec?.status === 'Erro' ? <CausaErro texto={l.exec.erro} /> : ''}</Td>
                         <Td className="min-w-[260px] max-w-md whitespace-normal break-words text-red-600" title={l.exec?.erro || ''}>{l.exec?.status === 'Erro' ? l.exec.erro : ''}</Td>
                         <Td>{l.exec?.arquivo_log && (
                           <button onClick={() => setLogAberto({ ...l.exec, processo: l.processo })} className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 whitespace-nowrap"><FileText className="h-3.5 w-3.5" /> Ver log</button>
                         )}</Td>
                       </tr>
                     ))}
-                    {!linhasExecAgenda.length && <tr><Td colSpan={12} className="text-center text-slate-400">Nada no período com os filtros escolhidos.</Td></tr>}
+                    {!linhasExecAgenda.length && <tr><Td colSpan={13} className="text-center text-slate-400">Nada no período com os filtros escolhidos.</Td></tr>}
                   </tbody>
                 </table>
               </div>
             </div>
           )}
 
+          {/* Apresentação (17/12/2026): só o período do De/até — setor, processo e status não valem aqui */}
+          {aba === 'apresentacao' && (
+            <ApresentacaoRobert
+              execs={execucoesPeriodo}
+              slots={slots.filter(s => s.dia >= ini && s.dia <= fim)}
+              ini={ini} fim={fim} logo={logoRobert} causaErro={causaErro} causas={[...CAUSAS_ERRO, CAUSA_OUTRA]}
+            />
+          )}
+
           {aba === 'erros' && (
+            <div className="space-y-2">
+            {/* Filtro por causa provável (17/12/2026): número = ocorrências no período */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-500">Causa provável:</span>
+              {[{ chave: '', rotulo: 'Todas', cor: 'bg-white text-slate-700' }, ...CAUSAS_ERRO, CAUSA_OUTRA].filter(c => !c.chave || contaCausas[c.chave]).map(c => (
+                <button key={c.chave || 'todas'} type="button" onClick={() => setCausaFiltro(c.chave)} title={c.explica || ''}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${c.cor} ${causaFiltro === c.chave ? 'border-indigo-500 ring-1 ring-indigo-300' : 'border-transparent opacity-80 hover:opacity-100'}`}>
+                  {c.rotulo}{c.chave ? ` (${contaCausas[c.chave]})` : ''}
+                </button>
+              ))}
+              <span className="text-[10px] text-slate-400">estimada pelo texto do erro — passe o mouse para ver a explicação</span>
+            </div>
             <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-slate-50 border-b border-slate-200"><tr>
                   <ThOrd col="ultima" ord={ordErros} setOrd={setOrdErros}>Última</ThOrd>
                   <ThOrd col="nome" ord={ordErros} setOrd={setOrdErros}>Processos</ThOrd>
                   <ThOrd col="setor" ord={ordErros} setOrd={setOrdErros}>Setor</ThOrd>
+                  <ThOrd col="causa" ord={ordErros} setOrd={setOrdErros}>Causa provável</ThOrd>
                   <ThOrd col="acao" ord={ordErros} setOrd={setOrdErros}>Ação que falhou</ThOrd>
                   <ThOrd col="ocorr" ord={ordErros} setOrd={setOrdErros} className="text-right">Ocorrências</ThOrd>
                   <ThOrd col="msg" ord={ordErros} setOrd={setOrdErros}>Mensagem</ThOrd>
@@ -783,16 +894,18 @@ export default function BiRpaExecucoes({ sistema = null }) {
                     <tr key={g.robo + g.acao} className="hover:bg-slate-50 align-top">
                       <Td className="whitespace-nowrap">{fmtDataHora(g.ultima.inicio)}</Td>
                       <Td className="font-semibold text-slate-800 whitespace-nowrap">{maiusc(g.robo)}</Td>
-                      <Td>{maiusc(g.pasta)}</Td>
+                      <Td className="whitespace-nowrap">{maiusc(g.pasta)}</Td>
+                      <Td><CausaErro texto={g.ultima.erro} /></Td>
                       <Td><code className="bg-slate-100 px-1 py-0.5 rounded text-[10px]">{g.acao || '—'}</code></Td>
                       <Td className="text-right font-semibold text-red-600">{g.ocorrencias.length}</Td>
                       <Td className="max-w-md"><p className="line-clamp-3 break-words" title={g.ultima.erro}>{g.ultima.erro}</p></Td>
                       <Td>{g.ultima.arquivo_log && <button onClick={() => setLogAberto(g.ultima)} className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 whitespace-nowrap"><FileText className="h-3.5 w-3.5" /> Ver log</button>}</Td>
                     </tr>
                   ))}
-                  {!erros.length && <tr><Td colSpan={7} className="text-center text-slate-400">Nenhum erro no período.</Td></tr>}
+                  {!errosOrdenados.length && <tr><Td colSpan={8} className="text-center text-slate-400">{erros.length ? 'Nenhum erro com essa causa no período.' : 'Nenhum erro no período.'}</Td></tr>}
                 </tbody>
               </table>
+            </div>
             </div>
           )}
         </>

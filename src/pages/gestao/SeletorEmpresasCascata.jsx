@@ -38,11 +38,13 @@ export default function SeletorEmpresasCascata({ empresas, value, onChange }) {
     setAberto(false)
   }
   const todosIds = reais.map(e => e.id)
+  // Usuário com empresas de um agrupamento só (ex.: só Caiobá Trucks): sem a linha "GRUPO CAIOBÁ"
+  const umAgrupamento = grupos.length <= 1
 
   // Rótulo do botão: empresa única, agrupamento inteiro, grupo todo ou "N empresas".
   const rotulo = (() => {
     if (!value.length) return 'Selecione a empresa'
-    if (value.length === todosIds.length) return `Grupo Caiobá (${value.length} empresas)`
+    if (value.length === todosIds.length && !umAgrupamento) return `Grupo Caiobá (${value.length} empresas)`
     if (value.length === 1) return nome(reais.find(e => e.id === value[0]) || {})
     const g = grupos.find(([, l]) => l.length === value.length && l.every(e => marcados.has(e.id)))
     return g ? `${g[0]} (${value.length} empresas)` : `${value.length} empresas`
@@ -68,16 +70,18 @@ export default function SeletorEmpresasCascata({ empresas, value, onChange }) {
           <div className="fixed inset-0 z-30" onClick={() => setAberto(false)} />
           <div className="absolute left-0 top-full mt-1 z-40 w-80 bg-white border border-slate-200 rounded-lg shadow-xl py-1 max-h-[70vh] overflow-y-auto">
             <p className="px-3 pt-1 pb-1.5 text-[10px] text-slate-400 border-b border-slate-100 mb-1">Clique seleciona só um · <strong>Ctrl + clique</strong> seleciona mais de um</p>
-            <div onClick={e => clicar(e, todosIds)} className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer select-none">
-              <Caixa st={estado(todosIds)} />
-              GRUPO CAIOBÁ
-            </div>
+            {!umAgrupamento && (
+              <div onClick={e => clicar(e, todosIds)} className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer select-none">
+                <Caixa st={estado(todosIds)} />
+                GRUPO CAIOBÁ
+              </div>
+            )}
             {grupos.map(([g, lista]) => {
               const ids = lista.map(e => e.id)
               const fechado = fechados.has(g)
               return (
                 <div key={g}>
-                  <div className="flex items-center gap-1 pl-5 pr-3 py-1.5 hover:bg-slate-50">
+                  <div className={`flex items-center gap-1 ${umAgrupamento ? 'pl-2' : 'pl-5'} pr-3 py-1.5 hover:bg-slate-50`}>
                     <button type="button" onClick={() => setFechados(s => { const n = new Set(s); n.has(g) ? n.delete(g) : n.add(g); return n })}
                       className="p-0.5 rounded text-slate-400 hover:text-slate-700">
                       <ChevronRight className={`h-3 w-3 transition-transform ${fechado ? '' : 'rotate-90'}`} />
@@ -89,7 +93,7 @@ export default function SeletorEmpresasCascata({ empresas, value, onChange }) {
                   </div>
                   {!fechado && lista.map(e => (
                     <div key={e.id} onClick={ev => clicar(ev, [e.id])}
-                      className={`flex items-center gap-2 pl-12 pr-3 py-1 cursor-pointer select-none ${marcados.has(e.id) ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
+                      className={`flex items-center gap-2 ${umAgrupamento ? 'pl-9' : 'pl-12'} pr-3 py-1 cursor-pointer select-none ${marcados.has(e.id) ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
                       <Caixa st={marcados.has(e.id) ? 'tudo' : 'nada'} />
                       <span className="flex-1 text-xs text-slate-700 truncate">{nome(e)}</span>
                     </div>

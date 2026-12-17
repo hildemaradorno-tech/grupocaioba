@@ -26,6 +26,8 @@ const KPIS = [
 // Velocímetros (os três lado a lado no topo da aba). valor/meta em %; valor null = ainda sem fonte de dados.
 const GAUGES = [
   { label: 'Taxa de Agendamento', chave: 'taxaAgendamento', valor: null, meta: 80, info: INFO.taxaAgendamento },
+  // Pedido do usuário (17/12/2026): logo depois da Taxa de Agendamento.
+  { label: 'Taxa de Contatos Encerrados', chave: 'taxaEncerrados', valor: null, meta: 80, info: INFO.taxaEncerrados },
   { label: 'Taxa de Conversão', chave: 'taxaConversao', valor: null, meta: 80, info: INFO.taxaConversao },
   { label: 'Taxa de No-show', chave: 'taxaNoShow', valor: null, meta: 15, info: INFO.taxaNoShow, menorMelhor: true },
 ]
@@ -33,7 +35,7 @@ const GAUGES = [
 // Metas dos indicadores: editadas na engrenagem (tabela bi_agendamento_metas); estes valores valem até carregar
 // ou se o indicador não estiver na tabela.
 const METAS_PADRAO = {
-  taxaAgendamento: 80, taxaConversao: 80, taxaNoShow: 15,
+  taxaAgendamento: 80, taxaEncerrados: 80, taxaConversao: 80, taxaNoShow: 15,
   agTaxaConversao: 80, agTaxaConversaoAtivo: 80, agTaxaConversaoPassivo: 80, agTaxaNoShow: 15,
   gaugeAgendamentoOs: 80, gaugeAtivo: 80, gaugePassivo: 80, gaugeAgNaoLigado: 10,
 }
@@ -43,6 +45,7 @@ const METAS_INDICADORES = [
   ['taxaAgendamento', 'Taxa de Agendamento', false, 'Por Campanhas · Por Data Agendamento · Por Data da O.S.'],
   ['agTaxaConversaoAtivo', 'Taxa de Agendamento Ativo', false, 'Por Data Agendamento · Por Data da O.S.'],
   ['agTaxaConversaoPassivo', 'Taxa de Agendamento Passivo', false, 'Por Data Agendamento · Por Data da O.S.'],
+  ['taxaEncerrados', 'Taxa de Contatos Encerrados', false, 'Por Campanhas'],
   ['taxaConversao', 'Taxa de Conversão', false, 'Por Campanhas'],
   ['taxaNoShow', 'Taxa de No-show', true, 'Por Campanhas · Por Data Agendamento'],
   ['gaugeAgNaoLigado', 'Taxa de O.S. fora do Agendamento', true, 'Por Data da O.S.'],
@@ -658,7 +661,7 @@ function JanelaGeracaoCampanhas({ onClose, ...props }) {
           <p className="text-sm font-bold text-slate-900 flex items-center gap-2"><Calendar className="h-4 w-4 text-emerald-600" /> Geração de Campanhas</p>
           <button type="button" onClick={onClose} aria-label="Fechar" className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"><X className="h-4 w-4" /></button>
         </div>
-        <div className="p-4"><CalculadoraDatasAgendamento {...props} /></div>
+        <div className="p-4"><CalculadoraDatasAgendamento {...props} onFechar={onClose} /></div>
       </div>
     </div>,
     document.body
@@ -776,7 +779,7 @@ function BuscaAgendador({ agendadores, valor, onEscolher, className }) {
   )
 }
 
-function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpresa = () => true }) {
+function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpresa = () => true, onFechar }) {
   const salvo = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_DATAS_AG) || '{}') } catch { return {} } })()
   const [referencia, setReferencia] = useState(isoHoje())
   // Data Inicial Distribuição: digitada pelo usuário; vai no Excel do botão Gerar campanhas (coluna própria).
@@ -850,6 +853,19 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
     }
   }, [campanhas, distribuicao])
   const temPendencia = !!verificacao && (verificacao.campanhasDoDia > 0 || verificacao.aRealizar > 0)
+  // Campanha pendente de execução (pedido do usuário, 17/12/2026): geração com data da campanha de hoje em diante que o
+  // robô ainda não executou — executada = já existe arquivo RCR038 com essa data na pasta CAMPANHA CRM. O arquivo do
+  // robô é um só: enquanto houver pendente, não deixa gerar outra data (refazer a MESMA data continua liberado).
+  const [geracoes, setGeracoes] = useState(null)
+  const lerGeracoes = () => apiService.getBiAgendamentoGeracoes(50).then(setGeracoes).catch(() => setGeracoes([]))
+  useEffect(() => { lerGeracoes() }, [])
+  const pendentes = useMemo(() => {
+    if (!geracoes || !campanhas) return []
+    const executadas = new Set(campanhas.map(r => r.data).filter(Boolean))
+    return geracoes.filter(g => g.data_campanha >= hoje && !executadas.has(g.data_campanha))
+      .sort((a, b) => a.data_campanha.localeCompare(b.data_campanha))
+  }, [geracoes, campanhas, hoje])
+  const bloqueadoPorPendente = pendentes.some(g => g.data_campanha !== referencia)
   // Alerta em vermelho (janela própria, não a confirmação padrão): resolve true = Confirmar, false = Cancelar.
   const [alerta, setAlerta] = useState(null) // { titulo, itens: [{ titulo, texto }], pergunta, textoConfirmar, textoCancelar, resolver }
   const confirmarAlerta = (dados) => new Promise(resolver => setAlerta({ ...dados, resolver }))
@@ -895,7 +911,13 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
         if (!ok) { setAvisoGerar({ ok: false, texto: `Nada foi gerado: a campanha de ${brDe(referencia)} já tinha sido gerada.` }); return }
         ;[r, j] = await enviar(true)
       }
+      if (r.status === 409 && j.error === 'pendente') {
+        setAvisoGerar({ ok: false, texto: `Nada foi gerado: a campanha de ${brDe(j.pendente?.data_campanha)} ainda não foi executada pelo robô.` })
+        lerGeracoes()
+        return
+      }
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
+      lerGeracoes()
       setAvisoGerar(j.gravadoNoBanco
         ? { ok: true, texto: `Campanha gravada e arquivo ${j.arquivo} gerado em ${new Date(j.geradoEm).toLocaleString('pt-BR')} (${j.pasta}).` }
         : { ok: false, texto: `Arquivo ${j.arquivo} gerado (${j.pasta}), mas não foi possível gravar no banco de dados: ${j.erroBanco}` })
@@ -928,6 +950,33 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
         <p><strong>Exemplo:</strong> se hoje é 15/12 e você informar a data da campanha 20/12, as campanhas serão criadas somente no dia 20/12, quando o robô executar nessa data.</p>
       </div>
     </div>
+    {/* Aviso (antes de clicar em Gerar campanhas), logo abaixo de Como funciona (pedido do usuário, 17/12/2026):
+        campanha já gerada na Data Inicial Distribuição e contatos a realizar nas campanhas dos últimos 30 dias. */}
+    {temPendencia && (
+      <div className="rounded-lg border-2 border-red-300 bg-red-50 overflow-hidden">
+        <p className="flex items-center gap-1.5 px-4 py-1.5 bg-red-600 text-white text-[11px] font-bold uppercase tracking-wide">
+          <AlertTriangle className="h-3.5 w-3.5" /> Atenção
+        </p>
+        <div className="px-4 py-3 space-y-1.5 text-xs text-red-700">
+          {verificacao.campanhasDoDia > 0 && <p>Já existe(m) <strong>{verificacao.campanhasDoDia}</strong> campanha(s) gerada(s) em {brDe(distribuicao)} ({verificacao.contatosDoDia} contatos).</p>}
+          {verificacao.aRealizar > 0 && <p><strong>{verificacao.aRealizar}</strong> contato(s) a realizar nas campanhas dos últimos 30 dias: {verificacao.dias.map(([d, n]) => `${brDe(d)} (${n})`).join(', ')}.</p>}
+        </div>
+      </div>
+    )}
+    {pendentes.length > 0 && (
+      <div className="flex gap-3 bg-amber-50 border border-amber-300 rounded-lg p-4 text-[12px] text-slate-700 leading-relaxed">
+        <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+        <div className="space-y-1.5">
+          <p className="font-bold text-amber-800">Campanha pendente de execução pelo robô</p>
+          {pendentes.map(g => (
+            <p key={g.id}>
+              Data da campanha <strong>{brDe(g.data_campanha)}</strong> · distribuição {brDe(g.data_inicial_distribuicao)} {String(g.hora_distribuicao || '').slice(0, 5)} · Agendador {g.agendador_funcionario || '—'} · gerada em {g.gerado_em ? new Date(g.gerado_em).toLocaleString('pt-BR') : '—'}
+            </p>
+          ))}
+          <p>Só é possível gerar uma nova campanha depois que o robô executar esta (quando o arquivo RCR038 da data chegar na pasta CAMPANHA CRM). Para corrigir a pendente, gere de novo com a mesma data da campanha.</p>
+        </div>
+      </div>
+    )}
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-4">
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4 space-y-3">
         <p className="text-xs font-bold text-slate-700 uppercase">Parâmetros</p>
@@ -950,19 +999,6 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
         </div>
         {dataPassada ? <p className="text-[11px] text-red-600">A data da campanha não pode ser anterior a hoje ({brDe(hoje)}).</p>
           : !valido && <p className="text-[11px] text-red-600">Informe a data e dias inteiros (0 ou mais).</p>}
-        {/* Aviso (antes de clicar em Gerar campanhas), no fim de Parâmetros: campanha já gerada na Data Inicial
-            Distribuição e contatos a realizar nas campanhas dos últimos 30 dias. */}
-        {temPendencia && (
-          <div className="rounded-md border-2 border-red-300 bg-red-50 overflow-hidden">
-            <p className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white text-[10px] font-bold uppercase tracking-wide">
-              <AlertTriangle className="h-3.5 w-3.5" /> Atenção
-            </p>
-            <div className="p-3 space-y-1.5 text-xs text-red-700">
-              {verificacao.campanhasDoDia > 0 && <p>Já existe(m) <strong>{verificacao.campanhasDoDia}</strong> campanha(s) gerada(s) em {brDe(distribuicao)} ({verificacao.contatosDoDia} contatos).</p>}
-              {verificacao.aRealizar > 0 && <p><strong>{verificacao.aRealizar}</strong> contato(s) a realizar nas campanhas dos últimos 30 dias: {verificacao.dias.map(([d, n]) => `${brDe(d)} (${n})`).join(', ')}.</p>}
-            </div>
-          </div>
-        )}
         {!campanhas && <p className="text-[11px] text-slate-400">Carregando as campanhas para verificar contatos em aberto...</p>}
       </div>
 
@@ -1024,12 +1060,18 @@ function CalculadoraDatasAgendamento({ campanhas, empresasSel = [], permiteEmpre
             className="flex items-center gap-1.5 px-4 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-colors">
             <ListChecks className="h-3.5 w-3.5" /> Histórico
           </button>
-          <button type="button" onClick={gerarArquivo} disabled={!valido || !distribuicao || !horaOk || !intervaloOk || !usuario || gerando}
-            title="Gravar no SharePoint o Excel com estas datas para o Robert Automation ler"
+          <button type="button" onClick={gerarArquivo} disabled={!valido || !distribuicao || !horaOk || !intervaloOk || !usuario || gerando || bloqueadoPorPendente || geracoes === null}
+            title={bloqueadoPorPendente ? 'Há campanha pendente de execução pelo robô' : 'Gravar no SharePoint o Excel com estas datas para o Robert Automation ler'}
             className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
             <RefreshCw className={`h-3.5 w-3.5 ${gerando ? 'animate-spin' : 'hidden'}`} />
             {gerando ? 'Gerando...' : 'Gerar campanhas'}
           </button>
+          {onFechar && (
+            <button type="button" onClick={onFechar}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-colors">
+              <X className="h-3.5 w-3.5" /> Fechar
+            </button>
+          )}
         </div>
         {historicoAberto && <JanelaHistoricoGeracoes onClose={() => setHistoricoAberto(false)} />}
         {alerta && createPortal(
@@ -1532,6 +1574,7 @@ export default function BiAgendamentoServicos() {
   const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null)
   const valorGauge = {
     taxaAgendamento: crm ? pct(numeros.agendados, numeros.contatos) : null,
+    taxaEncerrados: crm ? pct(numeros.encerrados, numeros.contatos) : null,
     taxaConversao: crm ? pct(numeros.osAberta, numeros.agendados) : null,
     taxaNoShow: crm ? pct(numeros.noShow, numeros.agendados) : null,
   }
@@ -1704,7 +1747,7 @@ export default function BiAgendamentoServicos() {
     </div>
   )
   const blocoGauges = (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
       {GAUGES.map(g => <GaugeMeta key={g.label} {...gauge(g)} />)}
     </div>
   )

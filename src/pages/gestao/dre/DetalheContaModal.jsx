@@ -41,7 +41,7 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
     return lancs.filter(l =>
       (!centrosPermitidos || centrosPermitidos.has(centroDoLancamento(l))) &&
       (!centroVisualId || centroDoLancamento(l) === (centroVisualId === '__sem' ? null : centroVisualId)) &&
-      (!t || `${l.historico} ${l.documento} ${l.lancamento} ${l.contrapartida}`.toLowerCase().includes(t)))
+      (!t || `${l.historico} ${l.documento} ${l.lancamento}`.toLowerCase().includes(t)))
   }, [lancs, busca, centroVisualId, centroDoLancamento, centrosPermitidos])
   const total = visiveis.reduce((s, l) => s + l.saldo, 0)
 
@@ -85,7 +85,7 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
               <table className="w-full text-[11px] border-collapse">
                 <thead className="sticky top-0">
                   <tr className="bg-black text-white">
-                    {['Data', 'Empresa', 'Centro', 'Lote', 'Lançamento', 'Histórico', 'Contrapartida', 'Valor', 'AV (%)'].map(h => <th key={h} className={`px-2 py-1.5 font-semibold ${['Valor', 'AV (%)'].includes(h) ? 'text-right' : 'text-left'}`}>{h}</th>)}
+                    {['Data', 'Empresa', 'Centro', 'Lote', 'Lançamento', 'Histórico', 'Valor', 'AV (%)'].map(h => <th key={h} className={`px-2 py-1.5 font-semibold ${['Valor', 'AV (%)'].includes(h) ? 'text-right' : 'text-left'}`}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -97,12 +97,11 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
                       <td className="px-2 py-1 whitespace-nowrap font-mono">{l.lote}</td>
                       <td className="px-2 py-1 whitespace-nowrap font-mono">{l.lancamento}</td>
                       <td className="px-2 py-1 min-w-[320px]">{l.historico}</td>
-                      <td className="px-2 py-1 whitespace-nowrap font-mono text-slate-500">{l.contrapartida}</td>
                       <td className={`px-2 py-1 text-right whitespace-nowrap ${l.saldo < 0 ? 'text-red-600' : ''}`}>{fmtR(l.saldo)}</td>
                       <td className="px-2 py-1 text-right whitespace-nowrap text-slate-600">{fmtP(total ? l.saldo / total : null)}</td>
                     </tr>
                   ))}
-                  {!visiveis.length && <tr><td colSpan={9} className="p-4 text-center text-slate-400">Nenhum lançamento.</td></tr>}
+                  {!visiveis.length && <tr><td colSpan={8} className="p-4 text-center text-slate-400">Nenhum lançamento.</td></tr>}
                 </tbody>
               </table>
             )}

@@ -928,12 +928,12 @@ export default function Grupos() {
           <table className="w-full">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
+                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-16">Ações</th>
                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Nome do Grupo</th>
                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Grupo de Empresa</th>
                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Departamento</th>
                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide">Tipo</th>
                 <th className="px-5 py-3 text-center text-xs font-semibold text-slate-600 uppercase tracking-wide">Usuários</th>
-                <th className="px-5 py-3 text-right text-xs font-semibold text-slate-600 uppercase tracking-wide">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -946,12 +946,21 @@ export default function Grupos() {
               )}
               {gruposOrdenados.map(g => (
                 <tr key={g.id} className="hover:bg-slate-50">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center">
+                      <MenuEngrenagem compacto itens={[
+                        { icon: Eye, cor: 'text-slate-600', titulo: 'Visualizar', onClick: () => setModalVisualizar(g) },
+                        { icon: Edit2, cor: 'text-blue-600', titulo: 'Editar', onClick: () => openPermissoes(g) },
+                        { icon: Copy, cor: 'text-indigo-600', titulo: 'Duplicar', descricao: 'Copia todas as permissões', disabled: duplicando === g.id, onClick: () => handleDuplicar(g) },
+                        { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir', onClick: () => handleDelete(g.id) },
+                      ]} />
+                    </div>
+                  </td>
                   <td className="px-5 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">
                     {g.nome_grupo}
                     {usuariosDaBusca(g).map(u => (
                       <div key={u.id} className="flex items-center gap-1 mt-0.5 text-[11px] font-normal text-blue-700">
                         <Users className="h-3 w-3" /> {u.nome_completo || u.nome}
-                        <span className="text-slate-400">— {u.email}</span>
                         {u.ativo === false && <span className="text-red-500">(inativo)</span>}
                       </div>
                     ))}
@@ -988,16 +997,6 @@ export default function Grupos() {
                         </button>
                       )
                     })()}
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center justify-end">
-                      <MenuEngrenagem compacto itens={[
-                        { icon: Eye, cor: 'text-slate-600', titulo: 'Visualizar', onClick: () => setModalVisualizar(g) },
-                        { icon: Edit2, cor: 'text-blue-600', titulo: 'Editar', onClick: () => openPermissoes(g) },
-                        { icon: Copy, cor: 'text-indigo-600', titulo: 'Duplicar', descricao: 'Copia todas as permissões', disabled: duplicando === g.id, onClick: () => handleDuplicar(g) },
-                        { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir', onClick: () => handleDelete(g.id) },
-                      ]} />
-                    </div>
                   </td>
                 </tr>
               ))}

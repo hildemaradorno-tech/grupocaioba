@@ -457,7 +457,10 @@ export const ACOES_POR_MENU = [
   {
     menuPath: 'gestao/orcamentos',
     acoes: [
-      { value: 'editar', label: 'Editar valores, Centro de Resultado e Incluir Conta' },
+      { value: 'editar', label: 'Editar valores (meta)' },
+      { value: 'centro', label: 'Definir / alterar Centro de Resultado' },
+      { value: 'incluir', label: 'Incluir conta no orçamento (engrenagem)' },
+      { value: 'exportar', label: 'Exportar Orçamento no modelo da tela (Excel)' },
     ],
   },
   {

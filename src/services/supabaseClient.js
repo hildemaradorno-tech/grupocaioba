@@ -5756,7 +5756,7 @@ export const apiService = {
     return data || []
   },
 
-  createRpaProcesso: async ({ nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min, video_url, sistemas_ids }) => {
+  createRpaProcesso: async ({ nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min, video_url, sistemas_ids, data_inicio }) => {
     const { data, error } = await supabase
       .from('rpa_processos')
       .insert([{
@@ -5766,6 +5766,7 @@ export const apiService = {
         // Arquivos Extraídos em tabela [{ arquivo, pasta }] (21/11/2026)
         ...(Array.isArray(arquivos_extraidos) ? { arquivos_extraidos } : {}),
         ...(video_url !== undefined ? { video_url: video_url?.trim() || null } : {}), // link do vídeo (07/12/2026)
+        ...(data_inicio !== undefined ? { data_inicio: data_inicio || null } : {}), // início do robô (17/12/2026)
         ...(Array.isArray(sistemas_ids) ? { sistemas_ids } : {}), // sistemas do processo (proj_sistemas, 07/12/2026)
         objetivo: objetivo?.trim().toUpperCase() || null,
         relatorios_extraidos: relatorios_extraidos?.trim().toUpperCase() || null,
@@ -5785,7 +5786,7 @@ export const apiService = {
 
   // Atualiza o cadastro e propaga nome/setor para os campos denormalizados
   // das rotinas que usam o processo, e o tipo para as execuções agendadas.
-  updateRpaProcesso: async (id, { nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, ativo, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min, video_url, sistemas_ids }) => {
+  updateRpaProcesso: async (id, { nome, departamento_id, departamento_nome, tipo, rpa_vinculado_id, rpa_vinculado_nome, tempo_atualizacao_min, ativo, relatorios_extraidos, local_fonte, objetivo, tipo_processo, arquivos_extraidos, tempo_humano_min, video_url, sistemas_ids, data_inicio }) => {
     const { data, error } = await supabase
       .from('rpa_processos')
       .update({
@@ -5795,6 +5796,7 @@ export const apiService = {
         // Arquivos Extraídos em tabela [{ arquivo, pasta }] (21/11/2026)
         ...(Array.isArray(arquivos_extraidos) ? { arquivos_extraidos } : {}),
         ...(video_url !== undefined ? { video_url: video_url?.trim() || null } : {}), // link do vídeo (07/12/2026)
+        ...(data_inicio !== undefined ? { data_inicio: data_inicio || null } : {}), // início do robô (17/12/2026)
         ...(Array.isArray(sistemas_ids) ? { sistemas_ids } : {}), // sistemas do processo (proj_sistemas, 07/12/2026)
         objetivo: objetivo?.trim().toUpperCase() || null,
         relatorios_extraidos: relatorios_extraidos?.trim().toUpperCase() || null,

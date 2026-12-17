@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3 } from 'lucide-react'
+import { CalendarDays, RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3, Maximize2, Minimize2 } from 'lucide-react'
 import { confirmar } from '../../components/AvisoGlobal'
 import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/api'
@@ -62,9 +62,12 @@ const aplicarMascara = (el) => {
 // embutido: dentro da aba Planejamento da DRE Gerencial (sem título próprio e sem margem de página).
 // empresaIdsExt / anoExt: vêm de Empresas e Data do cabeçalho da DRE Gerencial — aí a tela não mostra seletor próprio.
 // slotCabecalho: elemento do cabeçalho da DRE onde ficam o Ano e a engrenagem (portal).
-export default function Orcamentos({ embutido = false, empresaIdsExt = null, anoExt = null, slotCabecalho = null, slotAcoes = null, onAlterou = null }) {
+export default function Orcamentos({ embutido = false, empresaIdsExt = null, anoExt = null, slotCabecalho = null, slotAcoes = null, onAlterou = null, acoesRef = null, sinalIncluir = 0 }) {
   const { hasActionOrDefault, userNome, isAdminEfetivo, empresasPermitidasEfetivas, centrosPermitidosEfetivos } = useAuth()
-  const canEdit = hasActionOrDefault(MENU, 'editar')
+  // Ações separadas no Grupo de Acessos (17/12/2026)
+  const canEdit = hasActionOrDefault(MENU, 'editar')       // editar valores (meta)
+  const canCentro = hasActionOrDefault(MENU, 'centro')     // definir / trocar Centro de Resultado da linha
+  const canIncluir = hasActionOrDefault(MENU, 'incluir')   // Incluir Conta (engrenagem)
   // Acesso do usuário (Usuários › Liberar Acessos): empresas e Centros de Resultado liberados. null = todos os centros.
   const centrosPermitidos = centrosPermitidosEfetivos || null
   const centroLiberado = (id) => !centrosPermitidos || (!!id && centrosPermitidos.has(id))
@@ -524,6 +527,14 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   const [modoEdicao, setModoEdicao] = useState(false)
   const [soMeta, setSoMeta] = useState(false) // flag "Somente meta"
   const [abaPlan, setAbaPlan] = useState('orcamento') // orcamento | resumo
+  const [telaCheia, setTelaCheia] = useState(false) // tabela do Orçamento em tela inteira
+  useEffect(() => {
+    if (!telaCheia) return
+    const tecla = (e) => { if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setTelaCheia(false) }
+    document.addEventListener('keydown', tecla)
+    return () => document.removeEventListener('keydown', tecla)
+  }, [telaCheia])
+  useEffect(() => { if (abaPlan !== 'orcamento') setTelaCheia(false) }, [abaPlan])
   // Resumo (gráficos): linhas da DRE mês a mês — Real do ano anterior × Meta do ano (todas as contas, sem os filtros da tela).
   // Mesma regra do Orçamento: A = contas vinculadas; ST = acumulado das A acima; PCT = fórmula "(X / Y) * 100".
   const resumoDre = useMemo(() => {
@@ -564,6 +575,64 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     }
     return saida
   }, [montadas, linhasDre, drePorId, contaPorId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // ── Exportar o Orçamento (Excel) no modelo da tela (17/12/2026) ─────────────
+  // Orçamento: exatamente as linhas visíveis (filtros, linhas abertas/recolhidas, Modo conta orçada, Somente meta).
+  // Resumo: as linhas da DRE (Meta do ano × Real do ano anterior).
+  const exportarOrcamentoExcel = async () => {
+    const XLSX = await import('xlsx')
+    const sufAno = String(ano).slice(2)
+    const cab = ['Cód. Grupo DRE', 'Conta', 'Descrição', 'Centro de Resultado', 'Linha', ...MESES.map(m => `${m}/${sufAno}`), 'Total']
+    const aoa = [cab]
+    const dreTxt = (d) => d ? `${d.codigo_grupo ?? ''} · ${d.descricao}` : ''
+    const num = (v) => (v == null || !Number.isFinite(v) ? null : v)
+    const add = (dre, conta, desc, centro, valores, real, total, totalReal) => {
+      aoa.push([dre, conta, desc, centro, `Meta ${ano}`, ...(valores || zeros()).map(num), num(total)])
+      if (!soMeta && real) aoa.push([dre, conta, desc, centro, `Real ${ano - 1}`, ...real.map(num), num(totalReal)])
+    }
+    if (abaPlan === 'resumo') {
+      for (const d of [...linhasDre].filter(x => x.ativo !== false).sort((a, b) => a.ordem - b.ordem)) {
+        const v = resumoDre[d.codigo_grupo]
+        if (!v) continue
+        add(dreTxt(d), '', '', '', v.meta, v.real, v.totalMeta, v.totalReal)
+      }
+    } else {
+      const recuo = (n) => '   '.repeat(n || 0)
+      for (const r of arvore) {
+        if (r.tipo === 'dre') { if (r.dre.tipo !== 'NA') add(dreTxt(r.dre), '', '', '', r.valores, r.real, r.total, r.totalReal) }
+        else if (r.tipo === 'semdre') add('Sem Cód. Grupo DRE', '', '', '', r.valores, r.real, r.total, r.totalReal)
+        else if (r.tipo === 'fora') add('', '', 'Fora do Plano de Contas', '', r.valores, null, r.total, null)
+        else if (r.tipo === 'conta') {
+          const u = r.linhaUnica
+          add('', recuo(r.nivel) + r.conta.codigo, r.conta.descricao, u ? (visualPorId[u.centroId]?.descricao || 'Sem centro') : r.qtdCentros > 1 ? `${r.qtdCentros} centros` : '', r.valores, r.real, r.total, r.totalReal)
+        } else if (r.tipo === 'linha') {
+          const l = r.linha
+          add(exibicao === 'dre' ? '' : dreTxt(l.dre), recuo(r.nivel) + l.conta_codigo, l.conta?.descricao || l.conta_descricao || '', visualPorId[l.centroId]?.descricao || 'Sem centro', l.valores, l.real, l.total, l.totalReal)
+        }
+      }
+      add('Total', '', '', '', totaisMes, totaisReal, totalGeral, totalGeralReal)
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa)
+    ws['!cols'] = [{ wch: 34 }, { wch: 22 }, { wch: 40 }, { wch: 26 }, { wch: 11 }, ...MESES.map(() => ({ wch: 13 })), { wch: 15 }]
+    for (let r = 1; r < aoa.length; r++) for (let c = 5; c < cab.length; c++) { const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel) cel.z = '#,##0.00;[Red]-#,##0.00' }
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: cab.length - 1 } }) }
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, abaPlan === 'resumo' ? 'Resumo Orçamento' : 'Orçamento')
+    const nomes = empresaIds.length === 1 ? nomeEmpresa(empresasTodas.find(e => e.id === empresaIds[0])) : `${empresaIds.length} empresas`
+    const arquivo = `Orcamento ${ano} - ${abaPlan === 'resumo' ? 'Resumo' : exibicao === 'orcadas' ? 'Contas orcadas' : 'Modelo DRE'} - ${nomes}`.replace(/[\\/:*?"<>|]/g, '-')
+    XLSX.writeFile(wb, `${arquivo}.xlsx`, { compression: true })
+  }
+  const canExportarOrc = hasActionOrDefault(MENU, 'exportar')
+  // "Incluir conta no orçamento" clicado na engrenagem da DRE (de qualquer aba): abre assim que a empresa estiver pronta.
+  const sinalVisto = useRef(0)
+  useEffect(() => {
+    if (sinalIncluir > sinalVisto.current && canIncluir && empresaId && !variasEmpresas) { sinalVisto.current = sinalIncluir; setIncluirAberto(true) }
+  }, [sinalIncluir, empresaId, variasEmpresas, canIncluir])
+  // A DRE (engrenagem do cabeçalho) chama estas ações do Orçamento.
+  if (acoesRef) acoesRef.current = {
+    incluir: canIncluir && empresaId && !variasEmpresas ? () => setIncluirAberto(true) : null,
+    exportar: canExportarOrc && empresaIds.length && !carregando && !carregandoEmpresa ? exportarOrcamentoExcel : null,
+  }
+
   useEffect(() => { modoRef.current = modoEdicao }, [modoEdicao])
   // fechar/atualizar a aba do navegador com valores não salvos: o navegador pergunta antes
   useEffect(() => {
@@ -697,12 +766,12 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   const celulaCentro = (l) => l.agregada ? (
     l.centroId ? <span className="font-semibold text-violet-700">{visualPorId[l.centroId]?.descricao}</span> : <span className="text-amber-600 font-semibold">Sem centro</span>
   ) : l.centroId ? (
-    <button type="button" disabled={!canEdit} onClick={() => abrirCentro(l)} title={l.centroDaConta ? 'Centro padrão da conta (Plano de Contas)' : 'Centro da linha do orçamento'}
+    <button type="button" disabled={!canCentro} onClick={() => abrirCentro(l)} title={l.centroDaConta ? 'Centro padrão da conta (Plano de Contas)' : 'Centro da linha do orçamento'}
       className="inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline disabled:no-underline disabled:cursor-default">
       {visualPorId[l.centroId]?.descricao}
       {l.centroDaConta && <Link2 className="h-3 w-3 text-slate-400" />}
     </button>
-  ) : canEdit ? (
+  ) : canCentro ? (
     <button type="button" onClick={() => abrirCentro(l)} className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 font-bold hover:bg-amber-100">
       <Target className="h-3 w-3" /> Definir centro
     </button>
@@ -802,7 +871,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
           <div className="absolute right-0 mt-1 z-40 w-48 bg-white border border-slate-200 rounded-lg shadow-lg p-1">
             <button type="button" onClick={() => { setMenuAtalhos(false); setIncluirAberto(true) }}
               className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100">
-              <Plus className="h-3.5 w-3.5" /> Incluir Conta
+              <Plus className="h-3.5 w-3.5" /> Incluir conta no orçamento
             </button>
           </div>
         </>
@@ -832,7 +901,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
             </button>
           </div>
         )}
-        {canEdit && !slotCabecalho && engrenagem}
+        {canIncluir && !slotCabecalho && engrenagem}
       </div>
         {(!externo || (!anoExt && !slotCabecalho)) && (
           <div className="flex items-center justify-end gap-3 flex-wrap">
@@ -852,18 +921,32 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                 {seletorAno}
               </div>
             )}
-            {canEdit && !slotAcoes && engrenagem}
+            {canIncluir && !slotAcoes && !acoesRef && engrenagem}
           </>, slotCabecalho)}
-        {slotAcoes && canEdit && createPortal(engrenagem, slotAcoes)}
+        {/* Na DRE (acoesRef) o Incluir Conta fica na engrenagem da própria DRE */}
+        {slotAcoes && !acoesRef && canIncluir && createPortal(engrenagem, slotAcoes)}
       </div>
 
       {/* Uma aba só (tipo pasta, mesmo modelo da DRE); a flag "Modo conta orçada" troca a visão */}
       {/* Aviso acima do Modo de visualização */}
-      {variasEmpresas && (
-        <div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
-            <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma única empresa.
-          </span>
+      {(variasEmpresas || (abaPlan === 'orcamento' && (carregando || carregandoEmpresa || salvandoTudo))) && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {variasEmpresas && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
+              <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma única empresa.
+            </span>
+          )}
+          {/* Avisos ao lado: carregando os valores / salvando */}
+          {abaPlan === 'orcamento' && (carregando || carregandoEmpresa) && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Aguarde, os valores estão carregando...
+            </span>
+          )}
+          {abaPlan === 'orcamento' && salvandoTudo && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Aguarde, salvando os valores...
+            </span>
+          )}
         </div>
       )}
       {(
@@ -917,7 +1000,18 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       )}
 
       {(
-        <>
+        // Tela inteira (17/12/2026): barra (Editar, flags, alertas, Expandir/Recolher) + tabela ocupam a tela toda; Esc sai.
+        // Começa depois do menu lateral (w-16 = 4rem) e só a tabela rola (lateral e de cima para baixo).
+        <div className={telaCheia ? 'fixed top-0 bottom-0 right-0 left-16 z-[45] bg-white p-4 flex flex-col gap-3 overflow-hidden' : 'space-y-4'}>
+          {telaCheia && (
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-2">
+              <span className="text-sm font-bold text-slate-800 uppercase">Orçamento {ano}{empresaIds.length === 1 ? ` — ${nomeEmpresa(empresasTodas.find(e => e.id === empresaIds[0]))}` : ` — ${empresaIds.length} empresas`}</span>
+              <button type="button" onClick={() => setTelaCheia(false)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+                <Minimize2 className="h-3.5 w-3.5" /> Sair da tela inteira (Esc)
+              </button>
+            </div>
+          )}
           {/* Linha abaixo dos seletores: Editar + flags, alertas e Expandir/Recolher */}
           {abaPlan === 'orcamento' && <div className="flex items-center gap-3 flex-wrap">
           {/* Editar + flags à direita, ao lado de Expandir/Recolher (alertas ficam à esquerda) */}
@@ -935,8 +1029,9 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
               </button>
             </div>
           ) : (
-            <button type="button" onClick={iniciarEdicao}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+            <button type="button" onClick={iniciarEdicao} disabled={carregando || carregandoEmpresa}
+              title={carregando || carregandoEmpresa ? 'Aguarde os valores carregarem' : undefined}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
               <Pencil className="h-3.5 w-3.5" /> Editar
             </button>
           ))}
@@ -975,16 +1070,22 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                 </button>
               </div>
             )}
+            {!telaCheia && (
+              <button type="button" onClick={() => setTelaCheia(true)} title="Abrir a tabela em tela inteira"
+                className="order-3 flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100 shrink-0">
+                <Maximize2 className="h-3.5 w-3.5" /> Tela inteira
+              </button>
+            )}
           </div>}
 
           {erro && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-700">{erro}</div>}
 
           {!carregando && !empresaId && <div className="text-[11px] text-slate-400">Selecione a empresa para trazer os valores.</div>}
-          {(carregando || carregandoEmpresa) && <div className="flex items-center gap-2 text-[11px] text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando valores...</div>}
+          {abaPlan !== 'orcamento' && (carregando || carregandoEmpresa) && <div className="flex items-center gap-2 text-[11px] text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando valores...</div>}
           {abaPlan === 'resumo' ? (
             <ResumoPlanejamento dados={resumoDre} ano={ano} />
           ) : (
-            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-auto max-h-[calc(100vh-260px)]">
+            <div className={`bg-white rounded-lg border border-slate-200 shadow-sm overflow-auto ${telaCheia ? 'flex-1 min-h-0 min-w-0 overflow-scroll' : 'max-h-[calc(100vh-260px)]'}`}>
               <table className="w-full text-left border-collapse text-[11px]">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-400 text-[10px] font-semibold uppercase tracking-wider">
@@ -1132,7 +1233,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
               </table>
             </div>
           )}
-        </>
+        </div>
       )}
 
       {incluirAberto && (
