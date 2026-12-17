@@ -1,5 +1,5 @@
 /**
- * Mesa de Agendamento — Caiobá Motos (MicroWork), somada à Trucks (Dealer.net) no BI Agendamento de Serviços
+ * Agendamento de Serviços — Caiobá Motos (MicroWork), somada à Trucks (Dealer.net) no BI Agendamento de Serviços
  * (pedido do usuário, 10/12/2026). Devolve O.S. e agendamentos no MESMO formato de getPassagensOs
  * (sharepointAgendamentoCrm.js), com fonte 'MICROWORK' — a Matriz de KPIs (kpiAgendamento.js) lê só 'ROF037',
  * então continua só com a Trucks.

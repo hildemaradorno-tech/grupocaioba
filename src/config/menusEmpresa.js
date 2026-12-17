@@ -6,7 +6,7 @@
 // `rotas` são os começos de endereço (sem a barra inicial) que pertencem ao menu.
 // Mantenha igual a backend/middleware/authMiddleware.js (CHAVES_MENU_EMPRESA).
 export const MENUS_EMPRESA = [
-  { chave: 'bi/agendamento-servicos',   label: 'BI › Mesa de Agendamento de Serviços', rotas: ['bi/agendamento-servicos'] },
+  { chave: 'bi/agendamento-servicos',   label: 'BI › Agendamento de Serviços', rotas: ['bi/agendamento-servicos'] },
   { chave: 'bi/planos-manutencao',      label: 'BI › Planos de Manutenção',            rotas: ['bi/planos-manutencao'] },
   { chave: 'pos-vendas/possibilidades', label: 'Pós-Vendas › BI Faturamento',           rotas: ['pos-vendas/possibilidades', 'bi/possibilidades'] },
   { chave: 'pos-vendas/produtividade',  label: 'Pós-Vendas › Produtividade e Eficiência', rotas: ['pos-vendas/produtividade'] },

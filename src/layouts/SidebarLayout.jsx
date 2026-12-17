@@ -637,7 +637,7 @@ export default function SidebarLayout() {
             <FlyGroup label="Pós-Vendas" />
             {/* Em ordem alfabética (13/11/2026). Indicadores de Produtividade e Possibilidades vieram do antigo
                 menu Pós-Vendas — endereços /pos-vendas/... mantidos. */}
-            {canView('bi/agendamento-servicos') && <FlyItem to="/bi/agendamento-servicos" icon={Calendar} onClose={closeFlyout}>Mesa de Agendamento de Serviços</FlyItem>}
+            {canView('bi/agendamento-servicos') && <FlyItem to="/bi/agendamento-servicos" icon={Calendar} onClose={closeFlyout}>Agendamento de Serviços</FlyItem>}
             {/* Auditoria O.S. Aberta (Dashboard | Controle) fica só aqui, desde nov/2026 */}
             {(canView('auditoria-os-aberto/dashboard') || canView('auditoria-os-aberto')) && <FlyItem to="/bi/auditoria-os-aberto" icon={ClipboardList} onClose={closeFlyout}>Auditoria O.S. Aberta</FlyItem>}
             {/* Contas a Receber HONDA veio de Controle de Processos (30/11/2026) — mesma key e endereço */}

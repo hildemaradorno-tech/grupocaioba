@@ -1,4 +1,4 @@
-// Textos do BI Agendamento de Serviços (Mesa de Agendamento): objetivo/cálculo do botão ⓘ dos cards e
+// Textos do BI Agendamento de Serviços: objetivo/cálculo do botão ⓘ dos cards e
 // indicadores (BiAgendamentoServicos.jsx) e o conteúdo do Manual operacional (BiAgendamentoServicosManual.jsx).
 // Mesmo formato de planosManutencaoTextos.js. Ao mudar uma regra do BI, atualizar aqui também (e vice-versa):
 // o manual é usado para auditoria — os números do BI têm que poder ser conferidos pelos relatórios descritos.
@@ -668,7 +668,7 @@ export const MANUAL_GERAL = [
   {
     titulo: 'Visão geral',
     itens: [
-      ['Para que serve', 'Acompanhar a Mesa de Agendamento do Pós-Venda: o resultado das campanhas de ativação do CRM (contatos agendados, encerrados e a realizar, motivos de encerramento), os agendamentos marcados e o seu desfecho (comparecido, a comparecer, no-show), e quantas O.S. vieram de agendamento (ativo ou passivo) e quanto faturaram.'],
+      ['Para que serve', 'Acompanhar o Agendamento de Serviços do Pós-Venda: o resultado das campanhas de ativação do CRM (contatos agendados, encerrados e a realizar, motivos de encerramento), os agendamentos marcados e o seu desfecho (comparecido, a comparecer, no-show), e quantas O.S. vieram de agendamento (ativo ou passivo) e quanto faturaram.'],
       ['Trucks e Motos', 'As abas Por Data Agendamento e Por Data da O.S. somam a Caiobá Trucks (Dealer.net) e a Caiobá Motos — Campo Grande e Barretos (MicroWork); para ver só uma, use o filtro Empresas. As abas de campanhas são só da Trucks.'],
     ],
   },

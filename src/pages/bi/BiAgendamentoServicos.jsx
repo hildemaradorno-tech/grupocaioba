@@ -88,7 +88,7 @@ function MenuEngrenagem({ onMetas, onGeracao }) {
                 <Calendar className="h-3.5 w-3.5 text-emerald-600 mt-0.5 shrink-0" />
                 <span>
                   <span className="font-semibold block">Geração de Campanhas</span>
-                  <span className="text-[11px] text-slate-500">Datas do filtro de O.S. e arquivo para o Robert Automation</span>
+                  <span className="text-[11px] text-slate-500">Gera o arquivo com as regras; o robô (RPA) cria as campanhas no Dealer.net</span>
                 </span>
               </button>
             )}
@@ -1721,8 +1721,8 @@ export default function BiAgendamentoServicos() {
             <img src={logoCaioba} alt="Caiobá" className="h-11 w-auto shrink-0" />
             <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
             <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
-              <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">Mesa de Agendamento de Serviços</h1>
-              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">BI — Pós-Vendas</p>
+              <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">Agendamento de Serviços</h1>
+              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">Pós-Vendas</p>
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">

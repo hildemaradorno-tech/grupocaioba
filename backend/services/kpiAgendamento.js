@@ -1,6 +1,6 @@
 /**
  * Indicadores do quadro SETOR DE AGENDAMENTO DE SERVIÇOS (Matriz de KPIs › Bloco 3 - Serviços › aba Setores), com as mesmas
- * regras e metas do BI Agendamento de Serviços (Mesa de Agendamento):
+ * regras e metas do BI Agendamento de Serviços:
  *
  *   Taxa de Agendamento          — aba Por Campanhas: Contatos agendados ÷ Contatos gerados × 100, pela data da
  *                                  campanha (RCR038); cada agendamento do ROF037 conta uma vez (1ª campanha do veículo).
