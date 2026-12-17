@@ -11,6 +11,7 @@ import { dataBr, excluirKm, hojeIso, lancarKm, numero } from './frotaService'
 export default function KmLancar({ veiculos, abrir, recarregar, seletor }) {
   const { hasAction } = useAuth()
   const podeLancar = hasAction('frota/km', 'lancar')
+  const podeExcluir = hasAction('frota/km', 'excluir')
   const [data, setData] = useState(hojeIso())
   const [valores, setValores] = useState({}) // veiculo_id → texto digitado
   const [salvando, setSalvando] = useState(false)
@@ -106,7 +107,7 @@ export default function KmLancar({ veiculos, abrir, recarregar, seletor }) {
       </div>
       {historico && (
         <Janela titulo={`Histórico de KM — ${historico.placa}`} largura="w-[480px]" onFechar={() => setHistoricoId(null)}>
-          <TabelaKm leituras={historico.leituras} onExcluir={podeLancar ? remover : undefined} />
+          <TabelaKm leituras={historico.leituras} onExcluir={podeExcluir ? remover : undefined} />
         </Janela>
       )}
     </div>

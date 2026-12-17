@@ -1048,10 +1048,10 @@ export default function ProjetoEditor() {
                                             className="p-0.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded">
                                             <Edit2 className="h-3 w-3" />
                                           </button>
-                                          <button onClick={() => handleDeleteDelib(d.id, t.id)}
+                                          {hasActionOrDefault('projetos', 'excluir_comentario') && <button onClick={() => handleDeleteDelib(d.id, t.id)}
                                             className="p-0.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded">
                                             <Trash2 className="h-3 w-3" />
-                                          </button>
+                                          </button>}
                                         </div>
                                       )}
                                     </>

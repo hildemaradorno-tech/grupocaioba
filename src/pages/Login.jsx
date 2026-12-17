@@ -4,6 +4,19 @@ import { Eye, EyeOff, LogIn, MailCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { apiService } from '../services/supabaseClient'
 import { APP_VERSION, APP_BUILD_DATE } from '../version'
+import logoCaioba from '../assets/logo-caioba-grupo-pdf.png'
+
+// Flocos de neve do fundo natalino — gerados uma única vez (fora do componente)
+// pra não re-sortear posição/velocidade a cada re-render (ex.: digitação no form).
+const FLOCOS_NEVE = Array.from({ length: 28 }, (_, i) => ({
+  id: i,
+  left: Math.random() * 100,
+  size: 10 + Math.random() * 16,
+  duration: 8 + Math.random() * 12,
+  delay: Math.random() * 12,
+  deriva: `${Math.round(Math.random() * 60 - 30)}px`,
+  opacidade: 0.4 + Math.random() * 0.5,
+}))
 
 export default function Login() {
   const { login } = useAuth()
@@ -62,16 +75,49 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+
+      {/* Fundo natalino — leve brilho verde/vermelho nos cantos */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle at 15% 15%, rgba(16,122,59,0.28), transparent 55%),' +
+            'radial-gradient(circle at 85% 85%, rgba(190,24,34,0.24), transparent 55%)',
+        }}
+      />
+
+      {/* "Feliz Natal" integrado ao fundo, como marca d'água */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden" aria-hidden="true">
+        <span className="text-6xl sm:text-7xl font-black text-white/[0.07] -rotate-6 whitespace-nowrap">
+          🎄 Feliz Natal! 🎄
+        </span>
+      </div>
+
+      {/* Neve caindo */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        {FLOCOS_NEVE.map(f => (
+          <span
+            key={f.id}
+            className="tela-login-floco"
+            style={{
+              left: `${f.left}%`,
+              fontSize: `${f.size}px`,
+              opacity: f.opacidade,
+              animationDuration: `${f.duration}s`,
+              animationDelay: `${f.delay}s`,
+              '--deriva': f.deriva,
+            }}
+          >❄</span>
+        ))}
+      </div>
+
+      <div className="relative z-10 w-full max-w-md">
 
         {/* Logo / Título */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-600 rounded-2xl shadow-lg mb-4">
-            <LogIn className="h-7 w-7 text-white" />
-          </div>
+          <img src={logoCaioba} alt="Grupo Caiobá" className="h-12 w-auto mx-auto mb-4" />
           <h1 className="text-2xl font-bold text-white tracking-tight">Sistema de Gestão</h1>
-          <p className="text-slate-400 text-sm mt-1">Acesse com seu e-mail e senha</p>
         </div>
 
         {/* Card */}

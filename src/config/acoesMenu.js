@@ -18,7 +18,8 @@ export const ACOES_POR_MENU = [
       { value: 'resetar_tarefa',   label: 'Resetar Tarefas (zerar status/datas/progresso)' },
       { value: 'iniciar_tarefa',   label: 'Iniciar Tarefa (→ Em Andamento)' },
       { value: 'concluir_tarefa',  label: 'Concluir Tarefa (→ Concluído)' },
-      { value: 'deliberacao',      label: 'Criar / Editar / Excluir Comentários' },
+      { value: 'deliberacao',      label: 'Criar / Editar Comentários' },
+      { value: 'excluir_comentario', label: 'Excluir Comentários' },
       { value: 'iniciar_fase',          label: 'Iniciar Fase do Projeto' },
       { value: 'enviar_manifestacao',   label: 'Enviar Manifestação / De Acordo' },
       { value: 'ver_todos_projetos',    label: 'Ver Todos os Projetos (ignora filtro de departamento)' },
@@ -56,9 +57,12 @@ export const ACOES_POR_MENU = [
       { value: 'criar',                label: 'Atualizar — ler o estoque do Dealer.net agora (inclui veículos novos)' },
       { value: 'editar',               label: 'Ficha › Editar Veículo e Ciente (conferir veículo novo)' },
       { value: 'excluir',              label: 'Ficha › Excluir Veículo' },
-      { value: 'registrar_inspecao',   label: 'Ficha › Registrar / Excluir Inspeção & OS (diesel, óleo, checklist RMI)' },
-      { value: 'registrar_partida',    label: 'Ficha › Registrar / Excluir Partida Semanal' },
-      { value: 'registrar_observacao', label: 'Ficha › Incluir / Excluir Observações e Ocorrências' },
+      { value: 'registrar_inspecao',   label: 'Ficha › Registrar Inspeção & OS (diesel, óleo, checklist RMI)' },
+      { value: 'excluir_inspecao',     label: 'Ficha › Excluir Inspeção & OS' },
+      { value: 'registrar_partida',    label: 'Ficha › Registrar Partida Semanal' },
+      { value: 'excluir_partida',      label: 'Ficha › Excluir Partida Semanal' },
+      { value: 'registrar_observacao', label: 'Ficha › Incluir Observações e Ocorrências' },
+      { value: 'excluir_observacao',   label: 'Ficha › Excluir Observações e Ocorrências' },
       { value: 'movimentar',           label: 'Ficha › Saída (venda) e Voltar ao Pátio' },
       { value: 'configurar',           label: 'Engrenagem › Alerta por E-mail (destinatários e horário)' },
       { value: 'configurar_regras',    label: 'Engrenagem › Regras do Armazenamento (ações, prazos, cronograma, diesel/óleo)' },
@@ -83,7 +87,8 @@ export const ACOES_POR_MENU = [
   {
     menuPath: 'frota/km',
     acoes: [
-      { value: 'lancar', label: 'Lançar / Excluir Leituras de KM' },
+      { value: 'lancar',  label: 'Lançar Leituras de KM' },
+      { value: 'excluir', label: 'Excluir Leituras de KM' },
     ],
   },
   {
@@ -119,20 +124,23 @@ export const ACOES_POR_MENU = [
       { value: 'criar',   label: 'Incluir Seguro (e renovar)' },
       { value: 'editar',  label: 'Editar Seguro (dados, cancelar, não renovado)' },
       { value: 'excluir', label: 'Excluir Seguro' },
-      { value: 'anexar',  label: 'Anexar / Substituir / Excluir Apólice' },
+      { value: 'anexar',  label: 'Anexar / Substituir Apólice' },
+      { value: 'excluir_apolice', label: 'Excluir Apólice (o seguro fica)' },
     ],
   },
   // Suporte › Manuais › Manual Sistema Dealer.net (04/12/2026): sem a ação, só lê o manual
   {
     menuPath: 'suporte/manual-dattos',
     acoes: [
-      { value: 'editar', label: 'Criar / Editar / Excluir Tópicos (textos, prints e links de vídeo)' },
+      { value: 'editar',  label: 'Criar / Editar Tópicos (textos, prints e links de vídeo)' },
+      { value: 'excluir', label: 'Excluir Tópicos' },
     ],
   },
   {
     menuPath: 'suporte/manual-dealernet',
     acoes: [
-      { value: 'editar', label: 'Criar / Editar / Excluir Tópicos (textos, prints e vídeos)' },
+      { value: 'editar',  label: 'Criar / Editar Tópicos (textos, prints e vídeos)' },
+      { value: 'excluir', label: 'Excluir Tópicos' },
     ],
   },
   // Custos de Projetos: a tela já conferia esta ação, mas não estava cadastrada (só o admin
@@ -140,7 +148,8 @@ export const ACOES_POR_MENU = [
   {
     menuPath: 'projetos/custos',
     acoes: [
-      { value: 'editar', label: 'Lançar / Editar / Excluir Custos' },
+      { value: 'editar',  label: 'Lançar / Editar Custos' },
+      { value: 'excluir', label: 'Excluir Custos' },
     ],
   },
   // Gestor de Peças 2.0 — Trucks: ações que gravam decisões (sem flag = negado; admin sempre pode)

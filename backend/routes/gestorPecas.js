@@ -4,7 +4,7 @@ import { limparCacheTrucks } from '../services/gestorPecas/dealernetTrucks.js'
 import * as E from '../services/gestorPecas/engine.js'
 import { analisarTela, conversar, contextoTela } from '../services/gestorPecas/aiAnalise.js'
 import { getSupabaseAdmin } from '../services/supabaseAdmin.js'
-import { getPerfilUsuario, nomesEmpresasPermitidas, normalizar } from '../middleware/authMiddleware.js'
+import { getPerfilUsuario, nomesEmpresasPermitidas, normalizar, menuEmpresaDaReq } from '../middleware/authMiddleware.js'
 
 const router = Router()
 
@@ -51,7 +51,7 @@ async function getParametros(segmento) {
 async function lojasPermitidas(req, ds) {
   const perfil = req.perfil || await getPerfilUsuario(req.user?.email)
   if (!perfil || perfil.is_admin) return ds.lojas
-  const nomes = await nomesEmpresasPermitidas(perfil.id)
+  const nomes = await nomesEmpresasPermitidas(perfil.id, menuEmpresaDaReq(req, ['pecas', 'pecas-motos']))
   return ds.lojas.filter(l => nomes.has(normalizar(l)))
 }
 

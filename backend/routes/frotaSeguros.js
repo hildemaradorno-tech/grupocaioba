@@ -3,7 +3,7 @@
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import { getSupabaseAdmin } from '../services/supabaseAdmin.js'
-import { requireAcao } from '../middleware/authMiddleware.js'
+import { requireAcao, idsEmpresasPermitidas } from '../middleware/authMiddleware.js'
 
 const router = Router()
 const BUCKET = 'frota-seguros'
@@ -31,9 +31,8 @@ async function lerSeguro(req) {
   const s = ok(await getSupabaseAdmin().from('frota_seguros').select('*, frota_veiculos(empresa_id)').eq('id', req.params.id).maybeSingle())
   if (!s) throw new Recusa(404, 'Seguro não encontrado.')
   if (!req.perfil.is_admin) {
-    const liberada = ok(await getSupabaseAdmin().from('permissoes_empresa_usuario').select('empresa_id')
-      .eq('usuario_id', req.perfil.id).eq('empresa_id', s.frota_veiculos.empresa_id).limit(1))
-    if (!liberada.length) throw new Recusa(403, 'Sem permissão para a empresa deste veículo.')
+    // Matriz Empresa: empresas do usuário no menu Controle de Frota
+    if (!(await idsEmpresasPermitidas(req.perfil.id, 'frota')).has(s.frota_veiculos.empresa_id)) throw new Recusa(403, 'Sem permissão para a empresa deste veículo.')
   }
   return s
 }
@@ -69,7 +68,7 @@ router.get('/:id/apolice/link', wrap(async (req) => {
 }))
 
 // DELETE /api/frota/seguros/:id/apolice — tira o arquivo, o seguro fica
-router.delete('/:id/apolice', requireAcao('frota/seguros', 'anexar'), wrap(async (req) => {
+router.delete('/:id/apolice', requireAcao('frota/seguros', 'excluir_apolice'), wrap(async (req) => {
   const sb = getSupabaseAdmin()
   const s = await lerSeguro(req)
   if (!s.apolice_path) return { ok: true }

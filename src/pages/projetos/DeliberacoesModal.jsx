@@ -4,10 +4,13 @@ import { apiService } from '../../services/api'
 import { perguntarAvisoDeliberacao } from './avisoAcompanhantes'
 import EditorTextoRico, { TextoFormatado } from './textoFormatado'
 import AprovacaoComentario from './AprovacaoComentario'
+import { useAuth } from '../../context/AuthContext'
 
 const hoje = new Date().toISOString().slice(0, 10)
 
 export default function DeliberacoesModal({ tarefa, onClose }) {
+  const { hasActionOrDefault } = useAuth()
+  const podeExcluir = hasActionOrDefault('projetos', 'excluir_comentario') // Excluir separado de Criar/Editar
   const [deliberacoes, setDeliberacoes] = useState([])
   const [nova, setNova] = useState({ data: hoje, texto: '' })
   const [loading, setLoading] = useState(true)
@@ -143,12 +146,12 @@ export default function DeliberacoesModal({ tarefa, onClose }) {
                       >
                         <Pencil className="h-3 w-3" />
                       </button>
-                      <button
+                      {podeExcluir && <button
                         onClick={() => excluir(d.id)}
                         className="shrink-0 text-slate-300 hover:text-red-500 transition-colors mt-0.5"
                       >
                         <Trash2 className="h-3 w-3" />
-                      </button>
+                      </button>}
                     </>
                   )}
                 </>

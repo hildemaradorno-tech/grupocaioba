@@ -72,6 +72,20 @@ body { @apply bg-slate-50; }
 .rich-html a { color: inherit; text-decoration: underline; }
 .rich-html p { margin: 0.15rem 0; }
 
+/* Login — efeito de neve (fundo natalino) */
+@keyframes cair-neve {
+  0%   { transform: translateY(-10vh) translateX(0); }
+  100% { transform: translateY(110vh) translateX(var(--deriva, 0px)); }
+}
+.tela-login-floco {
+  position: absolute;
+  top: -10%;
+  color: #fff;
+  animation-name: cair-neve;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
 @media print {
   @page { size: A4; margin: 1.5cm; }
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }

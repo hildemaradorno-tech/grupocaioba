@@ -74,6 +74,7 @@ export default function CustosProjetos() {
   const [filtros, setFiltros] = useState({ projeto_id: '', categoria: '', status: '', de: '', ate: '', busca: '' })
   const { hasActionOrDefault, userNomeCompleto, userNome } = useAuth()
   const canEdit = hasActionOrDefault('projetos/custos', 'editar')
+  const canExcluir = hasActionOrDefault('projetos/custos', 'excluir')
   // tarefas do projeto escolhido no formulário (seletor "Tarefa vinculada")
   const [tarefasProj, setTarefasProj] = useState([])
   const [carregandoTarefas, setCarregandoTarefas] = useState(false)
@@ -369,7 +370,7 @@ export default function CustosProjetos() {
                   })()}
                 </td>
                 <td className="p-3">
-                  <PermissionActionButtons engrenagem menuPath="projetos/custos" onView={() => setItemVisualizado(item)} onEdit={() => abrirEditar(item)} onDelete={canEdit ? () => setItemExcluir(item) : undefined} />
+                  <PermissionActionButtons engrenagem menuPath="projetos/custos" onView={() => setItemVisualizado(item)} onEdit={() => abrirEditar(item)} onDelete={canExcluir ? () => setItemExcluir(item) : undefined} />
                 </td>
               </tr>
             ))}

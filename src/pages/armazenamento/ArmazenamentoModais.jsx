@@ -510,6 +510,10 @@ export function FichaVeiculo({ veiculo, sit, partida, casa, nomeEmpresa, funcion
   const pode = hasAction(MENU, 'registrar_inspecao')
   const podePartida = hasAction(MENU, 'registrar_partida')
   const podeObs = hasAction(MENU, 'registrar_observacao')
+  // Excluir é ação separada de registrar (16/12/2026)
+  const podeExcInspecao = hasAction(MENU, 'excluir_inspecao')
+  const podeExcPartida = hasAction(MENU, 'excluir_partida')
+  const podeExcObs = hasAction(MENU, 'excluir_observacao')
   const podeEditar = hasAction(MENU, 'editar')
   const podeMovimentar = hasAction(MENU, 'movimentar')
   const podeExcluir = hasAction(MENU, 'excluir')
@@ -632,7 +636,7 @@ export function FichaVeiculo({ veiculo, sit, partida, casa, nomeEmpresa, funcion
                           <td className="py-2 px-3">{i ? (i.checklist_rmi ? <Badge info={{ label: 'RMI: OK', cor: 'bg-emerald-100 text-emerald-800' }} /> : <Badge info={{ label: 'Não feito', cor: 'bg-red-100 text-red-700' }} />) : ''}</td>
                           <td className="py-2 px-3">{i?.resultado && <Badge info={RESULTADO[i.resultado]} />}</td>
                           <td className="py-2 px-3">{i?.responsavel_nome}{i?.observacao && <span className="block text-[10px] text-slate-500 max-w-[260px] whitespace-pre-wrap">{i.observacao}</span>}</td>
-                          <td className="py-2 px-3">{i && pode && <button type="button" title="Excluir inspeção" onClick={() => apagar(`a inspeção da ${i.semana}ª semana (OS ${i.ordem_servico})`, () => excluirInspecao(i.id))} className="p-1 text-slate-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
+                          <td className="py-2 px-3">{i && podeExcInspecao && <button type="button" title="Excluir inspeção" onClick={() => apagar(`a inspeção da ${i.semana}ª semana (OS ${i.ordem_servico})`, () => excluirInspecao(i.id))} className="p-1 text-slate-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
                         </tr>
                       )
                     })}
@@ -650,7 +654,7 @@ export function FichaVeiculo({ veiculo, sit, partida, casa, nomeEmpresa, funcion
                     </div>
                     <div className="flex items-center gap-1">
                       <Badge info={p.funcionou ? { label: 'Normal', cor: 'bg-emerald-100 text-emerald-800' } : { label: 'Problema', cor: 'bg-red-100 text-red-700' }} />
-                      {podePartida && <button type="button" title="Excluir partida" onClick={() => apagar(`a partida de ${dataBr(p.data)}`, () => excluirPartida(p.id))} className="p-1 text-slate-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}
+                      {podeExcPartida && <button type="button" title="Excluir partida" onClick={() => apagar(`a partida de ${dataBr(p.data)}`, () => excluirPartida(p.id))} className="p-1 text-slate-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}
                     </div>
                   </div>
                 ))}
@@ -673,7 +677,7 @@ export function FichaVeiculo({ veiculo, sit, partida, casa, nomeEmpresa, funcion
                     <span className="text-slate-800 whitespace-pre-wrap">{o.texto}</span>
                     <span className="block text-[10px] text-slate-400">{dataBr(o.data)} · {o.criado_por}</span>
                   </div>
-                  {podeObs && <button type="button" title="Excluir observação" onClick={() => apagar('esta observação', () => excluirObservacao(o.id))} className="p-1 text-slate-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}
+                  {podeExcObs && <button type="button" title="Excluir observação" onClick={() => apagar('esta observação', () => excluirObservacao(o.id))} className="p-1 text-slate-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}
                 </div>
               ))}
               {veiculo.observacao && <div className="p-3 text-slate-600"><span className="whitespace-pre-wrap">{veiculo.observacao}</span><span className="block text-[10px] text-slate-400">Observação do cadastro</span></div>}

@@ -4,7 +4,7 @@
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import { getSupabaseAdmin } from '../services/supabaseAdmin.js'
-import { requireAcao } from '../middleware/authMiddleware.js'
+import { requireAcao, idsEmpresasPermitidas } from '../middleware/authMiddleware.js'
 
 const router = Router()
 const BUCKET = 'frota-ipva'
@@ -33,9 +33,8 @@ function tipoDoArquivo(buffer) {
 
 async function conferirEmpresa(req, empresaId) {
   if (req.perfil.is_admin) return
-  const liberada = ok(await getSupabaseAdmin().from('permissoes_empresa_usuario').select('empresa_id')
-    .eq('usuario_id', req.perfil.id).eq('empresa_id', empresaId).limit(1))
-  if (!liberada.length) throw new Recusa(403, 'Sem permissão para a empresa deste veículo.')
+  // Matriz Empresa: empresas do usuário no menu Controle de Frota
+  if (!(await idsEmpresasPermitidas(req.perfil.id, 'frota')).has(empresaId)) throw new Recusa(403, 'Sem permissão para a empresa deste veículo.')
 }
 async function lerVeiculo(req, id) {
   if (!UUID.test(id || '')) throw new Recusa(400, 'Veículo inválido.')

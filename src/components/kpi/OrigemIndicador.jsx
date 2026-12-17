@@ -10,7 +10,7 @@ const GARANTIAS_ABERTO = { url: '/bi/garantias-daf?aba=aberto&modo=dashboard', p
 const GARANTIAS_TITULOS = { url: '/bi/garantias-daf?aba=titulos&modo=dashboard', perm: 'bi/garantias-daf', nome: 'Garantias DAF › Títulos a Receber', icone: ShieldCheck }
 const AUDITORIA_OS = { url: '/bi/auditoria-os-aberto?modo=dashboard', perm: 'auditoria-os-aberto/dashboard', nome: 'Auditoria O.S. Aberta › Dashboard', icone: ClipboardList }
 const PLANOS = { url: '/bi/planos-manutencao?aba=Resultado', perm: 'bi/planos-manutencao', nome: 'BI Planos de Manutenção › Resultado', icone: Wrench }
-const agendamento = (aba) => ({ url: `/bi/agendamento-servicos?aba=${encodeURIComponent(aba)}`, perm: 'bi/agendamento-servicos', nome: `BI Agendamento de Serviços › ${aba}`, icone: Calendar })
+const agendamento = (aba) => ({ url: `/bi/agendamento-servicos?aba=${encodeURIComponent(aba)}`, perm: 'bi/agendamento-servicos', nome: `BI › Mesa de Agendamento de Serviços › ${aba}`, icone: Calendar })
 
 const ORIGEM_INDICADOR = {
   // (Faturamento, Margens, Ticket, Eficácia e Produtividade apontavam para Matriz › Fontes — aba retirada em

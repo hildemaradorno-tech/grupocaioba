@@ -70,7 +70,7 @@ const METAS_SERVICOS = [
   {
     grupo: 'Agendamento e Planos de Manutenção',
     linhas: [
-      { ind: 'Taxa de Agendamento (Por Campanhas), Taxa de Agendamento Ativo, Taxa de No-show', quadros: 'Setor de Agendamento, Gerente de Processos e Qualidade', onde: 'BI Agendamento de Serviços › engrenagem verde (Metas dos indicadores)', url: '/bi/agendamento-servicos', tela: 'BI Agendamento de Serviços', obs: '' },
+      { ind: 'Taxa de Agendamento (Por Campanhas), Taxa de Agendamento Ativo, Taxa de No-show', quadros: 'Setor de Agendamento, Gerente de Processos e Qualidade', onde: 'BI › Mesa de Agendamento de Serviços › engrenagem verde (Metas dos indicadores)', url: '/bi/agendamento-servicos', tela: 'BI › Mesa de Agendamento de Serviços', obs: '' },
       { ind: 'Contratos novos / Contratos renovados', quadros: 'Consultor de Plano, Gerente Geral, Gerente de Processos e Qualidade', onde: 'BI Planos de Manutenção › aba Resultado › visão Tabela › Editar metas', url: '/bi/planos-manutencao?aba=Resultado', tela: 'BI Planos de Manutenção', obs: '' },
     ],
   },

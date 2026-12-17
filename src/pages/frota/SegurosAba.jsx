@@ -37,6 +37,7 @@ export default function SegurosAba({ veiculos, recarregar, filtroInicial = '' })
   const podeEditar = hasAction('frota/seguros', 'editar')
   const podeExcluir = hasAction('frota/seguros', 'excluir')
   const podeAnexar = hasAction('frota/seguros', 'anexar')
+  const podeExcluirApolice = hasAction('frota/seguros', 'excluir_apolice')
   const excluir = async (s) => {
     if (!(await confirmar(`Excluir o seguro ${s.seguradora} de ${s.placa} (vigência ${dataBr(s.vigencia_inicio)} a ${dataBr(s.vigencia_fim)})${s.apolice_path ? ' e a apólice anexada' : ''}?`))) return
     try { await excluirSeguro(s.id); await recarregar() } catch (e) { alert(`Erro ao excluir o seguro: ${e.message}`) }
@@ -131,7 +132,7 @@ export default function SegurosAba({ veiculos, recarregar, filtroInicial = '' })
                           <MenuEngrenagem compacto itens={[
                             { icon: Eye, cor: 'text-slate-600', titulo: 'Ver apólice', descricao: 'Abre o arquivo na tela', onClick: () => setApolice({ modo: 'ver', id: s.id }) },
                             podeAnexar && { icon: Upload, cor: 'text-blue-600', titulo: 'Substituir apólice', descricao: 'Troca o arquivo anexado', onClick: () => setApolice({ modo: 'anexar', id: s.id }) },
-                            podeAnexar && { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir apólice', descricao: 'Tira o arquivo; o seguro fica', onClick: () => tirarApolice(s) },
+                            podeExcluirApolice && { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir apólice', descricao: 'Tira o arquivo; o seguro fica', onClick: () => tirarApolice(s) },
                           ].filter(Boolean)} />
                         </div>
                       ) : podeAnexar ? (

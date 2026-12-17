@@ -454,10 +454,10 @@ export const MENU_TREE = [
         // BI Agendamento de Serviços (09/12/2026): a key da tela (bi/agendamento-servicos) continua dando o acesso
         // à tela e às abas de sempre; só a Geração de Campanhas (item da engrenagem) tem liberação própria.
         key: '_bi.agendamento-servicos',
-        label: 'Agendamento de Serviços',
+        label: 'Mesa de Agendamento de Serviços',
         navTo: 'bi/agendamento-servicos',
         children: [
-          { key: 'bi/agendamento-servicos', label: 'Tela BI — Agendamento de Serviços' },
+          { key: 'bi/agendamento-servicos', label: 'Tela BI — Mesa de Agendamento de Serviços' },
           { key: 'bi/agendamento-servicos/geracao-campanhas', label: 'Geração de Campanhas (engrenagem)' },
         ],
       },

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { resolverPosicaoMecanico } from '../utils/metasMecanico'
+import { chaveMenuEmpresa } from '../config/menusEmpresa'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -59,6 +60,9 @@ if (typeof window !== 'undefined' && !window.__backendFetchPatched) {
     if (token) headers.set('Authorization', `Bearer ${token}`)
     // "Visualizar como": o backend responde como o usuário visualizado (só vale se o login real for administrador)
     if (window.__visualizarComoEmail) headers.set('X-Visualizar-Como', window.__visualizarComoEmail)
+    // Matriz Empresa: o backend filtra pelas empresas do menu em que a pessoa está
+    const menuEmpresa = chaveMenuEmpresa(window.location.pathname)
+    if (menuEmpresa) headers.set('X-Menu-Empresa', menuEmpresa)
     const resposta = await fetchOriginal(input, { ...init, headers })
     // Recusado por token vencido: renova a sessão e tenta mais uma vez.
     if (resposta.status === 401 && typeof input === 'string') {
@@ -315,7 +319,7 @@ export const apiService = {
   getUsuarios: async () => {
     const { data, error } = await supabase
       .from('usuarios')
-      .select('id, nome, nome_completo, email, ativo, criado_em, grupo_id, cargo_id, funcionario_id, senha_atualizada_em, aviso_bloqueio_em, empresas_vinculo')
+      .select('id, nome, nome_completo, email, ativo, criado_em, grupo_id, cargo_id, funcionario_id, senha_atualizada_em, aviso_bloqueio_em, empresas_vinculo, is_pj, is_terceiro, is_diretoria')
       .order('nome', { ascending: true })
     if (error) throw error
     return data || []
@@ -4801,6 +4805,26 @@ export const apiService = {
   },
 
   // ── Liberar Acessos do usuário (Empresas e Departamentos) ──
+  // Matriz Empresa: { [menu]: [empresa_id, ...] } — só os menus personalizados (sem linha = Padrão)
+  // Usuário PJ: não precisa de funcionário vinculado
+  salvarPjUsuario: async (email, isPj, isTerceiro = false, isDiretoria = false) => {
+    const { error } = await supabase.from('usuarios').update({ is_pj: !!isPj, is_terceiro: !!isTerceiro, is_diretoria: !!isDiretoria }).eq('email', email)
+    if (error) throw error
+  },
+  getEmpresasMenuUsuario: async (usuarioId) => {
+    const { data, error } = await supabase.from('permissoes_empresa_usuario_menu').select('menu, empresas').eq('usuario_id', usuarioId)
+    if (error) throw error
+    return Object.fromEntries((data || []).map(l => [l.menu, l.empresas || []]))
+  },
+  salvarEmpresasMenuUsuario: async (usuarioId, mapa) => {
+    const { error: e1 } = await supabase.from('permissoes_empresa_usuario_menu').delete().eq('usuario_id', usuarioId)
+    if (e1) throw e1
+    const linhas = Object.entries(mapa || {}).map(([menu, empresas]) => ({ usuario_id: usuarioId, menu, empresas }))
+    if (linhas.length) {
+      const { error: e2 } = await supabase.from('permissoes_empresa_usuario_menu').insert(linhas)
+      if (e2) throw e2
+    }
+  },
   getAcessosUsuario: async (usuarioId) => {
     const [{ data: u, error: e0 }, { data: emps, error: e1 }, { data: deps, error: e2 }] = await Promise.all([
       supabase.from('usuarios').select('depto_modo').eq('id', usuarioId).maybeSingle(),

@@ -1721,8 +1721,8 @@ export default function BiAgendamentoServicos() {
             <img src={logoCaioba} alt="Caiobá" className="h-11 w-auto shrink-0" />
             <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
             <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
-              <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">Mesa de Agendamento</h1>
-              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">Agendamento de Serviços — Pós-Vendas</p>
+              <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">Mesa de Agendamento de Serviços</h1>
+              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">BI — Pós-Vendas</p>
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">

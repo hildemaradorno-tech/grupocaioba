@@ -30,6 +30,7 @@ const condutorNoAno = (v, ano, anoAtual) => {
 export default function KmTabela({ veiculos, abrir, recarregar, seletor }) {
   const { hasAction } = useAuth()
   const podeLancar = hasAction('frota/km', 'lancar')
+  const podeExcluir = hasAction('frota/km', 'excluir')
   const mesAtual = hojeIso().slice(0, 7)
   const anoAtual = Number(mesAtual.slice(0, 4))
   const [ano, setAno] = useState(anoAtual)
@@ -139,7 +140,7 @@ export default function KmTabela({ veiculos, abrir, recarregar, seletor }) {
       </div>
       {historico && (
         <Janela titulo={`Histórico de KM — ${historico.placa}`} largura="w-[480px]" onFechar={() => setHistoricoId(null)}>
-          <TabelaKm leituras={historico.leituras} onExcluir={podeLancar ? remover : undefined} />
+          <TabelaKm leituras={historico.leituras} onExcluir={podeExcluir ? remover : undefined} />
         </Janela>
       )}
     </div>

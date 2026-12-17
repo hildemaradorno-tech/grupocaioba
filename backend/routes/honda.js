@@ -10,7 +10,7 @@ const wrap = fn => (req, res, next) => fn(req, res, next).catch(next)
 // A empresa vem na coluna NomeFantasia da API. req.perfil é preenchido pelo requireMenuLike do server.js.
 async function somenteEmpresasPermitidas(req, resposta) {
   if (req.perfil?.is_admin) return resposta
-  const nomes = await nomesEmpresasPermitidas(req.perfil?.id)
+  const nomes = await nomesEmpresasPermitidas(req.perfil?.id, 'honda/contas-a-receber')
   const permitida = row => {
     const k = Object.keys(row || {}).find(c => /^(nome.?fantasia|empresa)$/i.test(c))
     return !!k && nomes.has(normalizar(row[k]))

@@ -97,6 +97,12 @@ async function enviarAlertas(sb, config, { soNovos = false } = {}) {
     sb.from('permissoes_empresa_usuario').select('usuario_id, empresa_id').in('usuario_id', config.destinatarios_ids),
     sb.from('dim_empresas').select('id, empresa_fantasia, nome_empresa'),
   ])).map(ok)
+  const porMenu = new Map()
+  {
+    const { data: linhasMenu } = await sb.from('permissoes_empresa_usuario_menu').select('usuario_id, empresas')
+      .eq('menu', 'armazenamento-veiculos').in('usuario_id', config.destinatarios_ids)
+    for (const l of linhasMenu || []) porMenu.set(l.usuario_id, new Set(l.empresas || []))
+  }
   const veiculos = await lerTudo(() => sb.from('arm_veiculos').select('*').eq('situacao', 'no_patio').order('id'))
   if (!veiculos.length) return
   const inspecoes = await lerTudo(() => sb.from('arm_inspecoes').select('veiculo_id, semana, data, diesel_trocado, oleo_trocado').order('id'))
@@ -118,7 +124,8 @@ async function enviarAlertas(sb, config, { soNovos = false } = {}) {
   const erros = []
   for (const u of usuarios) {
     if (u.ativo === false || !u.email) continue
-    const liberadas = new Set(acessos.filter(a => a.usuario_id === u.id).map(a => a.empresa_id))
+    // Matriz Empresa: empresas personalizadas do menu, senão as da aba Liberar Acessos
+    const liberadas = porMenu.get(u.id) || new Set(acessos.filter(a => a.usuario_id === u.id).map(a => a.empresa_id))
     const itens = pendentes.filter(p => (admins.has(u.grupo_id) || liberadas.has(p.empresa_id)) && !jaFoi.has(chave(p.veiculo_id, p.item, p.marco, u.id)))
     if (!itens.length) continue
     try {

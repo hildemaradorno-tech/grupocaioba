@@ -52,7 +52,7 @@ import armazenamentoRoutes from './routes/armazenamento.js'
 import { iniciarAtualizacaoInfracoes } from './services/frotaInfracoes.js'
 
 const app = express()
-app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Visualizar-Como'] }))
+app.use(cors({ origin: '*', methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Visualizar-Como','X-Menu-Empresa'] }))
 app.options('*', cors())
 // Limite padrão do express.json() é 100kb — pouco pra "Calcular Comissões" em lote (um item por
 // política×funcionário, cada um já carregando as Regras de Cálculo da Base) quando o
@@ -64,7 +64,7 @@ app.use(express.json({ limit: '20mb' }))
 app.use('/api/kpi', authMiddleware, requireMenuLike('kpi', 'bi', 'metas', 'integracoes'), kpiRoutes)
 
 // ── Rotas Garantias DAF (SharePoint ROF001_OSABERTA) ─────────────────────────
-app.use('/api/garantias', authMiddleware, requireMenuLike('garantia', 'bi/garantias', 'auditoria'), filtrarPorEmpresa, garantiasRoutes)
+app.use('/api/garantias', authMiddleware, requireMenuLike('garantia', 'bi/garantias', 'auditoria'), filtrarPorEmpresa('garantias-daf', 'auditoria-os-aberto', 'kpi/matriz'), garantiasRoutes)
 
 // ── Rotas Fonte/Base de Cálculo (SharePoint genérico p/ comissões) ───────────
 app.use('/api/calculo-comissao', authMiddleware, requireMenu('calculo-comissoes', 'calculo-comissoes-motos', 'calculo-comissoes-grupo', 'processamento-comissoes', 'cargos-remuneracoes', 'regras-faixas', 'rubricas', 'bases-calculo', 'fontes-calculo', 'fontes-microwork', 'funcionarios'), calculoComissaoRoutes)
@@ -82,17 +82,17 @@ app.use('/api/honda', authMiddleware, requireMenuLike('honda'), hondaRoutes)
 app.use('/api/microwork', authMiddleware, requireMenuLike('fontes-microwork', 'auditoria', 'calculo-comissoes', 'processamento-comissoes', 'honda', 'bi'), microworkRoutes)
 
 // ── Rotas TruckPag (SharePoint — Financeiro DAF) ─────────────────────────────
-app.use('/api/truckpag', authMiddleware, requireMenuLike('truckpag', 'bi/truckpag'), filtrarPorEmpresa, truckpagRoutes)
+app.use('/api/truckpag', authMiddleware, requireMenuLike('truckpag', 'bi/truckpag'), filtrarPorEmpresa('truckpag'), truckpagRoutes)
 
 // ── Rotas BI Agendamento de Serviços (SharePoint — Campanhas CRM RCR038) ─────
-app.use('/api/agendamento-crm', authMiddleware, requireMenuLike('bi/agendamento-servicos'), filtrarPorEmpresa, agendamentoCrmRoutes)
+app.use('/api/agendamento-crm', authMiddleware, requireMenuLike('bi/agendamento-servicos'), filtrarPorEmpresa('bi/agendamento-servicos'), agendamentoCrmRoutes)
 app.use('/api/planos-manutencao', authMiddleware, planosManutencaoRoutes)
 
 // ── Rotas Pós-Vendas › Indicadores de Produtividade e Eficiência (SharePoint Dealer.net + MicroWork) ─
 app.use('/api/produtividade', authMiddleware, produtividadeRoutes)
 
 // ── Rotas Gestor de Peças 2.0 (fase 1: dados simulados — ver services/gestorPecas/dataProvider.js) ─
-app.use('/api/gestor-pecas', authMiddleware, requireMenuLike('pecas/', 'pecas-motos/'), filtrarPorEmpresa, gestorPecasRoutes)
+app.use('/api/gestor-pecas', authMiddleware, requireMenuLike('pecas/', 'pecas-motos/'), filtrarPorEmpresa('pecas', 'pecas-motos'), gestorPecasRoutes)
 
 // ── Rotas BI Controle de Execuções RPA (SharePoint — Banco de Dados - Log RPA) ─
 app.use('/api/rpa-log', authMiddleware, requireMenu('bi/rpa-execucoes'), rpaLogRoutes)

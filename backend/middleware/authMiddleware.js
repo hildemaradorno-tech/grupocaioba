@@ -112,20 +112,45 @@ export const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-�
 const CAMPOS_EMPRESA = ['empresa_nome', 'empresa', 'titulo_empresa_nome', 'empresa_desc']
 const cacheEmpresas = new Map()
 
-// Empresas liberadas ficam no cadastro do Usuário (desde 28/11/2026) — recebe o id do usuário.
-export async function nomesEmpresasPermitidas(usuarioId) {
-  const hit = cacheEmpresas.get(usuarioId)
+// Matriz Empresa (16/12/2026): chaves de menu iguais às de src/config/menusEmpresa.js.
+export const CHAVES_MENU_EMPRESA = new Set(['bi/agendamento-servicos', 'bi/planos-manutencao', 'pos-vendas/possibilidades',
+  'pos-vendas/produtividade', 'garantias-daf', 'auditoria-os-aberto', 'honda/contas-a-receber', 'kpi/matriz', 'metas', 'ferias',
+  'frota', 'armazenamento-veiculos', 'gestao', 'truckpag', 'pecas', 'pecas-motos'])
+
+// Menu da requisição: o frontend manda X-Menu-Empresa com o menu da tela aberta. Só vale se for um
+// dos menus que a rota atende (`permitidas`); senão fica o primeiro deles (nunca escolhido pelo cliente).
+export function menuEmpresaDaReq(req, permitidas = []) {
+  const h = String(req.headers['x-menu-empresa'] || '').trim()
+  if (permitidas.length) return permitidas.includes(h) ? h : permitidas[0]
+  return CHAVES_MENU_EMPRESA.has(h) ? h : null
+}
+
+// Ids das empresas do usuário num menu: as personalizadas na Matriz Empresa ou, sem elas,
+// as da aba Liberar Acessos (cadastro do Usuário, desde 28/11/2026).
+export async function idsEmpresasPermitidas(usuarioId, menu = null) {
+  const supabaseAdmin = getSupabaseAdmin()
+  if (menu) {
+    const { data: linha, error } = await supabaseAdmin.from('permissoes_empresa_usuario_menu').select('empresas')
+      .eq('usuario_id', usuarioId).eq('menu', menu).maybeSingle()
+    if (!error && linha) return new Set(linha.empresas || [])
+  }
+  const { data: perms } = await supabaseAdmin.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', usuarioId)
+  return new Set((perms || []).map(p => p.empresa_id))
+}
+
+export async function nomesEmpresasPermitidas(usuarioId, menu = null) {
+  const chaveCache = `${usuarioId}|${menu || ''}`
+  const hit = cacheEmpresas.get(chaveCache)
   if (hit && Date.now() - hit.em < CACHE_MS) return hit.nomes
   const supabaseAdmin = getSupabaseAdmin()
-  const { data: perms } = await supabaseAdmin.from('permissoes_empresa_usuario').select('empresa_id').eq('usuario_id', usuarioId)
-  const ids = (perms || []).map(p => p.empresa_id)
+  const ids = [...await idsEmpresasPermitidas(usuarioId, menu)]
   const nomes = new Set()
   if (ids.length) {
     const { data: emps } = await supabaseAdmin
       .from('dim_empresas').select('empresa_fantasia, nome_empresa, nome_empresa_sistema').in('id', ids)
     for (const e of emps || []) for (const n of [e.empresa_fantasia, e.nome_empresa, e.nome_empresa_sistema]) if (n) nomes.add(normalizar(n))
   }
-  cacheEmpresas.set(usuarioId, { nomes, em: Date.now() })
+  cacheEmpresas.set(chaveCache, { nomes, em: Date.now() })
   return nomes
 }
 
@@ -146,13 +171,14 @@ function filtrar(valor, nomes) {
 }
 
 // Para rotas que devolvem linhas do SharePoint de várias empresas: não-admin só recebe as linhas das
-// empresas liberadas no grupo. Usar depois de authMiddleware. Admin recebe tudo.
-export async function filtrarPorEmpresa(req, res, next) {
+// empresas liberadas para o menu (Matriz Empresa). `menus` = menus que a rota atende.
+// Usar depois de authMiddleware. Admin recebe tudo.
+export const filtrarPorEmpresa = (...menus) => async (req, res, next) => {
   try {
     const perfil = await getPerfilUsuario(req.user?.email)
     if (!perfil) return res.status(403).json({ error: 'Usuário sem perfil ativo.' })
     if (perfil.is_admin) return next()
-    const nomes = await nomesEmpresasPermitidas(perfil.id)
+    const nomes = await nomesEmpresasPermitidas(perfil.id, menuEmpresaDaReq(req, menus))
     const jsonOriginal = res.json.bind(res)
     res.json = (corpo) => jsonOriginal(res.statusCode < 400 ? filtrar(corpo, nomes) : corpo)
     next()

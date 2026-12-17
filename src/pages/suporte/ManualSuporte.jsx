@@ -13,10 +13,11 @@ import {
 const SEM_CATEGORIA = 'Geral'
 
 // Suporte › Manuais: tela genérica de manual (tópicos à esquerda, passo a passo à direita).
-// Quem tem a ação "editar" do menu cria/edita/exclui tópicos; os demais só leem.
+// Ação "editar" do menu cria/edita tópicos e "excluir" exclui (separadas em 16/12/2026); os demais só leem.
 export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
   const { hasActionOrDefault } = useAuth()
   const podeEditar = hasActionOrDefault(menuPath, 'editar')
+  const podeExcluir = hasActionOrDefault(menuPath, 'excluir')
   const [params, setParams] = useSearchParams()
   const topicoSel = params.get('topico')
 
@@ -121,7 +122,7 @@ export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
           {/* Conteúdo */}
           <section className="flex-1 min-w-0">
             {atual ? (
-              <VisualizarTopico topico={atual} podeEditar={podeEditar} onEditar={() => editar(atual)} onExcluir={() => excluir(atual)} />
+              <VisualizarTopico topico={atual} podeEditar={podeEditar} podeExcluir={podeExcluir} onEditar={() => editar(atual)} onExcluir={() => excluir(atual)} />
             ) : (
               <div className="bg-white border border-dashed border-slate-300 rounded-lg py-20 text-center">
                 <BookOpen className="h-8 w-8 text-slate-300 mx-auto mb-2" />
@@ -136,7 +137,7 @@ export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
 }
 
 // ── Leitura ────────────────────────────────────────────────────────────────────
-function VisualizarTopico({ topico, podeEditar, onEditar, onExcluir }) {
+function VisualizarTopico({ topico, podeEditar, podeExcluir, onEditar, onExcluir }) {
   const [passos, setPassos] = useState(null)
   const [urls, setUrls] = useState({})
   const [ampliada, setAmpliada] = useState(null)
@@ -168,10 +169,10 @@ function VisualizarTopico({ topico, podeEditar, onEditar, onExcluir }) {
             </p>
           )}
         </div>
-        {podeEditar && (
+        {(podeEditar || podeExcluir) && (
           <div className="flex gap-1.5 shrink-0">
-            <button onClick={onEditar} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"><Pencil className="h-3.5 w-3.5" /> Editar</button>
-            <button onClick={onExcluir} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-white border border-red-200 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /> Excluir</button>
+            {podeEditar && <button onClick={onEditar} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"><Pencil className="h-3.5 w-3.5" /> Editar</button>}
+            {podeExcluir && <button onClick={onExcluir} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-white border border-red-200 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /> Excluir</button>}
           </div>
         )}
       </div>

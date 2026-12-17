@@ -8,6 +8,7 @@ import { apiService } from '../services/api'
 import { supabase } from '../services/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { confirmar } from '../components/AvisoGlobal'
+import { MENUS_EMPRESA } from '../config/menusEmpresa'
 
 // Link de definição/redefinição de senha enviado por e-mail sempre precisa apontar pro
 // sistema em produção — nunca pro localhost de quem está logado criando/reenviando o
@@ -125,7 +126,11 @@ const COLUNAS_USUARIOS = [
 ]
 // Usuário novo: tudo Desabilitado (Projetos, Centro de Resultado e Comissões) até liberar
 const ACESSOS_VAZIO = { empresas: new Set(), deptoModo: 'DESABILITADO', deptos: new Set(), crModo: 'DESABILITADO', crs: new Set(),
-  comissao: { habilitado: false, setor: { modo: 'TODOS', valores: new Set() }, setorNivel: {}, responsavelEmpresas: null } }
+  comissao: { habilitado: false, setor: { modo: 'TODOS', valores: new Set() }, setorNivel: {}, responsavelEmpresas: null },
+  empresasMenu: {} } // Matriz Empresa: { [menu]: [empresa_id] } só dos menus personalizados
+
+// Um comparador só para ordenar a tabela (criar um a cada comparação deixava a tela lenta)
+const COLLATOR_TABELA = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
 
 // Data/hora de acesso com destaque: até 7 dias normal, até 30 dias âmbar, mais de 30 dias vermelho.
 function DataAcesso({ valor }) {
@@ -142,17 +147,130 @@ function DataAcesso({ valor }) {
   )
 }
 
-// Aba "Liberar Acessos": Empresas que o usuário vê, Departamentos de Projetos e o acesso a Comissões
-function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departamentos, setores, centros = [], ehAdmin }) {
-  const alternar = (campo, valor) => setAcessos(a => {
-    const n = new Set(a[campo]); if (n.has(valor)) n.delete(valor); else n.add(valor); return { ...a, [campo]: n }
-  })
-  const porAgrupamento = useMemo(() => {
+// Aba "Matriz Empresa": linha Padrão (permissoes_empresa_usuario, vale para todas as telas) + empresas por menu;
+// clicar numa empresa passa a linha para Personalizado (só as marcadas valem naquele menu).
+function MatrizEmpresa({ acessos, setAcessos, carregando, empresas, ehAdmin }) {
+  const colunas = useMemo(() => {
     const m = new Map()
     for (const e of empresas) { const k = e.agrupamento_nome || 'Sem agrupamento'; if (!m.has(k)) m.set(k, []); m.get(k).push(e) }
     for (const l of m.values()) l.sort((a, b) => (a.empresa_fantasia || a.nome_empresa || '').localeCompare(b.empresa_fantasia || b.nome_empresa || '', 'pt-BR'))
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))
   }, [empresas])
+  const mapa = acessos.empresasMenu || {}
+  // Filtro rápido de menus (a linha Padrão aparece sempre)
+  const [filtroMenus, setFiltroMenus] = useState([])
+  const opcoesMenus = useMemo(() => MENUS_EMPRESA.map(m => ({ id: m.chave, label: m.label })), [])
+  const menusVisiveis = filtroMenus.length ? MENUS_EMPRESA.filter(m => filtroMenus.includes(m.chave)) : MENUS_EMPRESA
+  const setLinha = (chave, lista) => setAcessos(a => {
+    const n = { ...(a.empresasMenu || {}) }
+    if (lista === null) delete n[chave]; else n[chave] = lista
+    return { ...a, empresasMenu: n }
+  })
+  const alternar = (chave, id) => {
+    const atual = mapa[chave] ?? [...acessos.empresas]
+    setLinha(chave, atual.includes(id) ? atual.filter(x => x !== id) : [...atual, id])
+  }
+  if (carregando) return <p className="text-sm text-slate-400 py-6 text-center">Carregando acessos...</p>
+  const sigla = (e) => e.sigla_empresa || (e.empresa_fantasia || e.nome_empresa || '').slice(0, 6)
+  return (
+    <div className="space-y-3">
+      {ehAdmin && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">O grupo deste usuário é Administrador: ele vê todas as empresas em todos os menus, independente do que estiver marcado aqui.</p>}
+      <p className="text-[11px] text-slate-500">
+        A linha <b>Padrão</b> vale para todas as telas e para os menus em Padrão (em cinza). Nenhuma marcada = o usuário não vê dados de nenhuma empresa.
+        Clique numa empresa de um menu para deixá-lo <b>Personalizado</b>: aí valem só as marcadas na linha.
+      </p>
+      <div className="flex items-center gap-2">
+        <div className="w-80">
+          <MultiSearchCombobox
+            value={filtroMenus}
+            onChange={setFiltroMenus}
+            placeholder="Filtrar menus (todos)"
+            searchPlaceholder="Buscar menu..."
+            notFoundLabel="Nenhum menu encontrado."
+            opcoes={opcoesMenus}
+            getLabel={(o) => o.label}
+            getSearchText={(o) => o.label}
+          />
+        </div>
+        {filtroMenus.length > 0 && (
+          <button type="button" onClick={() => setFiltroMenus([])} className="text-xs text-slate-500 hover:underline">Limpar filtro</button>
+        )}
+        <span className="ml-auto text-[11px] text-slate-400">{menusVisiveis.length}/{MENUS_EMPRESA.length} menus</span>
+      </div>
+      <div className="overflow-x-auto border border-slate-200 rounded-md">
+        <table className="text-xs border-collapse">
+          <thead>
+            <tr className="bg-slate-50">
+              <th rowSpan={2} className="sticky left-0 z-10 bg-slate-50 text-left px-2 py-1.5 font-bold text-slate-600 border-b border-r border-slate-200 min-w-[230px]">Menu</th>
+              {colunas.map(([ag, lista]) => (
+                <th key={ag} colSpan={lista.length} className="px-1 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500 border-b border-l border-slate-200 text-center whitespace-nowrap">{ag}</th>
+              ))}
+            </tr>
+            <tr className="bg-slate-50">
+              {colunas.map(([ag, lista]) => lista.map((e, i) => (
+                <th key={e.id} title={e.empresa_fantasia || e.nome_empresa}
+                  className={`px-1 py-1 text-[10px] font-semibold text-slate-600 border-b border-slate-200 text-center whitespace-nowrap ${i === 0 ? 'border-l' : ''}`}>{sigla(e)}</th>
+              )))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="bg-blue-50/50">
+              <td className="sticky left-0 z-10 bg-blue-50 px-2 py-1.5 border-b-2 border-r border-slate-200">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-900 font-bold whitespace-nowrap">Padrão — todas as telas</span>
+                  <span className="flex items-center gap-1.5 text-[10px] whitespace-nowrap">
+                    <button type="button" onClick={() => setAcessos(a => ({ ...a, empresas: new Set(empresas.map(e => e.id)) }))} className="text-blue-600 hover:underline">Todas</button>
+                    <button type="button" onClick={() => setAcessos(a => ({ ...a, empresas: new Set() }))} className="text-slate-500 hover:underline">Nenhuma</button>
+                    <span className="text-slate-400">{acessos.empresas.size}/{empresas.length}</span>
+                  </span>
+                </div>
+              </td>
+              {colunas.map(([ag, lista]) => lista.map((e, i) => (
+                <td key={e.id} className={`text-center px-1 py-1.5 border-b-2 border-slate-200 ${i === 0 ? 'border-l border-l-slate-200' : ''}`}>
+                  <input type="checkbox" checked={acessos.empresas.has(e.id)} title={`Padrão — ${e.empresa_fantasia || e.nome_empresa}`}
+                    onChange={() => setAcessos(a => { const n = new Set(a.empresas); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return { ...a, empresas: n } })}
+                    className="w-3.5 h-3.5 rounded cursor-pointer accent-blue-600" />
+                </td>
+              )))}
+            </tr>
+            {menusVisiveis.map(m => {
+              const personalizado = Array.isArray(mapa[m.chave])
+              const marcadas = new Set(personalizado ? mapa[m.chave] : [...acessos.empresas])
+              return (
+                <tr key={m.chave} className="hover:bg-slate-50/60">
+                  <td className="sticky left-0 z-10 bg-white px-2 py-1 border-b border-r border-slate-100">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-800 font-medium whitespace-nowrap">{m.label}</span>
+                      {personalizado ? (
+                        <button type="button" onClick={() => setLinha(m.chave, null)} title="Voltar ao Padrão (empresas da linha Padrão)"
+                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 whitespace-nowrap">Personalizado ✕</button>
+                      ) : (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 whitespace-nowrap">Padrão</span>
+                      )}
+                    </div>
+                  </td>
+                  {colunas.map(([ag, lista]) => lista.map((e, i) => (
+                    <td key={e.id} className={`text-center px-1 py-1 border-b border-slate-100 ${i === 0 ? 'border-l border-l-slate-200' : ''}`}>
+                      <input type="checkbox" checked={marcadas.has(e.id)} onChange={() => alternar(m.chave, e.id)}
+                        title={`${m.label} — ${e.empresa_fantasia || e.nome_empresa}`}
+                        className={`w-3.5 h-3.5 rounded cursor-pointer ${personalizado ? 'accent-blue-600' : 'accent-slate-400 opacity-60'}`} />
+                    </td>
+                  )))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+// Aba "Liberar Acessos": Empresas que o usuário vê, Departamentos de Projetos e o acesso a Comissões
+function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departamentos, setores, centros = [], ehAdmin }) {
+  const alternar = (campo, valor) => setAcessos(a => {
+    const n = new Set(a[campo]); if (n.has(valor)) n.delete(valor); else n.add(valor); return { ...a, [campo]: n }
+  })
   const Modo = ({ valor, onChange, opcoes }) => (
     <div className="inline-flex rounded-md border border-slate-200 overflow-hidden text-xs font-semibold">
       {opcoes.map(([v, l], i) => (
@@ -164,45 +282,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
   if (carregando) return <p className="text-sm text-slate-400 py-6 text-center">Carregando acessos...</p>
   return (
     <div className="space-y-5">
-      {ehAdmin && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">O grupo deste usuário é Administrador: ele vê todas as empresas e departamentos, independente do que estiver marcado aqui.</p>}
-
-      {/* Empresas */}
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-sm font-bold text-slate-800">Empresas</span>
-          <div className="flex items-center gap-3 text-xs">
-            <button type="button" onClick={() => setAcessos(a => ({ ...a, empresas: new Set(empresas.map(e => e.id)) }))} className="text-blue-600 hover:underline">Marcar todas</button>
-            <button type="button" onClick={() => setAcessos(a => ({ ...a, empresas: new Set() }))} className="text-slate-500 hover:underline">Desmarcar</button>
-            <span className="text-slate-400">{acessos.empresas.size}/{empresas.length}</span>
-          </div>
-        </div>
-        <p className="text-[11px] text-slate-400 mb-2">Nenhuma marcada = o usuário não vê dados de nenhuma empresa.</p>
-        <div className="space-y-2 max-h-[26rem] overflow-y-auto pr-1">
-          {porAgrupamento.map(([ag, lista]) => {
-            const marcadas = lista.filter(e => acessos.empresas.has(e.id)).length
-            const todas = marcadas === lista.length
-            return (
-              <div key={ag} className="border border-slate-200 rounded-md">
-                <label className="flex items-center gap-2 px-2 py-1.5 bg-slate-50 border-b border-slate-200 cursor-pointer select-none">
-                  <input type="checkbox" checked={todas} ref={el => { if (el) el.indeterminate = marcadas > 0 && !todas }}
-                    onChange={() => setAcessos(a => { const n = new Set(a.empresas); lista.forEach(e => { if (todas) n.delete(e.id); else n.add(e.id) }); return { ...a, empresas: n } })}
-                    className="w-3.5 h-3.5 rounded accent-blue-600" />
-                  <span className="text-sm font-semibold text-slate-700">{ag}</span>
-                  <span className="ml-auto text-[11px] text-slate-400">{marcadas}/{lista.length}</span>
-                </label>
-                <div className="p-1.5 pl-6 grid grid-cols-1 sm:grid-cols-3 gap-0.5">
-                  {lista.map(e => (
-                    <label key={e.id} className="flex items-center gap-2 px-1 py-1 rounded hover:bg-slate-50 cursor-pointer select-none">
-                      <input type="checkbox" checked={acessos.empresas.has(e.id)} onChange={() => alternar('empresas', e.id)} className="w-3.5 h-3.5 rounded accent-blue-600" />
-                      <span className="text-sm text-slate-700 truncate">{e.empresa_fantasia || e.nome_empresa}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
+      {ehAdmin && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">O grupo deste usuário é Administrador: ele vê todos os departamentos, centros e comissões, independente do que estiver marcado aqui.</p>}
 
       {/* Departamentos */}
       <div>
@@ -237,7 +317,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
           </div>
         </div>
         <p className="text-[11px] text-slate-400 mb-2">
-          Vale para a DRE (Resumo, DRE Gerencial, DRE Orçamentária, Análise de Resultado) e o Orçamento, sempre dentro das empresas marcadas acima. Todos = todos os centros; Individual = só os centros marcados; Desabilitado = não vê nenhum centro.
+          Vale para a DRE (Resumo, DRE Gerencial, DRE Orçamentária, Análise de Resultado) e o Orçamento, sempre dentro das empresas da linha Padrão da aba Liberar Empresas. Todos = todos os centros; Individual = só os centros marcados; Desabilitado = não vê nenhum centro.
         </p>
         {acessos.crModo === 'INDIVIDUAL' && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-0.5 max-h-72 overflow-y-auto border border-slate-200 rounded-md p-1.5">
@@ -297,7 +377,7 @@ function LiberarAcessos({ acessos, setAcessos, carregando, empresas, departament
               </div>
               {!todas && (
                 liberadas.length === 0
-                  ? <p className="text-[11px] text-slate-400">Libere as empresas na parte de Empresas acima.</p>
+                  ? <p className="text-[11px] text-slate-400">Libere as empresas na linha Padrão da aba Liberar Empresas.</p>
                   : (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-0.5">
                       {liberadas.map(e => (
@@ -349,7 +429,7 @@ export default function Usuarios() {
     if (!va && !vb) return 0
     if (!va) return 1
     if (!vb) return -1
-    const r = String(va).localeCompare(String(vb), 'pt-BR', { sensitivity: 'base', numeric: true })
+    const r = COLLATOR_TABELA.compare(String(va), String(vb))
     return ordem.dir === 'asc' ? r : -r
   }
   // Funcionário vinculado desligado (data de demissão ou inativo no cadastro de Funcionários)
@@ -360,7 +440,7 @@ export default function Usuarios() {
     return f.ativo === false ? 'sem data' : null
   }
   const usuariosDesligados = usuarios.filter(u => desligamento(u))
-  const usuariosSemVinculo = usuarios.filter(u => !u.funcionario_id)
+  const usuariosSemVinculo = usuarios.filter(u => !u.funcionario_id && !u.is_pj && !u.is_terceiro && !u.is_diretoria)
   // Seletor de empresas agrupado por Agrupamento (marcar o grupo marca todas as empresas dele)
   const opcoesEmpresas = useMemo(() => [...empresasTodas]
     .sort((a, b) => (a.empresa_fantasia || a.nome_empresa || '').localeCompare(b.empresa_fantasia || b.nome_empresa || '', 'pt-BR'))
@@ -395,12 +475,17 @@ export default function Usuarios() {
   const [grupos, setGrupos] = useState([])
   const [cargos, setCargos] = useState([])
   const [funcionarios, setFuncionarios] = useState([])
+  // Ordenada uma vez só (antes reordenava a lista toda a cada tecla/clique no formulário — deixava a tela lenta)
+  const funcionariosOrdenados = useMemo(() => {
+    const col = new Intl.Collator('pt-BR')
+    return [...funcionarios].sort((a, b) => col.compare(a.nome_funcionario || '', b.nome_funcionario || ''))
+  }, [funcionarios])
   const [showForm, setShowForm] = useSessionState('usr_showform', false)
   const [editingId, setEditingId] = useSessionState('usr_editid', null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
-  const [form, setForm] = useState({ nome: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '', empresas_vinculo: [] })
+  const [form, setForm] = useState({ nome: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '', empresas_vinculo: [], is_pj: false, is_terceiro: false, is_diretoria: false })
   const [alterarSenha, setAlterarSenha] = useState(false)
   const [showSenha, setShowSenha] = useState(false)
   const [showSenhaConfirm, setShowSenhaConfirm] = useState(false)
@@ -475,10 +560,12 @@ export default function Usuarios() {
         if (emailAnterior && emailAnterior.trim().toLowerCase() !== form.email.trim().toLowerCase()) {
           await apiService.updateEmailUsuarioAuth(editingId, form.email)
         }
-        await apiService.updateUsuario(editingId, form.nome, form.email, form.grupo_id || null, form.cargo_id || null, form.funcionario_id || null)
+        await apiService.updateUsuario(editingId, form.nome, form.email, form.grupo_id || null, (form.is_pj || form.is_terceiro || form.is_diretoria) ? null : (form.cargo_id || null), (form.is_pj || form.is_terceiro || form.is_diretoria) ? null : (form.funcionario_id || null))
+        await apiService.salvarPjUsuario(form.email, form.is_pj, form.is_terceiro, form.is_diretoria)
         await apiService.salvarEmpresasVinculoUsuario(form.email, form.empresas_vinculo)
         await apiService.salvarAcessosUsuario(editingId, acessosParaSalvar())
         await apiService.setPermissoesComissaoUsuario(editingId, acessos.comissao)
+        await apiService.salvarEmpresasMenuUsuario(editingId, acessos.empresasMenu)
         if (alterarSenha && form.senha) {
           if (form.email === user?.email) {
             // Próprio usuário logado: usa a sessão atual, sem precisar do service key
@@ -496,12 +583,14 @@ export default function Usuarios() {
           throw new Error('Criação de usuário exige SUPABASE_SERVICE_KEY configurada no backend.')
         }
         const redirectTo = `${URL_PRODUCAO}/redefinir-senha`
-        await apiService.createUsuario(form.nome, form.email, form.grupo_id || null, redirectTo, form.cargo_id || null, form.funcionario_id || null)
+        await apiService.createUsuario(form.nome, form.email, form.grupo_id || null, redirectTo, (form.is_pj || form.is_terceiro || form.is_diretoria) ? null : (form.cargo_id || null), (form.is_pj || form.is_terceiro || form.is_diretoria) ? null : (form.funcionario_id || null))
+        if (form.is_pj || form.is_terceiro || form.is_diretoria) await apiService.salvarPjUsuario(form.email, form.is_pj, form.is_terceiro, form.is_diretoria)
         if (form.empresas_vinculo.length) await apiService.salvarEmpresasVinculoUsuario(form.email, form.empresas_vinculo)
         const novoId = await apiService.getIdUsuarioPorEmail(form.email)
         if (novoId) {
           await apiService.salvarAcessosUsuario(novoId, acessosParaSalvar())
           await apiService.setPermissoesComissaoUsuario(novoId, acessos.comissao)
+          await apiService.salvarEmpresasMenuUsuario(novoId, acessos.empresasMenu)
         }
         setConviteEnviado({ nome: form.nome, email: form.email })
         resetForm()
@@ -517,13 +606,15 @@ export default function Usuarios() {
 
   // Com funcionário vinculado, o cargo é sempre o atual do funcionário (cadastro de Funcionários)
   const handleEdit = (usuario) => {
-    setForm({ nome: usuario.nome, email: usuario.email, senha: '', senhaConfirm: '', grupo_id: usuario.grupo_id || '', cargo_id: (usuario.funcionario_id && funcionarioPorId.get(usuario.funcionario_id)?.cargo_id) || '', funcionario_id: usuario.funcionario_id || '', empresas_vinculo: usuario.empresas_vinculo || [] })
+    setForm({ nome: usuario.nome, email: usuario.email, senha: '', senhaConfirm: '', grupo_id: usuario.grupo_id || '', cargo_id: (usuario.funcionario_id && funcionarioPorId.get(usuario.funcionario_id)?.cargo_id) || '', funcionario_id: usuario.funcionario_id || '', empresas_vinculo: usuario.empresas_vinculo || [], is_pj: !!usuario.is_pj, is_terceiro: !!usuario.is_terceiro, is_diretoria: !!usuario.is_diretoria })
     setEditingId(usuario.id)
     setAbaForm('dados')
     setAcessos(ACESSOS_VAZIO)
     setCarregandoAcessos(true)
-    Promise.all([apiService.getAcessosUsuario(usuario.id), apiService.getPermissoesComissaoUsuario(usuario.id)])
-      .then(([a, c]) => setAcessos({
+    Promise.all([apiService.getAcessosUsuario(usuario.id), apiService.getPermissoesComissaoUsuario(usuario.id),
+      apiService.getEmpresasMenuUsuario(usuario.id).catch(() => ({}))])
+      .then(([a, c, em]) => setAcessos({
+        empresasMenu: em,
         empresas: new Set(a.empresas), deptoModo: a.deptoModo, deptos: new Set(a.deptos),
         crModo: a.crModo || 'TODOS', crs: new Set(a.crs || []),
         comissao: { habilitado: c.habilitado, setor: { modo: c.setor.modo, valores: new Set(c.setor.valores) }, setorNivel: c.setorNivel, responsavelEmpresas: c.responsavelEmpresas },
@@ -599,7 +690,7 @@ export default function Usuarios() {
   }
 
   const resetForm = () => {
-    setForm({ nome: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '', empresas_vinculo: [] })
+    setForm({ nome: '', email: '', senha: '', senhaConfirm: '', grupo_id: '', cargo_id: '', funcionario_id: '', empresas_vinculo: [], is_pj: false, is_terceiro: false, is_diretoria: false })
     setEditingId(null)
     setAbaForm('dados')
     setAcessos(ACESSOS_VAZIO)
@@ -666,7 +757,7 @@ export default function Usuarios() {
               </button>
             </div>
             <div className="flex gap-1 px-5 pt-3 border-b border-slate-100">
-              {[['dados', 'Dados do Usuário'], ['acessos', 'Liberar Acessos']].map(([id, label]) => (
+              {[['dados', 'Dados do Usuário'], ['acessos', 'Liberar Acessos'], ['matriz', 'Liberar Empresas']].map(([id, label]) => (
                 <button key={id} type="button" onClick={() => setAbaForm(id)}
                   className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors ${abaForm === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
                   {label}
@@ -674,6 +765,10 @@ export default function Usuarios() {
               ))}
             </div>
             <form onSubmit={handleSubmit} onInvalidCapture={() => setAbaForm('dados')} className="p-5 space-y-3">
+              {abaForm === 'matriz' && (
+                <MatrizEmpresa acessos={acessos} setAcessos={setAcessos} carregando={carregandoAcessos}
+                  empresas={empresasLista} ehAdmin={!!grupos.find(g => g.id === form.grupo_id)?.is_admin} />
+              )}
               {abaForm === 'acessos' && (
                 <LiberarAcessos
                   acessos={acessos} setAcessos={setAcessos} carregando={carregandoAcessos}
@@ -683,14 +778,37 @@ export default function Usuarios() {
               )}
               <div className={abaForm === 'dados' ? 'space-y-3' : 'hidden'}>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Nome no sistema *</label>
+              {/* PJ, Terceiro/Fornecedor e Diretoria ao lado do nome: só um; nenhum precisa de funcionário vinculado */}
+              <div className="flex items-center gap-4">
               <input
                 type="text"
                 placeholder="Nome no sistema"
                 value={form.nome}
                 onChange={(e) => setForm({ ...form, nome: e.target.value })}
                 required
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                className="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
+                <div className="flex items-center gap-3 shrink-0 flex-wrap">
+                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wide cursor-pointer select-none" title="Prestador de serviços (PJ): não precisa de funcionário vinculado">
+                    <input type="checkbox" checked={!!form.is_pj}
+                      onChange={e => setForm(f => ({ ...f, is_pj: e.target.checked, ...(e.target.checked ? { is_terceiro: false, is_diretoria: false, funcionario_id: '', cargo_id: '' } : {}) }))}
+                      className="w-3.5 h-3.5 rounded accent-blue-600" />
+                    Usuário PJ
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wide cursor-pointer select-none" title="Terceiro / Fornecedor: não precisa de funcionário vinculado">
+                    <input type="checkbox" checked={!!form.is_terceiro}
+                      onChange={e => setForm(f => ({ ...f, is_terceiro: e.target.checked, ...(e.target.checked ? { is_pj: false, is_diretoria: false, funcionario_id: '', cargo_id: '' } : {}) }))}
+                      className="w-3.5 h-3.5 rounded accent-blue-600" />
+                    Terceiro / Fornecedor
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wide cursor-pointer select-none" title="Diretoria: não precisa de funcionário vinculado">
+                    <input type="checkbox" checked={!!form.is_diretoria}
+                      onChange={e => setForm(f => ({ ...f, is_diretoria: e.target.checked, ...(e.target.checked ? { is_pj: false, is_terceiro: false, funcionario_id: '', cargo_id: '' } : {}) }))}
+                      className="w-3.5 h-3.5 rounded accent-blue-600" />
+                    Diretoria
+                  </label>
+                </div>
+              </div>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">E-mail *</label>
               <input
                 type="email"
@@ -724,6 +842,11 @@ export default function Usuarios() {
                 getSearchText={(o) => `${o.nome} ${o.agrupamento}`}
                 resumo={(sel) => textoEmpresas(sel.map(o => o.id))}
               />
+              {(form.is_pj || form.is_terceiro || form.is_diretoria) ? (
+                <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+                  {form.is_pj ? 'Usuário PJ (prestador de serviços)' : form.is_terceiro ? 'Usuário Terceiro / Fornecedor' : 'Usuário da Diretoria'}: não precisa de funcionário vinculado nem de cargo.
+                </p>
+              ) : (<>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide -mb-2">Funcionário vinculado</label>
               <SearchCombobox
                 value={form.funcionario_id}
@@ -735,7 +858,7 @@ export default function Usuarios() {
                 emptyOptionLabel="— Nenhum funcionário vinculado —"
                 searchPlaceholder="Buscar funcionário, empresa ou cargo..."
                 notFoundLabel="Nenhum funcionário encontrado."
-                opcoes={[...funcionarios].sort((a, b) => (a.nome_funcionario || '').localeCompare(b.nome_funcionario || '', 'pt-BR'))}
+                opcoes={funcionariosOrdenados}
                 getLabel={(f) => <>{f.nome_funcionario}{f.cargo_nome ? <span className="text-slate-400"> — {f.cargo_nome}</span> : ''}{f.empresa_nome ? <span className="text-slate-400"> — {f.empresa_nome}</span> : ''}</>}
                 getSearchText={(f) => `${f.nome_funcionario || ''} ${f.empresa_nome || ''} ${f.cargo_nome || ''} ${f.codigo_funcionario || ''}`}
               />
@@ -762,6 +885,7 @@ export default function Usuarios() {
                   ? 'O cargo vem do cadastro de Funcionários e acompanha as mudanças de cargo do funcionário.'
                   : 'O cargo do usuário vem do cadastro de Funcionários: vincule o funcionário para ele aparecer.'}
               </p>
+              </>)}
 
               {!editingId && (
                 <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
@@ -904,7 +1028,7 @@ export default function Usuarios() {
                   (grupos.find(g => g.id === u.grupo_id)?.nome_grupo || '').toLowerCase().includes(busca.toLowerCase())
                 )
               : usuarios
-            ).filter(u => !filtroVinculo || (filtroVinculo === 'desligados' ? desligamento(u) : !u.funcionario_id))
+            ).filter(u => !filtroVinculo || (filtroVinculo === 'desligados' ? desligamento(u) : (!u.funcionario_id && !u.is_pj && !u.is_terceiro && !u.is_diretoria)))
             .slice().sort(compararUsuarios).map(u => {
               const refDate = u.senha_atualizada_em || u.criado_em
               const diasDesdeReset = refDate ? Math.floor((Date.now() - new Date(refDate).getTime()) / (1000 * 60 * 60 * 24)) : null
@@ -933,7 +1057,19 @@ export default function Usuarios() {
                       Funcionário desligado{desligamento(u) !== 'sem data' ? ` em ${new Date(desligamento(u) + 'T00:00:00').toLocaleDateString('pt-BR')}` : ''}
                     </span>
                   )}
-                  {!u.funcionario_id && (
+                  {u.is_pj && (
+                    <span title="Prestador de serviços (PJ): não precisa de funcionário vinculado"
+                      className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-50 text-violet-700 border border-violet-200">PJ</span>
+                  )}
+                  {u.is_terceiro && (
+                    <span title="Terceiro / Fornecedor: não precisa de funcionário vinculado"
+                      className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Terceiro</span>
+                  )}
+                  {u.is_diretoria && (
+                    <span title="Diretoria: não precisa de funcionário vinculado"
+                      className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Diretoria</span>
+                  )}
+                  {!u.funcionario_id && !u.is_pj && !u.is_terceiro && !u.is_diretoria && (
                     <span title="Usuário sem funcionário vinculado — vincule em Editar para saber se a pessoa foi desligada"
                       className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                       Sem funcionário vinculado

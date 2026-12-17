@@ -160,7 +160,7 @@ export default function BiAgendamentoServicosManual() {
     <div className="p-6 max-w-screen-xl">
       <div className="border-b border-slate-200 pb-4 mb-5">
         <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-emerald-600" /> Manual de Operação — BI Agendamento de Serviços
+          <BookOpen className="h-5 w-5 text-emerald-600" /> Manual de Operação — BI › Mesa de Agendamento de Serviços
         </h1>
         <p className="text-xs text-slate-500 mt-1">
           Fontes, filtros, regras, cálculos e colunas de cada indicador, card e gráfico da Mesa de Agendamento.

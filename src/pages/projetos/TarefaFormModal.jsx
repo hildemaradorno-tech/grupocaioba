@@ -4,6 +4,7 @@ import { apiService } from '../../services/api'
 import CalendarioPicker from './CalendarioPicker'
 import EditorTextoRico, { textoPlano, TextoFormatado } from './textoFormatado'
 import AprovacaoComentario from './AprovacaoComentario'
+import { useAuth } from '../../context/AuthContext'
 import { MultiSearchCombobox } from '../../components/SearchCombobox'
 import { confirmar } from '../../components/AvisoGlobal'
 import { perguntarAvisoDeliberacao } from './avisoAcompanhantes'
@@ -66,6 +67,8 @@ const STATUS_KANBAN_OPTIONS = [
 
 
 export default function TarefaFormModal({ projetoId, tarefa, initialValues, tarefas, dependenciasAtuais, responsaveis, sistemas, fases, empresas, areas, canAlterarStatus, onClose, onSaved, onNavigate }) {
+  const { hasActionOrDefault } = useAuth()
+  const podeExcluirComentario = hasActionOrDefault('projetos', 'excluir_comentario') // Excluir separado de Criar/Editar
   const modoEdicao = Boolean(tarefa)
 
   const tarefasOrdenadas = [...tarefas].sort((a, b) => {
@@ -745,7 +748,7 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
                               >
                                 <Pencil className="h-3 w-3" />
                               </button>
-                              <button
+                              {podeExcluirComentario && <button
                                 onClick={async () => {
                                   await apiService.deleteDeliberacao(d.id)
                                   setDeliberacoes(prev => prev.filter(x => x.id !== d.id))
@@ -753,7 +756,7 @@ export default function TarefaFormModal({ projetoId, tarefa, initialValues, tare
                                 className="shrink-0 text-slate-300 hover:text-red-500 transition-colors"
                               >
                                 <Trash2 className="h-3 w-3" />
-                              </button>
+                              </button>}
                             </>
                           )}
                         </>

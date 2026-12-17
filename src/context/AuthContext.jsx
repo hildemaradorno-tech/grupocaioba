@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react'
 import { supabase } from '../services/supabaseClient'
 import { normalizePath } from '../config/menuTree'
+import { useLocation } from 'react-router-dom'
+import { chaveMenuEmpresa } from '../config/menusEmpresa'
 import { DIMENSOES_COMISSAO, escopoComissaoTudoLiberado, escopoComissaoTudoBloqueado } from '../utils/permissoesComissao'
 
 const AuthContext = createContext(null)
@@ -83,6 +85,17 @@ export function AuthProvider({ children }) {
   // null = todos os centros; Set = só os centros (ctb_cr_visuais.id) marcados.
   const [centrosPermitidos, setCentrosPermitidos] = useState(null)
   const [impersonandoCentros, setImpersonandoCentros] = useState(null)
+  // Matriz Empresa (cadastro do Usuário, 16/12/2026): menu personalizado → Set das empresas daquele menu.
+  // Menu sem linha = Padrão (empresas da aba Liberar Acessos).
+  const [empresasPorMenu, setEmpresasPorMenu] = useState(new Map())
+  const [impersonandoEmpresasPorMenu, setImpersonandoEmpresasPorMenu] = useState(new Map())
+  const lerEmpresasPorMenu = async (usuarioIdLido) => {
+    try {
+      const { data, error } = await supabase.from('permissoes_empresa_usuario_menu').select('menu, empresas').eq('usuario_id', usuarioIdLido)
+      if (error) return new Map()
+      return new Map((data || []).map(l => [l.menu, new Set(l.empresas || [])]))
+    } catch { return new Map() }
+  }
   // Busca isolada: se a migration ainda não rodou, fica sem restrição em vez de derrubar o login.
   const lerCentrosUsuario = async (usuarioIdLido) => {
     try {
@@ -204,6 +217,7 @@ export function AuthProvider({ children }) {
       setEmpresasPermitidasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setPermissoesAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
       setCentrosPermitidos(await lerCentrosUsuario(perfil.id))
+      setEmpresasPorMenu(await lerEmpresasPorMenu(perfil.id))
 
       // Busca isolada e best-effort: um problema aqui (coluna/tabela ainda não migrada, etc.)
       // nunca deve derrubar as permissões básicas já carregadas acima.
@@ -324,6 +338,7 @@ export function AuthProvider({ children }) {
       setImpersonandoEmpresasAuditoria(grupo?.auditoria_empresa_modo === 'INDIVIDUAL' ? new Set((empAuditPerms || []).map(p => p.empresa_id)) : new Set())
       setImpersonandoAcoes(new Set((acoes || []).map(a => `${a.menu_path}|${a.acao}`)))
       setImpersonandoCentros(await lerCentrosUsuario(usuario.id))
+      setImpersonandoEmpresasPorMenu(await lerEmpresasPorMenu(usuario.id))
       window.__visualizarComoEmail = usuario.email || perfil?.email || null
       setImpersonando({ ...usuario, ...(perfil || {}), id: usuario.id })
 
@@ -364,6 +379,7 @@ export function AuthProvider({ children }) {
     setImpersonandoCargoId(null)
     setImpersonandoAgrupamentoCargoId(null)
     setImpersonandoCentros(null)
+    setImpersonandoEmpresasPorMenu(new Map())
   }
 
   const login = async (email, senha) => {
@@ -390,6 +406,7 @@ export function AuthProvider({ children }) {
     setPermissions(new Set())
     setIsAdmin(false)
     setEmpresasPermitidas(new Set())
+    setEmpresasPorMenu(new Map())
     setDepartamentosPermitidos(new Set())
     setComissaoEscopo(escopoComissaoTudoLiberado())
     setComissaoEscopoHabilitado(false)
@@ -426,13 +443,25 @@ export function AuthProvider({ children }) {
     return permissoesAcoes.has(`${normalizePath(path)}|${acao}`)
   }
 
+  // Matriz Empresa: no menu personalizado valem as empresas da linha; nos demais, as da aba Liberar Acessos.
+  const location = useLocation()
+  const chaveMenuAtual = chaveMenuEmpresa(location.pathname)
+  const empresasDoMenuReal = useMemo(
+    () => (chaveMenuAtual && empresasPorMenu.get(chaveMenuAtual)) || empresasPermitidas,
+    [chaveMenuAtual, empresasPorMenu, empresasPermitidas]
+  )
+  const empresasDoMenuImpersonando = useMemo(
+    () => (chaveMenuAtual && impersonandoEmpresasPorMenu.get(chaveMenuAtual)) || impersonandoEmpresas,
+    [chaveMenuAtual, impersonandoEmpresasPorMenu, impersonandoEmpresas]
+  )
+
   const hasEmpresaPermission = (empresaId) => {
     if (impersonando) {
       if (impersonandoIsAdmin) return true
-      return impersonandoEmpresas.has(empresaId)
+      return empresasDoMenuImpersonando.has(empresaId)
     }
     if (isAdmin) return true
-    return empresasPermitidas.has(empresaId)
+    return empresasDoMenuReal.has(empresaId)
   }
 
   // Reflete o grupo de acesso "em vigor" — quando um admin está em modo de
@@ -458,8 +487,8 @@ export function AuthProvider({ children }) {
   // acima. `empresasPermitidas` (bruto) continua exportado pra não quebrar quem já lida com
   // isAdmin no próprio call site (Projetos, Garantias DAF, Comissões).
   const empresasPermitidasEfetivas = useMemo(
-    () => isAdminEfetivo ? new Set() : (impersonando ? impersonandoEmpresas : empresasPermitidas),
-    [isAdminEfetivo, impersonando, impersonandoEmpresas, empresasPermitidas]
+    () => isAdminEfetivo ? new Set() : (impersonando ? empresasDoMenuImpersonando : empresasDoMenuReal),
+    [isAdminEfetivo, impersonando, empresasDoMenuImpersonando, empresasDoMenuReal]
   )
   // Mesma lógica, mas pro escopo de Empresa exclusivo de Auditoria Externa (proj_empresas.id,
   // não dim_empresas.id — ver comentário acima da declaração de empresasPermitidasAuditoria).
@@ -511,7 +540,7 @@ export function AuthProvider({ children }) {
       login, logout,
       hasPermission, hasAction, hasActionOrDefault, hasEmpresaPermission,
       isAdmin: isAdminEfetivo, isAdminReal: isAdmin, isAdminEfetivo,
-      empresasPermitidas: impersonando ? impersonandoEmpresas : empresasPermitidas, empresasPermitidasEfetivas,
+      empresasPermitidas: impersonando ? empresasDoMenuImpersonando : empresasDoMenuReal, empresasPermitidasEfetivas,
       departamentosPermitidos: impersonando ? impersonandoDeptos : departamentosPermitidos, departamentosPermitidosEfetivos, projetosDeptoModoEfetivo, garantiasVisaoPadraoEfetiva, auditoriaVisaoPadraoEfetiva,
       departamentosPermitidosAuditoriaEfetivos, empresasPermitidasAuditoriaEfetivas,
       comissaoEscopoEfetivo, comissaoNivelSetorEfetivo, centrosPermitidosEfetivos,
