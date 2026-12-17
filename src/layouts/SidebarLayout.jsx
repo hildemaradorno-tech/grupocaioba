@@ -530,7 +530,7 @@ export default function SidebarLayout() {
                 {/* DRE com abas (Resumo, DRE Gerencial, Orçamento, Análise de Resultado, Planejamento) — Planejamento é aba desde 03/12/2026 */}
                 {/* 16/12/2026: uma permissão por aba; a página abre na primeira aba liberada */}
                 {['resumo', 'dre', 'orcada', 'analise'].some(a => canView('gestao/dre-gerencial/' + a)) || canView('gestao/orcamentos') ? (
-                  <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE</FlyItem>
+                  <FlyItem to="/gestao/dre-gerencial" icon={BarChart3} onClose={closeFlyout}>DRE 2.0</FlyItem>
                 ) : null}
               </>
             )}

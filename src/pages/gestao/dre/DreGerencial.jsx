@@ -282,7 +282,7 @@ export default function DreGerencial() {
               <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
               <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
                 <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">{abaAtual.titulo}</h1>
-                <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">DRE - Demonstrativo do Resultado do Exercício</p>
+                <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">DRE - Demonstrativo do Resultado do Exercício 2.0</p>
               </div>
             </div>
             <div className="flex items-center gap-2 ml-auto">

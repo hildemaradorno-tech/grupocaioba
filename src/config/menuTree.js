@@ -154,7 +154,7 @@ export const MENU_TREE = [
             label: 'Estrutura Contábil',
             navTo: 'controladoria/dre',
             children: [
-              { key: 'controladoria/dre', label: 'DRE' },
+              { key: 'controladoria/dre', label: 'DRE 2.0' },
               { key: 'controladoria/plano-contas', label: 'Plano de Contas' },
               { key: 'controladoria/centro-resultado', label: 'Centro de Resultado' },
             ],
@@ -185,7 +185,7 @@ export const MENU_TREE = [
           // Planejamento (antigo Orçamentos) virou aba da DRE em 03/12/2026 — key gestao/orcamentos mantida (permissões já dadas continuam).
           {
             key: '_contabilidade.gestao.dre',
-            label: 'DRE',
+            label: 'DRE 2.0',
             navTo: 'gestao/dre-gerencial',
             children: [
               // 16/12/2026: uma permissão por aba (antes as 4 abas eram gestao/dre-gerencial)

@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 // Abas do menu Controladoria (Configurações → Departamentos → Controladoria) — cada aba é uma
 // rota/permissão própria (menuTree _contabilidade.configuracoes.plano-contas).
 const LINKS = [
-  { to: '/controladoria/dre', label: 'DRE', icon: FileBarChart },
+  { to: '/controladoria/dre', label: 'DRE 2.0', icon: FileBarChart },
   { to: '/controladoria/plano-contas', label: 'Plano de Contas', icon: ListTree },
   { to: '/controladoria/centro-resultado', label: 'Centro de Resultado', icon: Target },
 ]
