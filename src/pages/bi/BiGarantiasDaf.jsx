@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Activity, FileText, DollarSign, Receipt, BarChart2, ClipboardList, RefreshCw, BookOpen } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import logoCaioba from '../../assets/logo-grupo.png'
+import FiltroMultiSelect from '../../components/FiltroMultiSelect'
 import EngrenagemRegras from '../garantias-daf/EngrenagemRegras'
 import GarantiasOficinaDashboard from '../garantias-daf/GarantiasOficinaDashboard'
 import GarantiasAbertoDashboard from '../garantias-daf/GarantiasAbertoDashboard'
@@ -46,12 +47,17 @@ export default function BiGarantiasDaf() {
   // Mesma permissão da engrenagem nas telas de Controle (ação "regras")
   const podeRegras = hasActionOrDefault('garantias-daf', 'regras') || hasActionOrDefault('garantias-daf-andamento', 'regras')
   const [params, setParams] = useSearchParams()
-  // Casa do Dashboard (17/12/2026): filtra os indicadores de todas as abas por uma unidade; "Todas" = visão do grupo.
+  // Empresa do Dashboard (17/12/2026): filtra os indicadores de todas as abas por uma unidade; "Todas" = visão do grupo.
   // Só as empresas liberadas ao usuário; com uma só, o seletor não aparece.
   const { permitidas: casasPermitidas } = useEmpresasGarantias()
   const casa = useCasaGarantias()
-  const nomeCasa = (e) => e.empresa_fantasia || e.nome_empresa || e.nome_empresa_sistema || '—'
-  const casasOrdenadas = useMemo(() => [...casasPermitidas].sort((a, b) => nomeCasa(a).localeCompare(nomeCasa(b), 'pt-BR')), [casasPermitidas])
+  // Nome fantasia do cadastro (ex.: CAIOBÁ TRUCKS - CAMPO GRANDE); o cadastro "Caiobá Trucks" (sem unidade) não entra no seletor
+  const nomeCompleto = (e) => e.empresa_fantasia || e.nome_empresa || e.nome_empresa_sistema || '—'
+  const nomeCasa = nomeCompleto
+  const casasOrdenadas = useMemo(() => casasPermitidas
+    .filter(e => !/^\s*caiob[aá]\s+trucks\s*$/i.test(nomeCompleto(e)))
+    .sort((a, b) => nomeCasa(a).localeCompare(nomeCasa(b), 'pt-BR')), [casasPermitidas])
+  const nomePorId = useMemo(() => new Map(casasOrdenadas.map(e => [e.id, nomeCasa(e)])), [casasOrdenadas])
 
   const podeDashboard = (a) => !!a.dashboard && hasPermission('bi/garantias-daf')
   const podeControle = (a) => hasPermission(a.permKey)
@@ -193,13 +199,14 @@ export default function BiGarantiasDaf() {
             <div className="flex items-center gap-2 mt-2">
               {modo === 'dashboard' && casasOrdenadas.length > 1 && (
                 <>
-                  <span className="text-[11px] font-semibold text-white whitespace-nowrap">Casa</span>
-                  <select value={casasOrdenadas.some(e => e.id === casa) ? casa : ''} onChange={e => setCasaGarantias(e.target.value)}
-                    title="Filtra os indicadores de todas as abas do Dashboard pela casa escolhida"
-                    className={`text-xs font-semibold px-2 py-1.5 rounded-lg border bg-white focus:ring-2 focus:ring-orange-300 outline-none ${casa ? 'border-orange-500 text-orange-700' : 'border-slate-200 text-slate-700'}`}>
-                    <option value="">Todas (grupo)</option>
-                    {casasOrdenadas.map(e => <option key={e.id} value={e.id}>{nomeCasa(e)}</option>)}
-                  </select>
+                  <span className="text-[11px] font-semibold text-white whitespace-nowrap">Empresa</span>
+                  <div className="w-72" title="Filtra os indicadores de todas as abas do Dashboard pelas empresas escolhidas">
+                    <FiltroMultiSelect placeholder="Todas as empresas"
+                      opcoes={casasOrdenadas.map(e => e.id)}
+                      selecionados={casa.filter(id => nomePorId.has(id))}
+                      onChange={setCasaGarantias}
+                      labelFor={(id) => nomePorId.get(id) || id} />
+                  </div>
                 </>
               )}
               <span className="text-[11px] font-semibold text-white whitespace-nowrap">Modo de visualização</span>

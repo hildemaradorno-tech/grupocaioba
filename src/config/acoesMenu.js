@@ -149,6 +149,7 @@ export const ACOES_POR_MENU = [
     menuPath: 'projetos/custos',
     acoes: [
       { value: 'editar',  label: 'Lançar / Editar Custos' },
+      { value: 'importar_documento', label: 'Importar Faturas / Notas Fiscais' },
       { value: 'excluir', label: 'Excluir Custos' },
     ],
   },

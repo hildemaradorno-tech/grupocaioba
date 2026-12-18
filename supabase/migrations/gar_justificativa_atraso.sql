@@ -46,8 +46,7 @@ INSERT INTO gar_situacoes_atraso (nome, ordem) VALUES
   ('Aguardando retorno da DAF', 2),
   ('Aguardando documentação', 3),
   ('Em análise técnica', 4),
-  ('Aguardando o cliente', 5),
-  ('Outros', 99)
+  ('Aguardando o cliente', 5)
 ON CONFLICT (nome) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

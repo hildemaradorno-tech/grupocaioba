@@ -697,7 +697,7 @@ export default function BiRpaExecucoes({ sistema = null }) {
                 <Card icon={Clock} titulo="Tempo total de robô" valor={fmtDuracao(tempoTotal)} cor="bg-slate-100 text-slate-600" />
                 {/* Tempo total humano (21/11/2026): execuções com sucesso × Tempo Humano do cadastro do processo */}
                 <Card icon={Users} titulo="Tempo total humano" valor={tempoHumano.seg ? fmtDuracao(tempoHumano.seg) : '—'}
-                  sub={tempoHumano.semTempo ? `${tempoHumano.semTempo} processo(s) sem tempo humano no cadastro` : 'se fosse feito à mão'} cor="bg-amber-50 text-amber-600" />
+                  sub="se fosse feito à mão" cor="bg-amber-50 text-amber-600" />
               </div>
 
               {/* Esteiras (21/11/2026): próximas execuções e erros do dia */}

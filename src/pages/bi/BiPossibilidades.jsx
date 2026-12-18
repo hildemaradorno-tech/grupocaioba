@@ -396,15 +396,18 @@ function LinhaMargem({ label, indent = 0, negrito = false, dept, carregando, onT
           </button>
         ) : label}
       </td>
+      {/* Faturamento que gera cada margem (base do % Mrg Peças / % Mrg Serv) — pedido de melhoria, 18/12/2026 */}
+      <td className="p-2 text-right whitespace-nowrap">{moeda(dept.realPecas)}</td>
       <td className="p-2 text-right whitespace-nowrap">{moeda(dept.margemPecas)}</td>
       <td className="p-2 text-right whitespace-nowrap">{pctPecas != null ? <PctMargem valor={pctPecas} tipo="mrg_pecas" /> : ''}</td>
+      <td className="p-2 text-right whitespace-nowrap">{moeda(dept.realServicos)}</td>
       <td className="p-2 text-right whitespace-nowrap">{moeda(dept.margemServicos)}</td>
       <td className="p-2 text-right whitespace-nowrap">{pctServ != null ? <PctMargem valor={pctServ} tipo="mrg_serv" /> : ''}</td>
       <td className="p-2 text-right whitespace-nowrap">{moeda((dept.margemPecas || 0) + (dept.margemServicos || 0))}</td>
     </tr>
   )
 }
-const COLUNAS_MARGEM = ['Departamentos', 'Margem Peças', '% Mrg Peças', 'Margem Serv', '% Mrg Serv', 'Margem Total']
+const COLUNAS_MARGEM = ['Departamentos', 'Faturamento Peças', 'Margem Peças', '% Mrg Peças', 'Faturamento Serv', 'Margem Serv', '% Mrg Serv', 'Margem Total']
 
 // Aba Evolução: indicadores do "Tipo de Venda" (mesma lista do Power BI). Margem = % sobre o Real;
 // Lucro = margem em R$; Ticket = Real ÷ Passagens (no "Todos", sem o Balcão, que não tem passagem);
@@ -1886,7 +1889,7 @@ export default function BiPossibilidades() {
             {/* MARGEM DE VENDA — departamentos (expansíveis) › setores, e o Total */}
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
               <p className="text-xs font-bold text-slate-900 p-4 pb-0">Margem de Venda</p>
-              <table className="w-full text-left border-collapse mt-3" style={{ minWidth: '760px' }}>
+              <table className="w-full text-left border-collapse mt-3" style={{ minWidth: '980px' }}>
                 <thead>
                   <tr className="bg-slate-800 border-b border-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
                     {COLUNAS_MARGEM.map((c, i) => (

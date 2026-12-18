@@ -5162,17 +5162,18 @@ export const apiService = {
 
   // ── Custos de Projetos (proj_custos_lancamentos) ──
   getProjCustos: async () => {
-    const { data, error } = await supabase
-      .from('proj_custos_lancamentos')
-      .select('*, proj_projetos(id, nome), proj_tarefas(id, nome, status_kanban)')
-      .order('data', { ascending: false })
-      .order('criado_em', { ascending: false })
+    const base = '*, proj_projetos(id, nome, departamento_nome), proj_tarefas(id, nome, status_kanban)'
+    const buscar = (sel) => supabase.from('proj_custos_lancamentos').select(sel)
+      .order('data', { ascending: false }).order('criado_em', { ascending: false })
+    // documento (fatura/NF) vinculado — migration proj_custos_documentos.sql; sem ela, segue sem o documento
+    let { data, error } = await buscar(`${base}, proj_custos_documentos(id, tipo, numero, emissao, valor, forma_pagamento, parcelas, fornecedor_nome, fornecedor_cnpj, descricao)`)
+    if (error) ({ data, error } = await buscar(base))
     if (error) throw error
     return data || []
   },
-  createProjCusto: async ({ projeto_id, data, descricao, categoria, tipo, valor, status, data_entrega, tarefa_id, horas, criado_por }) => {
+  createProjCusto: async ({ projeto_id, data, descricao, categoria, tipo, valor, status, data_entrega, tarefa_id, horas, criado_por, documento_id }) => {
     const { data: row, error } = await supabase.from('proj_custos_lancamentos')
-      .insert([{ projeto_id, data, descricao, categoria, tipo: tipo || null, valor, status: status || 'em_andamento', data_entrega: data_entrega || null, tarefa_id: tarefa_id || null, horas: horas ?? null, criado_por: criado_por || null }]).select()
+      .insert([{ projeto_id, data, descricao, categoria, tipo: tipo || null, valor, status: status || 'em_andamento', data_entrega: data_entrega || null, tarefa_id: tarefa_id || null, horas: horas ?? null, criado_por: criado_por || null, ...(documento_id ? { documento_id } : {}) }]).select()
     if (error) throw error
     return row?.[0]
   },
@@ -5190,6 +5191,53 @@ export const apiService = {
   deleteProjCusto: async (id) => {
     const { error } = await supabase.from('proj_custos_lancamentos').delete().eq('id', id)
     if (error) throw error
+  },
+  // ── Documentos dos custos (fatura / NF importada; o arquivo não é guardado) ──
+  // mesmo fornecedor + tipo + número → atualiza o registro em vez de duplicar
+  salvarProjCustoDocumento: async (doc) => {
+    const campos = {
+      tipo: doc.tipo, numero: String(doc.numero), fornecedor_nome: doc.fornecedor_nome || null,
+      fornecedor_cnpj: doc.fornecedor_cnpj || null, emissao: doc.emissao || null, valor: doc.valor ?? 0,
+      forma_pagamento: doc.forma_pagamento || null, parcelas: doc.parcelas || [], descricao: doc.descricao || null,
+      arquivos: doc.arquivos || null, atualizado_em: new Date().toISOString(),
+    }
+    let q = supabase.from('proj_custos_documentos').select('id').eq('tipo', campos.tipo).eq('numero', campos.numero)
+    q = campos.fornecedor_cnpj ? q.eq('fornecedor_cnpj', campos.fornecedor_cnpj) : q.is('fornecedor_cnpj', null)
+    const { data: ja, error: e1 } = await q.limit(1)
+    if (e1) throw e1
+    if (ja?.[0]) {
+      const { error } = await supabase.from('proj_custos_documentos').update(campos).eq('id', ja[0].id)
+      if (error) throw error
+      return ja[0].id
+    }
+    const { data: row, error } = await supabase.from('proj_custos_documentos').insert([{ ...campos, criado_por: doc.criado_por || null }]).select('id')
+    if (error) throw error
+    return row[0].id
+  },
+  // ajusta forma de pagamento / parcelas de um documento já importado
+  updateProjCustoDocumento: async (id, campos) => {
+    const { error } = await supabase.from('proj_custos_documentos').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', id)
+    if (error) throw error
+  },
+  // procura documento já importado (para mostrar "já importado" e casar com os lançamentos dele)
+  buscarProjCustoDocumento: async ({ tipo, numero, fornecedor_cnpj }) => {
+    let q = supabase.from('proj_custos_documentos').select('id, criado_em').eq('tipo', tipo).eq('numero', String(numero))
+    q = fornecedor_cnpj ? q.eq('fornecedor_cnpj', fornecedor_cnpj) : q.is('fornecedor_cnpj', null)
+    const { data, error } = await q.limit(1)
+    if (error) throw error
+    return data?.[0] || null
+  },
+  // vincula (ou desvincula com docId null) lançamentos a um documento; horas/valor/status opcionais por lançamento
+  vincularProjCustosDocumento: async (docId, itens) => {
+    for (const it of itens) {
+      const upd = { documento_id: docId, atualizado_em: new Date().toISOString() }
+      if (it.horas != null) upd.horas = it.horas
+      if (it.valor != null) upd.valor = it.valor
+      if (it.data) upd.data = it.data
+      if (it.status) upd.status = it.status
+      const { error } = await supabase.from('proj_custos_lancamentos').update(upd).eq('id', it.id)
+      if (error) throw error
+    }
   },
 
   getProjetos: async (filtros = {}) => {

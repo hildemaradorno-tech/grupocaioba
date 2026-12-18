@@ -8,13 +8,14 @@ const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 const AGRUPAMENTO_GARANTIAS = 'caioba trucks'
 const ehDoAgrupamento = (e) => normalizar(e.agrupamento_nome) === AGRUPAMENTO_GARANTIAS
 
-// Casa escolhida no cabeçalho do Dashboard da Garantias DAF (17/12/2026): id da empresa ou '' = todas (visão do
-// grupo). Fica na sessão do navegador e avisa as telas abertas pelo evento EVENTO_CASA.
+// Empresas escolhidas no cabeçalho do Dashboard da Garantias DAF (17/12/2026; várias desde 18/12): lista de ids,
+// vazia = todas. Fica na sessão do navegador (ids separados por vírgula) e avisa as telas pelo evento EVENTO_CASA.
 const CHAVE_CASA = 'garantias_dashboard_casa'
 const EVENTO_CASA = 'garantias:casa'
-const lerCasa = () => { try { return sessionStorage.getItem(CHAVE_CASA) || '' } catch { return '' } }
-export function setCasaGarantias(id) {
-  try { if (id) sessionStorage.setItem(CHAVE_CASA, id); else sessionStorage.removeItem(CHAVE_CASA) } catch { /* sem sessão */ }
+const lerCasa = () => { try { return (sessionStorage.getItem(CHAVE_CASA) || '').split(',').filter(Boolean) } catch { return [] } }
+export function setCasaGarantias(ids) {
+  const lista = (Array.isArray(ids) ? ids : [ids]).filter(Boolean)
+  try { if (lista.length) sessionStorage.setItem(CHAVE_CASA, lista.join(',')); else sessionStorage.removeItem(CHAVE_CASA) } catch { /* sem sessão */ }
   window.dispatchEvent(new Event(EVENTO_CASA))
 }
 export function useCasaGarantias() {
@@ -47,8 +48,10 @@ export function useEmpresasGarantias({ porCasa = false } = {}) {
     [empresas, restrito, empresasPermitidasEfetivas]
   )
   const casa = useCasaGarantias()
-  const casaAtiva = porCasa && casa && permitidas.some(e => e.id === casa) ? casa : ''
-  const escopo = useMemo(() => (casaAtiva ? permitidas.filter(e => e.id === casaAtiva) : permitidas), [permitidas, casaAtiva])
+  // casasAtivas: as escolhidas que o usuário pode ver (as demais são ignoradas); vazia = todas
+  const chaveCasas = porCasa ? casa.filter(id => permitidas.some(e => e.id === id)).sort().join(',') : ''
+  const casasAtivas = useMemo(() => (chaveCasas ? chaveCasas.split(',') : []), [chaveCasas])
+  const escopo = useMemo(() => (casasAtivas.length ? permitidas.filter(e => casasAtivas.includes(e.id)) : permitidas), [permitidas, casasAtivas])
   const idsPermitidos = useMemo(() => new Set(escopo.map(e => e.id)), [escopo])
   const nomesPermitidos = useMemo(() => {
     const set = new Set()
@@ -64,11 +67,11 @@ export function useEmpresasGarantias({ porCasa = false } = {}) {
   // Filtro para as consultas do Supabase (mesmo formato já usado pelas telas). Enquanto o cadastro
   // não carrega, administrador busca tudo (o que não for Trucks é tirado pelas telas via permiteNome).
   const filtrosEmpresa = useMemo(() => {
-    if (casaAtiva) return { empresa_ids: [casaAtiva] }
+    if (casasAtivas.length) return { empresa_ids: [...casasAtivas] }
     if (restrito) return { empresa_ids: [...empresasPermitidasEfetivas].filter(id => empresas.length === 0 || idsPermitidos.has(id)) }
     return empresas.length > 0 ? { empresa_ids: [...idsPermitidos] } : {}
-  }, [restrito, empresasPermitidasEfetivas, empresas.length, idsPermitidos, casaAtiva])
+  }, [restrito, empresasPermitidasEfetivas, empresas.length, idsPermitidos, casasAtivas])
 
-  // permitidas: todas as liberadas (sem a casa) — lista do seletor Casa
-  return { restrito, permiteId, permiteNome, filtrosEmpresa, carregado: empresas.length > 0, permitidas, casaAtiva }
+  // permitidas: todas as liberadas (sem o filtro de empresas) — lista do seletor Empresa
+  return { restrito, permiteId, permiteNome, filtrosEmpresa, carregado: empresas.length > 0, permitidas, casasAtivas }
 }

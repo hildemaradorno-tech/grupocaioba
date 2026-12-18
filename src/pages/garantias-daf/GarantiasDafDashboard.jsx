@@ -772,8 +772,6 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   for (const g of dadosBase) { const f = foraPrazoFabrica(g, regrasFab, datasAprovacao.get(g.id)); if (f.length) foraFabMap.set(g.id, f) }
   const grpForaFabrica = !isAndamento ? dadosBase.filter(g => foraFabMap.has(g.id)) : []
   const grpPreAut = !isAndamento ? dadosBase.filter(g => acimaPreAutorizacao(valorTotal(g), regrasFab)) : []
-  const contaForaFab = { shc: 0, fiscal: 0, reapresentacao: 0 }
-  for (const l of foraFabMap.values()) for (const f of l) contaForaFab[f.chave]++
   const recusaTexto = textoFaixaDias(grpRecusas.map(recusaDe), regraDoMes(regrasMes, 'dias_recusa', new Date(), diasRecusa))
 
   // Justificativa de atraso: garantia atrasada = qualquer card "fora do prazo" ou fora do prazo da DAF.
@@ -980,13 +978,13 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
           {[
             { key: 'fab_prazo', grp: grpForaFabrica, icon: AlertTriangle, cx: 'bg-orange-50 border-orange-300', ring: 'ring-orange-500', ico: 'bg-orange-100 text-orange-600', tx: 'text-orange-800', sx: 'text-orange-700',
               titulo: (n) => `${n} O.S. fora do prazo da DAF`,
-              sub: [contaForaFab.shc > 0 && `${contaForaFab.shc} sem lançar no SHC`, contaForaFab.fiscal > 0 && `${contaForaFab.fiscal} sem documentos fiscais`, contaForaFab.reapresentacao > 0 && `${contaForaFab.reapresentacao} sem reapresentar`].filter(Boolean).join(' · ') + ' — risco de perder o valor.' },
+              sub: 'Clique para verificar quais O.S. são.' },
             { key: 'fab_preaut', grp: grpPreAut, icon: ShieldAlert, cx: 'bg-amber-50 border-amber-300', ring: 'ring-amber-500', ico: 'bg-amber-100 text-amber-600', tx: 'text-amber-800', sx: 'text-amber-700',
               titulo: (n) => `${n} O.S. acima de ${fmtMoedaBR(regrasFab.fab_valor_pre_autorizacao)}`,
               sub: 'Exigem pré-autorização da DAF antes de seguir.' },
             { key: 'sem_justif', grp: grpSemJustif, icon: MessageSquare, cx: 'bg-rose-50 border-rose-300', ring: 'ring-rose-500', ico: 'bg-rose-100 text-rose-600', tx: 'text-rose-800', sx: 'text-rose-700',
               titulo: (n) => `${n} garantia(s) atrasada(s) sem justificativa`,
-              sub: 'Informe a situação, o que está acontecendo e a previsão (ações da linha → Justificar atraso).' },
+              sub: 'Informe a justificativa do atraso.' },
             { key: 'prev_vencida', grp: grpPrevVencida, icon: Clock, cx: 'bg-purple-50 border-purple-300', ring: 'ring-purple-500', ico: 'bg-purple-100 text-purple-600', tx: 'text-purple-800', sx: 'text-purple-700',
               titulo: (n) => `${n} justificativa(s) com previsão vencida`,
               sub: 'A data de previsão passou e a garantia continua atrasada — atualize a justificativa.' },
@@ -1685,18 +1683,18 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                             ? <span className="text-[10px] text-slate-400" title={j.descricao}>{j.situacao_nome}</span>
                             : <span className="text-slate-300">—</span>
                           if (!j) return (
-                            <button type="button" onClick={() => setModalJustif(item)} title={atrasoMap.get(item.id).join('\n')}
-                              className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold hover:bg-rose-200">Sem justificativa</button>
+                            <span title={atrasoMap.get(item.id).join('\n')}
+                              className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Sem justificativa</span>
                           )
                           const vencida = j.data_previsao < hojeISO
                           return (
-                            <button type="button" onClick={() => setModalJustif(item)} title={`${j.descricao}\n\nAtraso: ${atrasoMap.get(item.id).join(' · ')}`}
-                              className="text-left leading-tight hover:underline">
+                            <span title={`${j.descricao}\n\nAtraso: ${atrasoMap.get(item.id).join(' · ')}`}
+                              className="block text-left leading-tight">
                               <span className="block text-[11px] font-semibold text-slate-700">{j.situacao_nome}</span>
                               <span className={`block text-[10px] ${vencida ? 'text-purple-700 font-bold' : 'text-slate-500'}`}>
                                 Previsão {new Date(j.data_previsao + 'T12:00:00').toLocaleDateString('pt-BR')}{vencida ? ' · vencida' : ''}
                               </span>
-                            </button>
+                            </span>
                           )
                         })()}
                       </td>
@@ -1704,7 +1702,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                         <MenuEngrenagem compacto itens={[
                           { icon: Eye, cor: 'text-indigo-600', titulo: 'Visualizar', descricao: 'Abrir a garantia somente para leitura', onClick: () => navigate(`/garantias-daf/${item.id}`, { state: { modo: 'visualizar' } }) },
                           canEditarOS && { icon: Edit2, cor: 'text-blue-600', titulo: 'Editar', descricao: 'Abrir Editar Garantia', onClick: () => navigate(`/garantias-daf/${item.id}`) },
-                          atrasoMap.has(item.id) && { icon: MessageSquare, cor: 'text-rose-600', titulo: canJustificar ? 'Justificar atraso' : 'Ver justificativas', descricao: canJustificar ? 'Situação, o que está acontecendo e previsão' : 'Histórico das justificativas de atraso', onClick: () => setModalJustif(item) },
+                          (atrasoMap.has(item.id) || justifMap.has(item.id)) && { icon: MessageSquare, cor: 'text-rose-600', titulo: canJustificar && atrasoMap.has(item.id) ? 'Inserir justificativa de atraso' : 'Ver justificativas de atraso', descricao: canJustificar ? 'Situação, o que está acontecendo e previsão' : 'Histórico das justificativas de atraso', onClick: () => setModalJustif(item) },
                           canExcluirOS && { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir', descricao: 'Remover esta garantia', onClick: () => confirmarExcluir(item) },
                         ]} />
                       </td>

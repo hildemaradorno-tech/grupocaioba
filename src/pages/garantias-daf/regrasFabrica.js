@@ -43,7 +43,32 @@ export const CHECKLIST_SHC = [
   { chave: 'documentacao', texto: 'Documentação e dados completos', detalhe: 'O.S., laudos e informações obrigatórias sem omissões' },
   { chave: 'pecas', texto: 'Peças e evidências disponíveis', detalhe: 'peças identificadas, fotos e relatórios' },
 ]
-export const checklistCompleto = (c) => CHECKLIST_SHC.every(i => !!c?.[i.chave])
+// Plano de Manutenção (G03 e G16, pedido de 18/12/2026): o garantista escolhe a modalidade e a conferência muda.
+//   Preventiva (revisões) → evidências próprias abaixo; Corretiva → os mesmos 5 itens da garantia (CHECKLIST_SHC).
+// A modalidade fica no próprio checklist_shc (campo "modalidade"), sem coluna nova.
+export const SIGLAS_PLANO_MANUTENCAO = ['G03', 'G16']
+export const ehPlanoManutencao = (sigla) => SIGLAS_PLANO_MANUTENCAO.includes(String(sigla || '').trim().toUpperCase())
+export const MODALIDADES_PLANO = [
+  { valor: 'preventiva', label: 'Preventiva', detalhe: 'revisões' },
+  { valor: 'corretiva', label: 'Corretiva', detalhe: 'mesmos critérios da garantia' },
+]
+export const CHECKLIST_PREVENTIVA = [
+  { chave: 'foto_placa', texto: 'Foto da placa do veículo', detalhe: 'placa legível' },
+  { chave: 'foto_painel', texto: 'Foto do painel', detalhe: 'quilometragem/horas visíveis' },
+  { chave: 'certificado', texto: 'Certificado de Garantia', detalhe: 'anexado ao processo' },
+  { chave: 'registro_ocorrencia', texto: 'Registro de Ocorrência do Veículo', detalhe: 'anexado ao processo' },
+]
+// Itens que valem para a garantia: Plano de Manutenção sem modalidade → nenhum (precisa escolher primeiro)
+export const itensChecklist = (c, sigla) => {
+  if (!ehPlanoManutencao(sigla)) return CHECKLIST_SHC
+  if (c?.modalidade === 'preventiva') return CHECKLIST_PREVENTIVA
+  if (c?.modalidade === 'corretiva') return CHECKLIST_SHC
+  return []
+}
+export const checklistCompleto = (c, sigla) => {
+  const itens = itensChecklist(c, sigla)
+  return itens.length > 0 && itens.every(i => !!c?.[i.chave])
+}
 
 export const EVENTO_REGRAS_FABRICA = 'garantias:regras-fabrica'
 

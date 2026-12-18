@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { anoMesDe, carregarRegrasMes, prazosDoMes } from './regrasGarantiasMes'
-import { ITENS_REGRAS_FABRICA, CHECKLIST_SHC, regrasFabricaDe, fmtMoedaBR } from './regrasFabrica'
+import { ITENS_REGRAS_FABRICA, CHECKLIST_SHC, CHECKLIST_PREVENTIVA, regrasFabricaDe, fmtMoedaBR } from './regrasFabrica'
 
 const SECOES = [
   { id: 'visao-geral',  label: 'Visão geral',               icon: BookOpen },
@@ -204,9 +204,9 @@ export default function GarantiasDafManual() {
               trabalho da aba escolhida.
             </p>
             <p>
-              No <strong>Dashboard</strong> aparece também o seletor <strong>Casa</strong>: <strong>Todas (grupo)</strong> mostra os indicadores do grupo;
-              escolhendo uma casa, todos os indicadores das abas passam a mostrar só ela. Só aparecem as casas liberadas para o usuário, e o seletor
-              só é exibido quando há mais de uma.
+              No <strong>Dashboard</strong> aparece também o seletor <strong>Empresa</strong>: sem nada marcado (<strong>Todas as empresas</strong>) mostra os
+              indicadores do grupo; marcando uma ou mais empresas, todos os indicadores das abas passam a mostrar só elas. Só aparecem as empresas
+              liberadas para o usuário, e o seletor só é exibido quando há mais de uma.
             </p>
             <ol className="list-decimal pl-5 space-y-1">
               <li><strong className="text-slate-700">Na Oficina</strong> — O.S. de garantia ainda abertas (leitura direta do Dealer.net via SharePoint).</li>
@@ -374,16 +374,22 @@ export default function GarantiasDafManual() {
                 ['Histórico de O.S.', 'avisos "peças em guarda" e "prazo de guarda cumprido" e a coluna Descartar peças a partir de (fim do reparo + prazo de guarda).'],
               ]} />
             </Sub>
-            <Sub titulo="Antes de lançar no SHC (aba Análise)">
-              <p>Para informar um Nº SG novo é preciso marcar os 5 itens da conferência. Garantias que já têm Nº SG gravado não são bloqueadas.</p>
+            <Sub titulo="Confira os itens do processo (aba Análise)">
+              <p>Para informar um Nº SG novo é preciso marcar todos os itens da conferência. Garantias que já têm Nº SG gravado não são bloqueadas.</p>
+              <p className="font-semibold text-slate-700">Garantia (e Plano de Manutenção — Corretiva):</p>
               <Itens itens={CHECKLIST_SHC.map(i => [i.texto, i.detalhe + '.'])} />
+              <p>
+                <strong>Plano de Manutenção (G03 e G16):</strong> primeiro o garantista escolhe a modalidade — <strong>Preventiva</strong> (revisões)
+                ou <strong>Corretiva</strong> — e aparecem só os itens dela. A Corretiva segue os mesmos itens da garantia; a Preventiva confere:
+              </p>
+              <Itens itens={CHECKLIST_PREVENTIVA.map(i => [i.texto, i.detalhe + '.'])} />
             </Sub>
           </Secao>
 
           <Secao id="justificativa" icon={MessageSquare} titulo="Justificativa de atraso">
             <p>
-              Na aba <strong>Com Garantista</strong> (Controle), toda garantia atrasada precisa de uma justificativa do garantista, no mesmo
-              modelo da Auditoria Semanal de O.S. em Aberto. Conta como atrasada a garantia que está em qualquer situação fora do prazo:
+              Na aba <strong>Com Garantista</strong> (Controle), toda garantia atrasada precisa de uma justificativa do garantista.
+              Conta como atrasada a garantia que está em qualquer situação fora do prazo:
             </p>
             <Itens itens={[
               ['Digitação atrasada', 'status A há mais dias que a regra de digitação.'],
@@ -393,10 +399,16 @@ export default function GarantiasDafManual() {
               ['Prazo da DAF', 'fora de algum limite das Regras da Fábrica (SHC, documentos fiscais, reapresentação).'],
             ]} />
             <Sub titulo="Como justificar">
+              <ol className="list-decimal pl-5 space-y-1">
+                <li>Na linha da garantia atrasada, clique na <Btn icon={Settings}>Engrenagem</Btn> → <strong>Inserir justificativa de atraso</strong>.</li>
+                <li>A janela mostra no topo o motivo do atraso (<strong>Fora do prazo</strong>).</li>
+                <li>Escolha a <strong>Situação</strong>, informe a <strong>Data de Previsão</strong> e escreva a <strong>Descrição da Situação</strong> — o que está acontecendo e quais providências estão sendo tomadas. Os três são obrigatórios.</li>
+                <li>Clique em <strong>Salvar justificativa</strong>.</li>
+              </ol>
               <p>
-                Nas ações da linha → <strong>Justificar atraso</strong> (ou clicando na coluna <strong>Justificativa</strong>), informe a{' '}
-                <strong>Situação</strong>, a <strong>Descrição</strong> (o que está acontecendo e as providências) e a <strong>Data de Previsão</strong>.
-                Os três são obrigatórios. Cada justificativa fica gravada com data e usuário; a coluna mostra a última e a janela mostra o histórico.
+                Cada justificativa fica gravada com data, hora e usuário, sem apagar as anteriores: a coluna <strong>Justificativa</strong> mostra a
+                última (situação e previsão) e a janela mostra o <strong>Histórico de justificativas</strong>. Quando a previsão vence e a garantia
+                continua atrasada, insira uma nova justificativa.
               </p>
             </Sub>
             <Sub titulo="Avisos">

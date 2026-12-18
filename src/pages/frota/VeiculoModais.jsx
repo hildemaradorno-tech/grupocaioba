@@ -82,7 +82,7 @@ function VeiculoForm({ veiculo, todos, empresas, funcionarios, departamentos, on
         <Campo label="Modelo *" className="md:col-span-3"><input {...campo('modelo')} required onChange={e => setF(p => ({ ...p, modelo: e.target.value.toUpperCase() }))} /></Campo>
         <Campo label="Ano de fabricação"><input {...campo('ano_fabricacao')} type="number" min="1950" max="2100" /></Campo>
         <Campo label="Ano do modelo"><input {...campo('ano_modelo')} type="number" min="1950" max="2100" /></Campo>
-        <Campo label="1º emplacamento"><input {...campo('data_emplacamento')} type="date" max={hojeIso()} /></Campo>
+        <Campo label="1º emplacamento"><input {...campo('data_emplacamento')} type="date" /></Campo>
         <Campo label="UF da placa"><select {...campo('uf_placa')}>{UFS.map(u => <option key={u}>{u}</option>)}</select></Campo>
         <Campo label="Loja que usa *" className="col-span-2">
           <select {...campo('empresa_id')} required><option value="">Selecione</option>{empresas.map(e => <option key={e.id} value={e.id}>{nomeEmp(e)}</option>)}</select>

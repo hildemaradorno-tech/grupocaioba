@@ -749,9 +749,18 @@ export default function Usuarios() {
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white rounded-lg border border-slate-200 w-[920px] max-w-full max-h-[92vh] shadow-xl overflow-y-auto my-auto">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
-              <h2 className="text-sm font-bold text-slate-900">
-                {editingId ? 'Editar Usuário' : 'Novo Usuário'}
-              </h2>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {editingId ? 'Editar Usuário' : 'Novo Usuário'}
+                </h2>
+                {/* Qual usuário está sendo alterado — visível em todas as abas */}
+                {(form.nome || form.email) && (
+                  <p className="text-base font-semibold text-blue-700 truncate mt-0.5">
+                    {form.nome || '—'}
+                    {form.email && <span className="ml-2 text-xs font-normal text-slate-500">{form.email}</span>}
+                  </p>
+                )}
+              </div>
               <button onClick={resetForm} className="text-slate-400 hover:text-slate-600">
                 <X className="h-4 w-4" />
               </button>

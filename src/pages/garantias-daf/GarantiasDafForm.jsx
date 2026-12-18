@@ -9,7 +9,7 @@ import {
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 import { apiService } from '../../services/api'
 import { pendenciasGarantia } from './pendenciasTitulo'
-import { CHECKLIST_SHC, checklistCompleto, useRegrasFabrica, guardaPecas } from './regrasFabrica'
+import { checklistCompleto, itensChecklist, ehPlanoManutencao, MODALIDADES_PLANO, useRegrasFabrica, guardaPecas } from './regrasFabrica'
 import { useAuth } from '../../context/AuthContext'
 import RegistroHistoricoPanel from './RegistroHistoricoPanel'
 import EmitirNotaDebitoModal from './EmitirNotaDebitoModal'
@@ -114,17 +114,35 @@ const ReadOnlyField = ({ value, placeholder = '—' }) => (
   </div>
 )
 
-// Regras da Fábrica (11/12/2026): conferência antes de lançar no SHC (Guia DAF 10.1) — vai antes do Nº SG.
+// Regras da Fábrica (11/12/2026): conferência dos itens do processo (Guia DAF 10.1) — vai antes do Nº SG.
 // Obrigatória ao informar um Nº SG novo; SG já gravado não é bloqueado. Mostra também até quando guardar as peças.
-const ChecklistShc = ({ valor, onChange, disabled, guarda }) => {
-  const completo = checklistCompleto(valor)
+// Plano de Manutenção (G03/G16, 18/12/2026): primeiro escolhe a modalidade (Preventiva/Corretiva) e aparecem os itens dela.
+const ChecklistShc = ({ valor, onChange, disabled, guarda, sigla }) => {
+  const completo = checklistCompleto(valor, sigla)
+  const plano = ehPlanoManutencao(sigla)
+  const itens = itensChecklist(valor, sigla)
   return (
     <div className={`rounded-lg border p-3 ${completo ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'}`}>
       <p className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${completo ? 'text-green-700' : 'text-amber-700'}`}>
-        Antes de lançar no SHC {completo ? '— conferido' : '— confira os 5 itens'}
+        Confira os itens do processo {completo ? '— conferido' : ''}
       </p>
+      {plano && (
+        <div className="flex flex-wrap items-center gap-2 mb-2">
+          <span className="text-[11px] font-semibold text-slate-600">Modalidade (Plano de Manutenção):</span>
+          {MODALIDADES_PLANO.map(m => (
+            <label key={m.valor} className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] select-none ${valor?.modalidade === m.valor ? 'bg-white border-blue-400 text-blue-700 font-bold' : 'border-slate-200 text-slate-600'} ${disabled ? '' : 'cursor-pointer'}`}>
+              <input type="radio" name="modalidade_plano" checked={valor?.modalidade === m.valor} disabled={disabled}
+                onChange={() => onChange({ ...(valor || {}), modalidade: m.valor })} className="accent-blue-600 w-3 h-3" />
+              {m.label} <span className="font-normal text-slate-400">— {m.detalhe}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {plano && itens.length === 0 && (
+        <p className="text-[11px] text-amber-700">Escolha a modalidade para ver os itens a conferir.</p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5">
-        {CHECKLIST_SHC.map(i => (
+        {itens.map(i => (
           <label key={i.chave} className={`flex items-start gap-2 text-[11px] select-none ${disabled ? '' : 'cursor-pointer'}`}>
             <input type="checkbox" checked={!!valor?.[i.chave]} disabled={disabled}
               onChange={e => onChange({ ...(valor || {}), [i.chave]: e.target.checked })}
@@ -533,8 +551,11 @@ export default function GarantiasDafForm() {
     }
 
     // Nº SG novo: só com a conferência antes do SHC completa (Regras da Fábrica)
-    if (!String(sgOriginal || '').trim() && !checklistCompleto(form.checklist_shc)) {
-      alert('Antes de informar o Nº SG, confira os 5 itens de "Antes de lançar no SHC" (diagnóstico, reparo, falha eliminada, documentação e peças/evidências).')
+    if (!String(sgOriginal || '').trim() && !checklistCompleto(form.checklist_shc, siglaExibida)) {
+      const itensFaltam = itensChecklist(form.checklist_shc, siglaExibida)
+      alert(itensFaltam.length === 0
+        ? 'Antes de informar o Nº SG, escolha a modalidade do Plano de Manutenção (Preventiva ou Corretiva) e confira os itens do processo.'
+        : `Antes de informar o Nº SG, confira os itens do processo: ${itensFaltam.map(i => i.texto).join(', ')}.`)
       setEtapa(modoEdicao ? 2 : 1)
       return
     }
@@ -884,7 +905,7 @@ export default function GarantiasDafForm() {
               {/* Conferência antes do SHC (Regras da Fábrica) */}
               <div className="col-span-3">
                 <ChecklistShc valor={form.checklist_shc} disabled={modoVisualizar}
-                  onChange={v => setForm(f => ({ ...f, checklist_shc: v }))} guarda={guardaPecas(form, regrasFab)} />
+                  onChange={v => setForm(f => ({ ...f, checklist_shc: v }))} guarda={guardaPecas(form, regrasFab)} sigla={siglaExibida} />
               </div>
 
               {/* Separador SG */}
@@ -952,7 +973,7 @@ export default function GarantiasDafForm() {
               {/* Conferência antes do SHC (Regras da Fábrica) */}
               <div className="md:col-span-2 lg:col-span-3">
                 <ChecklistShc valor={form.checklist_shc} disabled={modoVisualizar}
-                  onChange={v => setForm(f => ({ ...f, checklist_shc: v }))} guarda={guardaPecas(form, regrasFab)} />
+                  onChange={v => setForm(f => ({ ...f, checklist_shc: v }))} guarda={guardaPecas(form, regrasFab)} sigla={siglaExibida} />
               </div>
 
               {/* Linha SG — layout muda conforme Nova/Reapresentada */}
@@ -1541,6 +1562,18 @@ export default function GarantiasDafForm() {
             )}
           </div>
           <div className="flex items-center gap-2">
+          {!modoVisualizar && (
+          <button
+            type="button"
+            onClick={() => navigate(voltarPara)}
+            disabled={salvando}
+            title="Volta para a tela anterior sem gravar as alterações"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-semibold text-red-600 bg-white border border-red-300 hover:bg-red-50 shadow-sm transition-colors disabled:opacity-60"
+          >
+            <XCircle className="h-3.5 w-3.5" />
+            Sair sem salvar
+          </button>
+          )}
           {!modoVisualizar && (
           <button
             type="button"
