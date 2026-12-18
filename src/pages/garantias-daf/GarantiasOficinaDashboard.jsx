@@ -293,7 +293,7 @@ const diasNaOficina = (r) => r.data_criacao ? Math.floor((new Date() - new Date(
 export default function GarantiasOficinaDashboard({ onLastModified }) {
   const [oficinaRows, setOficinaRows] = useState([])
   // Empresas do usuário (inclusive em "Visualizar como"): o arquivo do SharePoint traz todas as unidades.
-  const { permiteNome } = useEmpresasGarantias()
+  const { permiteNome } = useEmpresasGarantias({ porCasa: true })
   const [diasOficina, setDiasOficina] = useState(14)
   // O.S. encerradas pelo mecânico e ainda abertas (ROF036)
   const mecanico = useEncerramentoMecanico()

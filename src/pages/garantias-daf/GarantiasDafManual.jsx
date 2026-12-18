@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen, Settings, Activity, FileText, DollarSign, Receipt, Edit2, ListChecks, Database, Loader2,
-  RefreshCw, Eye, BarChart2, ClipboardList, Search, AlertTriangle, FileSignature, Target, Factory,
+  RefreshCw, Eye, BarChart2, ClipboardList, Search, AlertTriangle, FileSignature, Target, Factory, MessageSquare,
 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { anoMesDe, carregarRegrasMes, prazosDoMes } from './regrasGarantiasMes'
@@ -11,6 +11,7 @@ const SECOES = [
   { id: 'visao-geral',  label: 'Visão geral',               icon: BookOpen },
   { id: 'regras',       label: 'Regras do Sistema',         icon: Settings },
   { id: 'fabrica',      label: 'Regras da Fábrica',         icon: Factory },
+  { id: 'justificativa', label: 'Justificativa de atraso',  icon: MessageSquare },
   { id: 'editar',       label: 'Editar Garantia',           icon: Edit2 },
   { id: 'historico',    label: 'Histórico de O.S.',         icon: Receipt },
   { id: 'receber',      label: 'Títulos a Receber',         icon: DollarSign },
@@ -202,6 +203,11 @@ export default function GarantiasDafManual() {
               <Btn icon={BarChart2}>Dashboard</Btn> e <Btn icon={ClipboardList}>Controle</Btn> trocam entre os indicadores e as telas de
               trabalho da aba escolhida.
             </p>
+            <p>
+              No <strong>Dashboard</strong> aparece também o seletor <strong>Casa</strong>: <strong>Todas (grupo)</strong> mostra os indicadores do grupo;
+              escolhendo uma casa, todos os indicadores das abas passam a mostrar só ela. Só aparecem as casas liberadas para o usuário, e o seletor
+              só é exibido quando há mais de uma.
+            </p>
             <ol className="list-decimal pl-5 space-y-1">
               <li><strong className="text-slate-700">Na Oficina</strong> — O.S. de garantia ainda abertas (leitura direta do Dealer.net via SharePoint).</li>
               <li><strong className="text-slate-700">Com Garantista</strong> — O.S. fechadas, importadas automaticamente para digitação e acompanhamento da análise DAF.</li>
@@ -372,6 +378,37 @@ export default function GarantiasDafManual() {
               <p>Para informar um Nº SG novo é preciso marcar os 5 itens da conferência. Garantias que já têm Nº SG gravado não são bloqueadas.</p>
               <Itens itens={CHECKLIST_SHC.map(i => [i.texto, i.detalhe + '.'])} />
             </Sub>
+          </Secao>
+
+          <Secao id="justificativa" icon={MessageSquare} titulo="Justificativa de atraso">
+            <p>
+              Na aba <strong>Com Garantista</strong> (Controle), toda garantia atrasada precisa de uma justificativa do garantista, no mesmo
+              modelo da Auditoria Semanal de O.S. em Aberto. Conta como atrasada a garantia que está em qualquer situação fora do prazo:
+            </p>
+            <Itens itens={[
+              ['Digitação atrasada', 'status A há mais dias que a regra de digitação.'],
+              ['Aguardando aprovação', 'passou dos dias para solucionar.'],
+              ['Aprovada', 'passou do prazo para faturar.'],
+              ['Recusa', 'passou do prazo para tratar a recusa.'],
+              ['Prazo da DAF', 'fora de algum limite das Regras da Fábrica (SHC, documentos fiscais, reapresentação).'],
+            ]} />
+            <Sub titulo="Como justificar">
+              <p>
+                Nas ações da linha → <strong>Justificar atraso</strong> (ou clicando na coluna <strong>Justificativa</strong>), informe a{' '}
+                <strong>Situação</strong>, a <strong>Descrição</strong> (o que está acontecendo e as providências) e a <strong>Data de Previsão</strong>.
+                Os três são obrigatórios. Cada justificativa fica gravada com data e usuário; a coluna mostra a última e a janela mostra o histórico.
+              </p>
+            </Sub>
+            <Sub titulo="Avisos">
+              <Itens itens={[
+                ['Atrasadas sem justificativa', 'garantias atrasadas que ainda não têm nenhuma justificativa. Clique para filtrar a tabela.'],
+                ['Previsão vencida', 'a data de previsão passou e a garantia continua atrasada — registre uma nova justificativa.'],
+              ]} />
+            </Sub>
+            <p>
+              As opções de Situação ficam em <Btn icon={Settings}>Engrenagem</Btn> → <strong>Situações de Atraso</strong>. Para justificar é preciso a
+              ação <strong>Justificar atraso</strong> no Grupo de Acessos; sem ela a janela abre só para consulta.
+            </p>
           </Secao>
 
           <Secao id="editar" icon={Edit2} titulo="Editar Garantia">

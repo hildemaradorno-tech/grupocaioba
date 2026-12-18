@@ -534,7 +534,7 @@ export const MENU_TREE = [
           { key: 'bi/possibilidades/servicos', label: 'Aba Serviços' },
           { key: 'bi/possibilidades/margem', label: 'Aba Margem' },
           { key: 'bi/possibilidades/evolucao', label: 'Aba Evolução' },
-          { key: 'bi/possibilidades/tempo-oficina', label: 'Aba Tempo na Oficina' },
+          { key: 'bi/possibilidades/tempo-oficina', label: 'Aba Passagens' },
         ],
       },
       ],

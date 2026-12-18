@@ -97,7 +97,7 @@ for (const ind of ['Eficiência %', 'Eficácia %', 'Produtividade %']) {
 // Tempo veículo oficina / funilaria = Média de dias na oficina (setor Mecânica / Funilaria-Pintura) da aba Tempo na Oficina.
 for (const ind of ['Tempo veículo oficina', 'Tempo veículo funilaria']) {
   const funilaria = ind.endsWith('funilaria')
-  ORIGEM_POR_QUADRO[`${QUADRO_BLOCO2_PV}|${ind}`] = { ...POSSIBILIDADES, url: `/pos-vendas/possibilidades?visao=tempo&setor=${funilaria ? 'funilaria' : 'mecanica'}`, nome: `Pós-Vendas › Possibilidades - Sintonia do Dia › Tempo na Oficina (Média de dias na oficina, setor ${funilaria ? 'Funilaria/Pintura' : 'Mecânica'})` }
+  ORIGEM_POR_QUADRO[`${QUADRO_BLOCO2_PV}|${ind}`] = { ...POSSIBILIDADES, url: `/pos-vendas/possibilidades?visao=tempo&setor=${funilaria ? 'funilaria' : 'mecanica'}`, nome: `Pós-Vendas › Possibilidades - Sintonia do Dia › Passagens (Média de dias na oficina, setor ${funilaria ? 'Funilaria/Pintura' : 'Mecânica'})` }
 }
 // Garantia em aberto = Tempo de garantia em aberto do Dashboard Garantias DAF (aba Com Garantista).
 ORIGEM_POR_QUADRO[`${QUADRO_BLOCO2_PV}|Tempo de garantia em aberto`] = { ...GARANTIAS_ABERTO, nome: 'Garantias DAF › Com Garantista › Tempo de garantia em aberto' }

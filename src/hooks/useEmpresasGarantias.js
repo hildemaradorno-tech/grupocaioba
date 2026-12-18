@@ -8,11 +8,32 @@ const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 const AGRUPAMENTO_GARANTIAS = 'caioba trucks'
 const ehDoAgrupamento = (e) => normalizar(e.agrupamento_nome) === AGRUPAMENTO_GARANTIAS
 
+// Casa escolhida no cabeçalho do Dashboard da Garantias DAF (17/12/2026): id da empresa ou '' = todas (visão do
+// grupo). Fica na sessão do navegador e avisa as telas abertas pelo evento EVENTO_CASA.
+const CHAVE_CASA = 'garantias_dashboard_casa'
+const EVENTO_CASA = 'garantias:casa'
+const lerCasa = () => { try { return sessionStorage.getItem(CHAVE_CASA) || '' } catch { return '' } }
+export function setCasaGarantias(id) {
+  try { if (id) sessionStorage.setItem(CHAVE_CASA, id); else sessionStorage.removeItem(CHAVE_CASA) } catch { /* sem sessão */ }
+  window.dispatchEvent(new Event(EVENTO_CASA))
+}
+export function useCasaGarantias() {
+  const [casa, setCasa] = useState(lerCasa)
+  useEffect(() => {
+    const ouvir = () => setCasa(lerCasa())
+    window.addEventListener(EVENTO_CASA, ouvir)
+    return () => window.removeEventListener(EVENTO_CASA, ouvir)
+  }, [])
+  return casa
+}
+
 // Empresas que o usuário pode ver em Garantias DAF: só as do agrupamento Caiobá Trucks e, para quem
 // não é administrador, só as liberadas no grupo (inclusive em "Visualizar como"). Os arquivos do
 // SharePoint trazem só o nome da empresa, então o nome é casado com fantasia, nome oficial e nome no
 // sistema do cadastro de Empresas, sem diferenciar acento e maiúscula.
-export function useEmpresasGarantias() {
+// porCasa: true nos dashboards — com uma casa escolhida no cabeçalho, tudo (permiteNome, permiteId, filtrosEmpresa)
+// passa a valer só para ela. Casa fora das liberadas para o usuário é ignorada.
+export function useEmpresasGarantias({ porCasa = false } = {}) {
   const { isAdminEfetivo, empresasPermitidasEfetivas } = useAuth()
   const restrito = !isAdminEfetivo
   const [empresas, setEmpresas] = useState([])
@@ -25,14 +46,17 @@ export function useEmpresasGarantias() {
     () => empresas.filter(e => ehDoAgrupamento(e) && (!restrito || empresasPermitidasEfetivas.has(e.id))),
     [empresas, restrito, empresasPermitidasEfetivas]
   )
-  const idsPermitidos = useMemo(() => new Set(permitidas.map(e => e.id)), [permitidas])
+  const casa = useCasaGarantias()
+  const casaAtiva = porCasa && casa && permitidas.some(e => e.id === casa) ? casa : ''
+  const escopo = useMemo(() => (casaAtiva ? permitidas.filter(e => e.id === casaAtiva) : permitidas), [permitidas, casaAtiva])
+  const idsPermitidos = useMemo(() => new Set(escopo.map(e => e.id)), [escopo])
   const nomesPermitidos = useMemo(() => {
     const set = new Set()
-    for (const e of permitidas) {
+    for (const e of escopo) {
       for (const n of [e.empresa_fantasia, e.nome_empresa, e.nome_empresa_sistema]) if (n) set.add(normalizar(n))
     }
     return set
-  }, [permitidas])
+  }, [escopo])
 
   const permiteId = useCallback((id) => idsPermitidos.has(id), [idsPermitidos])
   const permiteNome = useCallback((nome) => nomesPermitidos.has(normalizar(nome)), [nomesPermitidos])
@@ -40,9 +64,11 @@ export function useEmpresasGarantias() {
   // Filtro para as consultas do Supabase (mesmo formato já usado pelas telas). Enquanto o cadastro
   // não carrega, administrador busca tudo (o que não for Trucks é tirado pelas telas via permiteNome).
   const filtrosEmpresa = useMemo(() => {
+    if (casaAtiva) return { empresa_ids: [casaAtiva] }
     if (restrito) return { empresa_ids: [...empresasPermitidasEfetivas].filter(id => empresas.length === 0 || idsPermitidos.has(id)) }
     return empresas.length > 0 ? { empresa_ids: [...idsPermitidos] } : {}
-  }, [restrito, empresasPermitidasEfetivas, empresas.length, idsPermitidos])
+  }, [restrito, empresasPermitidasEfetivas, empresas.length, idsPermitidos, casaAtiva])
 
-  return { restrito, permiteId, permiteNome, filtrosEmpresa, carregado: empresas.length > 0 }
+  // permitidas: todas as liberadas (sem a casa) — lista do seletor Casa
+  return { restrito, permiteId, permiteNome, filtrosEmpresa, carregado: empresas.length > 0, permitidas, casaAtiva }
 }

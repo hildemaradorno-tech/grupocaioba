@@ -137,7 +137,7 @@ function StatTileGradient({ icon: Icon, label, value, sub, gradiente, onClick, d
 export default function GarantiasTitulosDashboard({ onLastModified }) {
   const [titulosRowsTodos, setTitulosRows] = useState([])
   // Empresas do usuário (inclusive em "Visualizar como"): o RFN003 traz todas as unidades.
-  const { permiteNome, filtrosEmpresa } = useEmpresasGarantias()
+  const { permiteNome, filtrosEmpresa } = useEmpresasGarantias({ porCasa: true })
   const titulosRows = useMemo(() => titulosRowsTodos.filter(r => permiteNome(r.empresa)), [titulosRowsTodos, permiteNome])
   const [tiposCadastrados, setTiposCadastrados] = useState([])
   const [loading, setLoading] = useState(true)

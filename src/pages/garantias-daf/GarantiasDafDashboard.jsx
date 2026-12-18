@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom'
 import { useSessionState } from '../../hooks/useSessionState'
 import { useNavigate } from 'react-router-dom'
-import { Search, Edit2, Trash2, ShieldAlert, FileText, Activity, Clock, AlertTriangle, RotateCcw, Download, RefreshCw, CheckCircle, XCircle, BarChart2, CheckSquare, Square, Loader2, Info, Eye, Settings, X, BookOpen } from 'lucide-react'
+import { Search, Edit2, Trash2, ShieldAlert, FileText, Activity, Clock, AlertTriangle, RotateCcw, Download, RefreshCw, CheckCircle, XCircle, BarChart2, CheckSquare, Square, Loader2, Info, Eye, Settings, X, BookOpen, MessageSquare } from 'lucide-react'
 import { apiService } from '../../services/api'
 import MenuEngrenagem from '../../components/MenuEngrenagem'
 import { useAuth } from '../../context/AuthContext'
@@ -14,6 +14,7 @@ import { useEncerramentoMecanico, comMecanico, situacaoMecanico, resumoMecanico,
 import { carregarRegrasMes, regraDoMes, prazoSolucaoDoMes, textoFaixaDias } from './regrasGarantiasMes'
 import { confirmar } from '../../components/AvisoGlobal'
 import { useRegrasFabrica, foraPrazoFabrica, acimaPreAutorizacao, valorTotal, fmtMoedaBR } from './regrasFabrica'
+import JustificativaAtrasoModal from './JustificativaAtrasoModal'
 
 const STATUS_MAP = {
   A:  { label: 'Em Análise',                      cor: 'bg-blue-100 text-blue-700' },
@@ -116,6 +117,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   const canEditarOS = hasActionOrDefault('garantias-daf', 'editar')
   const canExcluirOS = hasActionOrDefault('garantias-daf', 'excluir')
   const canBuscarNF = hasActionOrDefault('garantias-daf', 'buscar_nf')
+  const canJustificar = hasActionOrDefault('garantias-daf', 'justificar_atraso')
   const canRegras = hasActionOrDefault(isAndamento ? 'garantias-daf-andamento' : 'garantias-daf', 'regras')
 
   const [dados, setDados] = useState([])          // resultado dos filtros avançados (tabela)
@@ -668,6 +670,9 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
 
   // modalExcluirSemFat: null | 'canceladas' | 'pend_cancel' | 'reabertas' | 'excluir' (qual aviso abriu a confirmação)
   const [modalExcluirSemFat, setModalExcluirSemFat] = useState(null)
+  // Justificativa de atraso (Com Garantista): última justificativa de cada garantia atrasada
+  const [justifMap, setJustifMap] = useState(() => new Map())
+  const [modalJustif, setModalJustif] = useState(null)
   const [excluindoSemFat, setExcluindoSemFat] = useState(false)
   const handleExcluirSemFat = async () => {
     setExcluindoSemFat(true)
@@ -771,6 +776,32 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
   for (const l of foraFabMap.values()) for (const f of l) contaForaFab[f.chave]++
   const recusaTexto = textoFaixaDias(grpRecusas.map(recusaDe), regraDoMes(regrasMes, 'dias_recusa', new Date(), diasRecusa))
 
+  // Justificativa de atraso: garantia atrasada = qualquer card "fora do prazo" ou fora do prazo da DAF.
+  // motivosAtraso devolve os textos (vão gravados junto da justificativa e aparecem na janela).
+  const motivosAtraso = (g) => {
+    const m = []
+    if (isDigAtrasada(g)) m.push('Digitação atrasada')
+    if (STATUS_ANDAMENTO_GRUPO.includes(g.status_codigo) && diasDesdeDigitacao(g) >= prazoSolucao(g)) m.push('Aguardando aprovação fora do prazo')
+    if (g.status_codigo === 'FA' && situacaoFaturamento(datasAprovacao.get(g.id), faturarDe(g)) === 'fora') m.push('Aprovada fora do prazo de faturar')
+    if (['FR', 'Z'].includes(g.status_codigo) && situacaoPrazoRecusa(g, recusaDe(g)) === 'fora') m.push('Recusa fora do prazo')
+    for (const f of foraFabMap.get(g.id) || []) m.push(f.texto)
+    return m
+  }
+  const atrasoMap = new Map()
+  if (!isAndamento) for (const g of dadosBase) { const m = motivosAtraso(g); if (m.length) atrasoMap.set(g.id, m) }
+  const idsAtrasoKey = [...atrasoMap.keys()].sort().join(',')
+  useEffect(() => {
+    if (!idsAtrasoKey) return
+    let vivo = true
+    apiService.getUltimasJustificativas(idsAtrasoKey.split(','))
+      .then(m => { if (vivo) setJustifMap(m) })
+      .catch(e => console.warn('[Garantias] justificativas:', e?.message || e))
+    return () => { vivo = false }
+  }, [idsAtrasoKey])
+  const hojeISO = new Date().toLocaleDateString('sv')
+  const grpSemJustif = dadosBase.filter(g => atrasoMap.has(g.id) && !justifMap.has(g.id))
+  const grpPrevVencida = dadosBase.filter(g => atrasoMap.has(g.id) && justifMap.get(g.id)?.data_previsao < hojeISO)
+
   const sumValor = (arr) => arr.reduce((s, g) => s + Number(g.valor_pecas||0) + Number(g.valor_servicos||0), 0)
 
   const totalValorPecas   = useMemo(() => dadosBase.reduce((s, g) => s + Number(g.valor_pecas    || 0), 0), [dadosBase])
@@ -801,6 +832,8 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
     }
     if (filtroNaBase === 'fab_prazo') return base.filter(g => foraFabMap.has(g.id))
     if (filtroNaBase === 'fab_preaut') return base.filter(g => acimaPreAutorizacao(valorTotal(g), regrasFab))
+    if (filtroNaBase === 'sem_justif') return base.filter(g => atrasoMap.has(g.id) && !justifMap.has(g.id))
+    if (filtroNaBase === 'prev_vencida') return base.filter(g => atrasoMap.has(g.id) && justifMap.get(g.id)?.data_previsao < hojeISO)
     if (filtroNaBase === 'sim') return base.filter(g => isNaBase(g))
     if (filtroNaBase === 'nao') return base.filter(g => !isNaBase(g) && !idsExcluirSemFat.has(g.id) && !idsReabertas.has(g.id))
     if (filtroNaBase === 'reabertas') return base.filter(g => idsReabertas.has(g.id))
@@ -941,7 +974,7 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
       )}
 
       {/* ── ALERTAS ── */}
-      {!isAndamento && (grpForaFabrica.length > 0 || grpPreAut.length > 0 || grpNaoEncontrado.length > 0 || grpExcluirSemFat.length > 0 || grpReabertas.length > 0 || importandoPend || !!erroImportLote) && (
+      {!isAndamento && (grpSemJustif.length > 0 || grpPrevVencida.length > 0 || grpForaFabrica.length > 0 || grpPreAut.length > 0 || grpNaoEncontrado.length > 0 || grpExcluirSemFat.length > 0 || grpReabertas.length > 0 || importandoPend || !!erroImportLote) && (
         <div className="flex flex-wrap gap-3">
           {/* Regras da Fábrica — limites da DAF (engrenagem → Regras da Fábrica) */}
           {[
@@ -951,6 +984,12 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
             { key: 'fab_preaut', grp: grpPreAut, icon: ShieldAlert, cx: 'bg-amber-50 border-amber-300', ring: 'ring-amber-500', ico: 'bg-amber-100 text-amber-600', tx: 'text-amber-800', sx: 'text-amber-700',
               titulo: (n) => `${n} O.S. acima de ${fmtMoedaBR(regrasFab.fab_valor_pre_autorizacao)}`,
               sub: 'Exigem pré-autorização da DAF antes de seguir.' },
+            { key: 'sem_justif', grp: grpSemJustif, icon: MessageSquare, cx: 'bg-rose-50 border-rose-300', ring: 'ring-rose-500', ico: 'bg-rose-100 text-rose-600', tx: 'text-rose-800', sx: 'text-rose-700',
+              titulo: (n) => `${n} garantia(s) atrasada(s) sem justificativa`,
+              sub: 'Informe a situação, o que está acontecendo e a previsão (ações da linha → Justificar atraso).' },
+            { key: 'prev_vencida', grp: grpPrevVencida, icon: Clock, cx: 'bg-purple-50 border-purple-300', ring: 'ring-purple-500', ico: 'bg-purple-100 text-purple-600', tx: 'text-purple-800', sx: 'text-purple-700',
+              titulo: (n) => `${n} justificativa(s) com previsão vencida`,
+              sub: 'A data de previsão passou e a garantia continua atrasada — atualize a justificativa.' },
           ].filter(a => a.grp.length > 0).map(a => (
             <div key={a.key} onClick={() => clicarAviso(a.key)}
               title={filtroNaBase === a.key ? 'Clique para limpar o filtro e mostrar todas as O.S.' : 'Clique para filtrar a tabela abaixo só com estas O.S.'}
@@ -1322,6 +1361,8 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
             {filtroNaBase === 'sim' && <span className="px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-bold">● Encontrado</span>}
             {filtroNaBase === 'fab_prazo' && <span className="px-1.5 py-0.5 bg-orange-100 text-orange-700 rounded text-[10px] font-bold">● Fora do prazo da DAF</span>}
             {filtroNaBase === 'fab_preaut' && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded text-[10px] font-bold">● Pré-autorização</span>}
+            {filtroNaBase === 'sem_justif' && <span className="px-1.5 py-0.5 bg-rose-100 text-rose-700 rounded text-[10px] font-bold">● Atrasadas sem justificativa</span>}
+            {filtroNaBase === 'prev_vencida' && <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded text-[10px] font-bold">● Previsão vencida</span>}
             {filtroNaBase === 'nao' && <span className="px-1.5 py-0.5 bg-red-100 text-red-700 rounded text-[10px] font-bold">● Faturadas</span>}
             {filtroNaBase === 'pend_cancel' && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold">● Pendente de Autorização de Cancelamento</span>}
             {filtroNaBase === 'reabertas' && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold">● Reabertas</span>}
@@ -1581,12 +1622,13 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                       </span>
                     </th>
                   ))}
+                  <th className="p-3 w-56">Justificativa</th>
                   <th className="p-3 w-24 text-center sticky right-0 bg-slate-50 border-l border-slate-200">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
                 {sortedDados.length === 0 ? (
-                  <tr><td colSpan="15" className="p-10 text-center text-slate-400">Nenhuma garantia encontrada.</td></tr>
+                  <tr><td colSpan="16" className="p-10 text-center text-slate-400">Nenhuma garantia encontrada.</td></tr>
                 ) : sortedDados.map(item => {
                   const vt = Number(item.valor_pecas || 0) + Number(item.valor_servicos || 0)
                   const st = getStatusDisplay(item, digitacaoDe(item))
@@ -1636,10 +1678,33 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
                       <td className="p-3">
                         <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${st.cor}`}>{st.label}</span>
                       </td>
+                      <td className="p-3">
+                        {(() => {
+                          const j = justifMap.get(item.id)
+                          if (!atrasoMap.has(item.id)) return j
+                            ? <span className="text-[10px] text-slate-400" title={j.descricao}>{j.situacao_nome}</span>
+                            : <span className="text-slate-300">—</span>
+                          if (!j) return (
+                            <button type="button" onClick={() => setModalJustif(item)} title={atrasoMap.get(item.id).join('\n')}
+                              className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold hover:bg-rose-200">Sem justificativa</button>
+                          )
+                          const vencida = j.data_previsao < hojeISO
+                          return (
+                            <button type="button" onClick={() => setModalJustif(item)} title={`${j.descricao}\n\nAtraso: ${atrasoMap.get(item.id).join(' · ')}`}
+                              className="text-left leading-tight hover:underline">
+                              <span className="block text-[11px] font-semibold text-slate-700">{j.situacao_nome}</span>
+                              <span className={`block text-[10px] ${vencida ? 'text-purple-700 font-bold' : 'text-slate-500'}`}>
+                                Previsão {new Date(j.data_previsao + 'T12:00:00').toLocaleDateString('pt-BR')}{vencida ? ' · vencida' : ''}
+                              </span>
+                            </button>
+                          )
+                        })()}
+                      </td>
                       <td className="p-3 text-center sticky right-0 bg-white border-l border-slate-100 shadow-[-4px_0_12px_rgba(0,0,0,0.03)]">
                         <MenuEngrenagem compacto itens={[
                           { icon: Eye, cor: 'text-indigo-600', titulo: 'Visualizar', descricao: 'Abrir a garantia somente para leitura', onClick: () => navigate(`/garantias-daf/${item.id}`, { state: { modo: 'visualizar' } }) },
                           canEditarOS && { icon: Edit2, cor: 'text-blue-600', titulo: 'Editar', descricao: 'Abrir Editar Garantia', onClick: () => navigate(`/garantias-daf/${item.id}`) },
+                          atrasoMap.has(item.id) && { icon: MessageSquare, cor: 'text-rose-600', titulo: canJustificar ? 'Justificar atraso' : 'Ver justificativas', descricao: canJustificar ? 'Situação, o que está acontecendo e previsão' : 'Histórico das justificativas de atraso', onClick: () => setModalJustif(item) },
                           canExcluirOS && { icon: Trash2, cor: 'text-red-600', titulo: 'Excluir', descricao: 'Remover esta garantia', onClick: () => confirmarExcluir(item) },
                         ]} />
                       </td>
@@ -1662,6 +1727,16 @@ export default function GarantiasDafDashboard({ variante = 'aberto', onLastModif
 
 
       {/* MODAL EXCLUIR */}
+      {modalJustif && (
+        <JustificativaAtrasoModal
+          garantia={modalJustif}
+          motivos={atrasoMap.get(modalJustif.id) || []}
+          usuario={user?.email}
+          podeJustificar={canJustificar}
+          onClose={() => setModalJustif(null)}
+          onSalvo={(nova) => setJustifMap(prev => { const m = new Map(prev); m.set(nova.garantia_id, nova); return m })}
+        />
+      )}
       {modalExcluir && (
         <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-lg border border-slate-200 w-[420px] shadow-xl overflow-hidden">

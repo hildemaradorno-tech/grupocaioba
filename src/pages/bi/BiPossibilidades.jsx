@@ -684,7 +684,7 @@ const VISOES = [
   { key: 'oficina', label: 'Serviços', icon: Wrench },
   { key: 'margem', label: 'Margem', icon: Percent },
   { key: 'evolucao', label: 'Evolução', icon: TrendingUp },
-  { key: 'tempo', label: 'Tempo na Oficina', icon: Clock },
+  { key: 'tempo', label: 'Passagens', icon: Clock }, // ex-"Tempo na Oficina" (renomeada a pedido do usuário, 17/12/2026)
 ]
 
 // Modo Produtivo (Oficina): Medidas do ROF042 (mecânico que executou) -> coluna da tabela. Margem

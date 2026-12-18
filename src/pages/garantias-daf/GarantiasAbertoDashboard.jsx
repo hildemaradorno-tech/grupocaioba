@@ -431,7 +431,7 @@ function CardTempoAberto({ media, qtd, meta }) {
 // Status × Mês/Ano com drill-down (Tipo de OS → Status Atual) e tabela de detalhamento por OS.
 export default function GarantiasAbertoDashboard({ onLastModified }) {
   // Empresas do usuário (inclusive em "Visualizar como")
-  const { filtrosEmpresa } = useEmpresasGarantias()
+  const { filtrosEmpresa } = useEmpresasGarantias({ porCasa: true })
   const [dados, setDados] = useState([])
   // Dia em que cada garantia Aprovada (FA) foi aprovada — linhas No prazo / Fora do prazo de faturar
   const datasAprovacao = useDatasAprovacao(dados)

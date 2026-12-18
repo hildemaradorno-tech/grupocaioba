@@ -3873,6 +3873,49 @@ export const apiService = {
     return data
   },
 
+  // Justificativa de atraso (Com Garantista, 17/12/2026) — gar_situacoes_atraso + gar_justificativas (histórico)
+  getSituacoesAtraso: async () => {
+    const { data, error } = await supabase.from('gar_situacoes_atraso').select('*').order('ordem').order('nome')
+    if (error) throw error
+    return data || []
+  },
+  saveSituacaoAtraso: async (item) => {
+    const dados = { nome: item.nome.trim(), ativo: item.ativo !== false, ordem: Number(item.ordem) || 0 }
+    const q = item.id
+      ? supabase.from('gar_situacoes_atraso').update(dados).eq('id', item.id)
+      : supabase.from('gar_situacoes_atraso').insert(dados)
+    const { error } = await q
+    if (error) throw error
+  },
+  deleteSituacaoAtraso: async (id) => {
+    const { error } = await supabase.from('gar_situacoes_atraso').delete().eq('id', id)
+    if (error) throw error
+  },
+  // Última justificativa de cada garantia (Map garantia_id → registro), em lotes de 200 ids
+  getUltimasJustificativas: async (ids) => {
+    const mapa = new Map()
+    const lista = [...new Set((ids || []).filter(Boolean))]
+    for (let i = 0; i < lista.length; i += 200) {
+      const { data, error } = await supabase.from('gar_justificativas').select('*')
+        .in('garantia_id', lista.slice(i, i + 200)).order('criado_em', { ascending: false })
+      if (error) throw error
+      for (const j of data || []) if (!mapa.has(j.garantia_id)) mapa.set(j.garantia_id, j)
+    }
+    return mapa
+  },
+  getJustificativasGarantia: async (garantiaId) => {
+    const { data, error } = await supabase.from('gar_justificativas').select('*')
+      .eq('garantia_id', garantiaId).order('criado_em', { ascending: false })
+    if (error) throw error
+    return data || []
+  },
+  createJustificativa: async (j, userEmail) => {
+    const { data, error } = await supabase.from('gar_justificativas')
+      .insert({ ...j, criado_por: userEmail || null }).select().single()
+    if (error) throw error
+    return data
+  },
+
   updateConfiguracoesGarantias: async (campos, userEmail) => {
     const { data, error } = await supabase
       .from('gar_configuracoes')

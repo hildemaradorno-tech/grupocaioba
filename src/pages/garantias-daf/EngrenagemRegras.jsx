@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Settings, Target, Database, FileText, Factory } from 'lucide-react'
+import { Settings, Target, Database, FileText, Factory, ListChecks } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import RegrasMetasGarantiasModal from './RegrasMetasGarantiasModal'
 import FontesGarantiasModal from './FontesGarantiasModal'
 import TiposTituloModal from './TiposTituloModal'
 import RegrasFabricaModal from './RegrasFabricaModal'
+import SituacoesAtrasoModal from './SituacoesAtrasoModal'
 
 // Engrenagem da Garantias DAF — menu suspenso (mesmo modelo do menu da Auditoria O.S. Aberta), com:
 //   • Regras e Metas: janela única com uma aba por tela (Na Oficina, Com Garantista, Títulos a
@@ -20,6 +21,7 @@ const ITENS = [
   { key: 'fontes', icon: Database, cor: 'text-sky-600',    label: 'Fontes de dados',                desc: 'Arquivos do SharePoint usados, pasta e data da última atualização' },
   { key: 'regras', icon: Target,   cor: 'text-orange-600', label: 'Regras e Metas', desc: 'Prazos e metas de cada aba (Na Oficina, Com Garantista, Títulos a Receber)' },
   { key: 'fabrica', icon: Factory, cor: 'text-red-600',   label: 'Regras da Fábrica', desc: 'Limites da DAF: prazos do SHC, pré-autorização e guarda de peças' },
+  { key: 'situacoes', icon: ListChecks, cor: 'text-orange-600', label: 'Situações de Atraso', desc: 'Opções da Justificativa de atraso (Com Garantista)' },
   { key: 'tipos',  icon: FileText, cor: 'text-indigo-600', label: 'Tipos de Título',                desc: 'Tipos de título que contam como garantia em Títulos a Receber' },
 ]
 
@@ -78,6 +80,7 @@ export default function EngrenagemRegras({ usuario, onSalvo, tiposExtras, onMeta
         document.body
       )}
       {janela === 'tipos' && <TiposTituloModal onClose={() => setJanela(null)} />}
+      {janela === 'situacoes' && <SituacoesAtrasoModal onClose={() => setJanela(null)} />}
       {janela === 'fabrica' && <RegrasFabricaModal usuario={usuario} onClose={() => setJanela(null)} />}
       {janela === 'fontes' && createPortal(<FontesGarantiasModal onClose={() => setJanela(null)} />, document.body)}
     </div>

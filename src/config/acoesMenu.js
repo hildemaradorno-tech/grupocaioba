@@ -272,6 +272,7 @@ export const ACOES_POR_MENU = [
       { value: 'excluir',  label: 'Excluir OS (individual e em lote)' },
       { value: 'buscar_nf', label: 'Buscar NF das OS não encontradas no SharePoint' },
       { value: 'regras',   label: 'Regras do Sistema (engrenagem — alterar prazos)' },
+      { value: 'justificar_atraso', label: 'Justificar atraso (garantias fora do prazo — situação, descrição e previsão)' },
     ],
   },
   // Contas a Receber HONDA — botão do topo + engrenagem de cada aba (sem flag = negado; admin sempre pode).
