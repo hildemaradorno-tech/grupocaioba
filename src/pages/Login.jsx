@@ -18,6 +18,32 @@ const FLOCOS_NEVE = Array.from({ length: 28 }, (_, i) => ({
   opacidade: 0.4 + Math.random() * 0.5,
 }))
 
+// Texto de natal caindo (mesma animação da neve)
+const MENSAGENS_NATAL = ['🎄Feliz Natal!', '🍾🥂Próspero Ano Novo!']
+const CORES_MENSAGEM = ['#fde68a', '#fca5a5'] // tons claros, pra não ficar muito nítido
+
+const ITENS_NATAL_CAINDO = (() => {
+  const base = []
+  for (let i = 0; i < 4; i++) base.push({ tipo: 'texto', texto: MENSAGENS_NATAL[i % 2], cor: CORES_MENSAGEM[i % 2] })
+
+  // Distribui em "faixas" horizontais — evita duas mensagens caindo sobrepostas na mesma posição.
+  for (let i = base.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[base[i], base[j]] = [base[j], base[i]]
+  }
+  const faixa = 100 / base.length
+
+  return base.map((item, i) => ({
+    id: i,
+    ...item,
+    left: faixa * i + faixa * 0.2 + Math.random() * faixa * 0.6,
+    duration: 10 + Math.random() * 12,
+    delay: Math.random() * 16,
+    deriva: `${Math.round(Math.random() * 60 - 30)}px`,
+    opacidade: item.tipo === 'texto' ? 0.35 + Math.random() * 0.25 : 0.5 + Math.random() * 0.4,
+  }))
+})()
+
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
@@ -87,11 +113,10 @@ export default function Login() {
         }}
       />
 
-      {/* "Feliz Natal" integrado ao fundo, como marca d'água */}
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <span className="text-6xl sm:text-7xl font-black text-white/[0.07] -rotate-6 whitespace-nowrap">
-          🎄 Feliz Natal! 🎄
-        </span>
+      {/* Duas árvores de natal fixas no canto inferior esquerdo (uma grande, uma pequena) */}
+      <div className="absolute bottom-0 left-1 sm:left-6 flex items-end pointer-events-none select-none" aria-hidden="true">
+        <span className="leading-none" style={{ fontSize: 'clamp(6rem, 18vw, 11rem)' }}>🎄</span>
+        <span className="text-5xl sm:text-6xl leading-none -ml-4 mb-1">🎄</span>
       </div>
 
       {/* Neve caindo */}
@@ -109,6 +134,24 @@ export default function Login() {
               '--deriva': f.deriva,
             }}
           >❄</span>
+        ))}
+      </div>
+
+      {/* Texto de natal caindo */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        {ITENS_NATAL_CAINDO.map(item => (
+          <span
+            key={item.id}
+            className="tela-login-floco text-sm sm:text-base font-bold whitespace-nowrap"
+            style={{
+              left: `${item.left}%`,
+              color: item.cor,
+              opacity: item.opacidade,
+              animationDuration: `${item.duration}s`,
+              animationDelay: `${item.delay}s`,
+              '--deriva': item.deriva,
+            }}
+          >{item.texto}</span>
         ))}
       </div>
 
