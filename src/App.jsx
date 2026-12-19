@@ -108,6 +108,8 @@ import ControleArmazenamento from './pages/armazenamento/ControleArmazenamento'
 import ArmazenamentoManual from './pages/armazenamento/ArmazenamentoManual'
 import ManualDealernet from './pages/suporte/ManualDealernet'
 import ManualDattos from './pages/suporte/ManualDattos'
+import ManualSharepointAzure from './pages/suporte/ManualSharepointAzure'
+import ManualRailwayDeploy from './pages/suporte/ManualRailwayDeploy'
 import CompactadorPdf from './pages/suporte/CompactadorPdf'
 import GrupoAcessos from './pages/governanca/GrupoAcessos'
 import PerfisAcesso from './pages/governanca/PerfisAcesso'
@@ -377,6 +379,12 @@ export default function App() {
           { path: '/treinamentos/apresentacoes/:slug', element: <ApresentacaoPlayer />, menuPath: 'treinamentos/apresentacoes' },
           { path: '/suporte/manual-dealernet', element: <ManualDealernet />, menuPath: 'suporte/manual-dealernet' },
           { path: '/suporte/manual-dattos', element: <ManualDattos />, menuPath: 'suporte/manual-dattos' },
+          { path: '/suporte/manual-sharepoint-integracao', element: <Navigate to="/suporte/manual-sharepoint-azure" replace /> }, // manual unificado (19/12/2026)
+          { path: '/suporte/manual-sharepoint-azure', element: <ManualSharepointAzure />, menuPath: 'suporte/manual-sharepoint-azure' },
+          { path: '/suporte/manual-railway', element: <ManualRailwayDeploy />, menuPath: 'suporte/manual-railway' },
+          // Os dois manuais de Railway viraram um só (18/12/2026); endereços antigos redirecionam.
+          { path: '/suporte/manual-railway-liberar', element: <Navigate to="/suporte/manual-railway" replace /> },
+          { path: '/suporte/manual-railway-integracao', element: <Navigate to="/suporte/manual-railway" replace /> },
           { path: '/suporte/compactador-pdf', element: <CompactadorPdf />, menuPath: 'suporte/compactador-pdf' },
           { path: '/governanca/grupo-acessos', element: <GrupoAcessos />, menuPath: 'governanca/grupo-acessos' },
           { path: '/governanca/perfis-acesso', element: <PerfisAcesso />, menuPath: 'governanca/perfis-acesso' },

@@ -613,6 +613,8 @@ export const MENU_TREE = [
         children: [
           { key: 'suporte/manual-dealernet', label: 'Manual Sistema Dealer.net' },
           { key: 'suporte/manual-dattos', label: 'Orientações Sistema Dattos' },
+          { key: 'suporte/manual-sharepoint-azure', label: 'Integração SharePoint' },
+          { key: 'suporte/manual-railway', label: 'Integração Deploy Railway' },
         ],
       },
       {

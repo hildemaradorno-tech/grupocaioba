@@ -692,6 +692,8 @@ export default function SidebarLayout() {
             {canViewSection('_suporte.manuais') && <FlyGroup label="Manuais" />}
             {canView('suporte/manual-dealernet') && <FlyItem to="/suporte/manual-dealernet" icon={BookMarked} onClose={closeFlyout}>Manual Sistema Dealer.net</FlyItem>}
             {canView('suporte/manual-dattos') && <FlyItem to="/suporte/manual-dattos" icon={BookMarked} onClose={closeFlyout}>Orientações Sistema Dattos</FlyItem>}
+            {canView('suporte/manual-sharepoint-azure') && <FlyItem to="/suporte/manual-sharepoint-azure" icon={BookMarked} onClose={closeFlyout}>Integração SharePoint</FlyItem>}
+            {canView('suporte/manual-railway') && <FlyItem to="/suporte/manual-railway" icon={BookMarked} onClose={closeFlyout}>Integração Deploy Railway</FlyItem>}
             {canViewSection('_suporte.ferramentas') && <FlyGroup label="Ferramentas" />}
             {canView('suporte/compactador-pdf') && <FlyItem to="/suporte/compactador-pdf" icon={FileArchive} onClose={closeFlyout}>Compactador de PDF</FlyItem>}
           </>

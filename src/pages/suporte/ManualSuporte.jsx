@@ -2,29 +2,39 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Search, Plus, Pencil, Trash2, Save, X, ArrowUp, ArrowDown, Image as ImageIcon, Video, Link2,
-  ExternalLink, BookOpen, Loader2, ClipboardPaste, ChevronRight, Maximize2,
+  ExternalLink, BookOpen, Loader2, ClipboardPaste, ChevronRight, Maximize2, Printer,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { confirmar } from '../../components/AvisoGlobal'
 import {
   listarTopicos, carregarPassos, urlsDosPassos, salvarTopico, excluirTopico, comprimirImagem, urlEmbutida,
 } from './manualService'
+import { AvisoManual, TextoManual, imprimirManual } from './textoManual'
 
 const SEM_CATEGORIA = 'Geral'
 
 // Suporte › Manuais: tela genérica de manual (tópicos à esquerda, passo a passo à direita).
 // Ação "editar" do menu cria/edita tópicos e "excluir" exclui (separadas em 16/12/2026); os demais só leem.
-export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
+// conteudo: manual estático, com os tópicos vindos do código em vez do banco — sem criar/editar/excluir nem para o administrador.
+// pdfParcial: { rotulo, dica, titulo, descricao, topicos } — botão extra que imprime só uma parte do manual estático.
+export default function ManualSuporte({ manual, menuPath, titulo, descricao, conteudo, pdfParcial, avisoVazio }) {
   const { hasActionOrDefault } = useAuth()
-  const podeEditar = hasActionOrDefault(menuPath, 'editar')
-  const podeExcluir = hasActionOrDefault(menuPath, 'excluir')
+  const podeEditar = !conteudo && hasActionOrDefault(menuPath, 'editar')
+  const podeExcluir = !conteudo && hasActionOrDefault(menuPath, 'excluir')
   const [params, setParams] = useSearchParams()
   const topicoSel = params.get('topico')
 
-  const [topicos, setTopicos] = useState([])
-  const [carregando, setCarregando] = useState(true)
+  const [topicos, setTopicos] = useState(conteudo || [])
+  const [carregando, setCarregando] = useState(!conteudo)
   const [busca, setBusca] = useState('')
   const [editando, setEditando] = useState(null) // { topico, passos } | null
+  const [imprimindo, setImprimindo] = useState(false)
+  const imprimir = async (doc) => {
+    setImprimindo(true)
+    try { await imprimirManual(doc) }
+    catch (e) { alert(`Erro ao preparar a impressão: ${e.message}`) }
+    finally { setImprimindo(false) }
+  }
 
   const recarregar = async () => {
     setCarregando(true)
@@ -32,7 +42,7 @@ export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
     catch (e) { alert(`Erro ao carregar o manual: ${e.message}`) }
     finally { setCarregando(false) }
   }
-  useEffect(() => { recarregar() }, [manual]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (conteudo) setTopicos(conteudo); else recarregar() }, [manual, conteudo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const selecionar = (id) => setParams(id ? { topico: id } : {}, { replace: false })
 
@@ -71,6 +81,16 @@ export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">{titulo}</h1>
           {descricao && <p className="text-xs text-slate-500 mt-0.5 max-w-3xl">{descricao}</p>}
         </div>
+        {pdfParcial && (
+          <button onClick={() => imprimir(pdfParcial)} disabled={imprimindo} title={pdfParcial.dica} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+            {imprimindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />} {pdfParcial.rotulo}
+          </button>
+        )}
+        {!editando && topicos.length > 0 && (
+          <button onClick={() => imprimir({ titulo, descricao, topicos })} disabled={imprimindo} title="Manual completo: na janela de impressão, escolha Salvar como PDF" className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            {imprimindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />} Imprimir / PDF
+          </button>
+        )}
         {podeEditar && !editando && (
           <button onClick={novo} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700">
             <Plus className="h-3.5 w-3.5" /> Novo tópico
@@ -102,7 +122,7 @@ export default function ManualSuporte({ manual, menuPath, titulo, descricao }) {
                 <div className="flex items-center justify-center gap-2 text-xs text-slate-400 py-8"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando...</div>
               ) : grupos.length === 0 ? (
                 <div className="text-xs text-slate-400 text-center px-4 py-8">
-                  {topicos.length === 0 ? (podeEditar ? 'Nenhum tópico ainda. Clique em "Novo tópico" para começar.' : 'Nenhum tópico publicado ainda.') : 'Nada encontrado.'}
+                  {topicos.length === 0 ? (podeEditar ? 'Nenhum tópico ainda. Clique em "Novo tópico" para começar.' : (avisoVazio || 'Nenhum tópico publicado ainda.')) : 'Nada encontrado.'}
                 </div>
               ) : grupos.map(([cat, lista]) => (
                 <div key={cat} className="mb-1">
@@ -143,6 +163,7 @@ function VisualizarTopico({ topico, podeEditar, podeExcluir, onEditar, onExcluir
   const [ampliada, setAmpliada] = useState(null)
 
   useEffect(() => {
+    if (topico.passos) { setPassos(topico.passos); setUrls({}); return undefined } // manual estático
     let vivo = true
     setPassos(null)
     ;(async () => {
@@ -153,7 +174,7 @@ function VisualizarTopico({ topico, podeEditar, podeExcluir, onEditar, onExcluir
       } catch (e) { if (vivo) { setPassos([]); alert(`Erro ao carregar os passos: ${e.message}`) } }
     })()
     return () => { vivo = false }
-  }, [topico.id, topico.atualizado_em])
+  }, [topico.id, topico.atualizado_em, topico.passos])
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg">
@@ -162,6 +183,7 @@ function VisualizarTopico({ topico, podeEditar, podeExcluir, onEditar, onExcluir
           {topico.categoria && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{topico.categoria}</span>}
           <h2 className="text-lg font-bold text-slate-900 mt-1.5">{topico.titulo}</h2>
           {topico.descricao && <p className="text-sm text-slate-600 mt-1 whitespace-pre-line">{topico.descricao}</p>}
+          {topico.aviso && <AvisoManual aviso={topico.aviso} />}
           {topico.atualizado_em && (
             <p className="text-[11px] text-slate-500 mt-2">
               Atualizado em {new Date(topico.atualizado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
@@ -183,13 +205,15 @@ function VisualizarTopico({ topico, podeEditar, podeExcluir, onEditar, onExcluir
         ) : passos.length === 0 ? (
           <div className="text-xs text-slate-400">Este tópico ainda não tem passos.</div>
         ) : passos.map((p, i) => (
-          <div key={p.id} className="flex gap-4">
+          <div key={p.id || i} className="flex gap-4">
             {/* Um passo só (pergunta e resposta) não precisa de número */}
             {passos.length > 1 && <div className="h-7 w-7 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{i + 1}</div>}
             <div className="flex-1 min-w-0 space-y-2">
               {p.titulo && <div className="text-sm font-bold text-slate-800 pt-1">{p.titulo}</div>}
-              {p.texto && <div className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">{p.texto}</div>}
+              {p.texto && <TextoManual texto={p.texto} />}
               <Midia passo={p} url={urls[p.path]} onAmpliar={setAmpliada} />
+              {/* manual estático: telas do passo, importadas de src/assets/manuais */}
+              {(p.imagens || []).map(src => <Midia key={src} passo={{ midia_tipo: 'imagem', titulo: p.titulo }} url={src} onAmpliar={setAmpliada} />)}
             </div>
           </div>
         ))}

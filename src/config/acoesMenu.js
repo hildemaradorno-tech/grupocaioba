@@ -128,6 +128,15 @@ export const ACOES_POR_MENU = [
       { value: 'excluir_apolice', label: 'Excluir Apólice (o seguro fica)' },
     ],
   },
+  // Suporte › Manuais › Integração Deploy Railway (19/12/2026): cada parte do manual é liberada em separado.
+  // Sem nenhuma das duas, o menu abre, mas o manual aparece sem tópicos.
+  {
+    menuPath: 'suporte/manual-railway',
+    acoes: [
+      { value: 'ver_parte_1', label: 'Ver Parte 1 — Administrador (criar projeto, variáveis e acessos)' },
+      { value: 'ver_parte_2', label: 'Ver Parte 2 — Usuário (testar no localhost e publicar no Railway)' },
+    ],
+  },
   // Suporte › Manuais › Manual Sistema Dealer.net (04/12/2026): sem a ação, só lê o manual
   {
     menuPath: 'suporte/manual-dattos',
