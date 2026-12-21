@@ -82,9 +82,11 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   const [empresaIds, setEmpresaIds] = useState([]) // seletor em cascata (grupo › agrupamento › empresa)
   const empresaId = empresaIds[0] || '' // há empresa selecionada?
   const variasEmpresas = empresaIds.length > 1 // várias: soma os orçamentos e bloqueia a edição
-  // Planejamento abre sempre no ano atual; a lista tem os anos com orçamento + o atual + o próximo.
+  // Orçamento abre em 2027 (ano em trabalho, pedido de 21/12/2026); quando o ano atual passar de 2027, abre no ano atual.
+  // A lista tem os anos com orçamento + o atual + o próximo.
+  const ANO_EM_TRABALHO = 2027
   const proximoAno = new Date().getFullYear() + 1
-  const [ano, setAno] = useState(anoExt || proximoAno - 1)
+  const [ano, setAno] = useState(anoExt || Math.max(ANO_EM_TRABALHO, proximoAno - 1))
   const externo = Array.isArray(empresaIdsExt)
   // Seletores do cabeçalho da DRE: acompanha empresas e ano escolhidos lá.
   useEffect(() => { if (externo) setEmpresaIds(empresaIdsExt) }, [externo ? empresaIdsExt.join(',') : '']) // eslint-disable-line react-hooks/exhaustive-deps
