@@ -87,7 +87,7 @@ function VeiculoForm({ veiculo, todos, empresas, funcionarios, departamentos, on
         <Campo label="Loja que usa *" className="col-span-2">
           <select {...campo('empresa_id')} required><option value="">Selecione</option>{empresas.map(e => <option key={e.id} value={e.id}>{nomeEmp(e)}</option>)}</select>
         </Campo>
-        <Campo label="Setor" className="col-span-2">
+        <Campo label="Departamento" className="col-span-2">
           <select {...campo('departamento_id')}><option value="">Não informado</option>{departamentos.map(d => <option key={d.id} value={d.id}>{d.nome_departamento}</option>)}</select>
         </Campo>
         {podeTrocar && f.situacao === 'em_uso' && (
@@ -179,7 +179,7 @@ function DetalheModal({ veiculo: v, empresas, departamentos, onFechar, recarrega
     ['1º emplacamento', dataBr(v.data_emplacamento)],
     ['Loja', v.empresa],
     ['Proprietário', v.proprietario_nome || (dono ? nomeEmp(dono) : v.proprietario_empresa_id && 'Outra empresa do grupo')],
-    ['Setor', departamentos.find(d => d.id === v.departamento_id)?.nome_departamento],
+    ['Departamento', departamentos.find(d => d.id === v.departamento_id)?.nome_departamento],
     ['Tipo', v.tipo === 'cedido' ? 'Cedido' : 'Próprio'],
     ['UF da placa', v.uf_placa],
     ['Rastreador', simNaoTexto(v.rastreador)],
