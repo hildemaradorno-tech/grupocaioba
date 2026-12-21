@@ -591,16 +591,18 @@ export default function SidebarLayout() {
       case '_controle-processos':
         return (
           <>
-            {(canView('bpm/nfe-cancelamento-devolucao') || canView('frota') || canView('armazenamento-veiculos') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
+            {(canView('bpm/nfe-cancelamento-devolucao') || canView('truckpag/titulos') || canView('truckpag/conciliacao') || canView('armazenamento-veiculos') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
               <FlyGroup label="Controle de Processos" />
             )}
             {canView('bpm/nfe-cancelamento-devolucao') && <FlyItem to="/bpm/nfe-cancelamento-devolucao" icon={Workflow} onClose={closeFlyout}>Cancelamento/Devolução NF-e</FlyItem>}
       {(canView('truckpag/titulos') || canView('truckpag/conciliacao')) && (
         <FlyItem to={canView('truckpag/conciliacao') ? "/truckpag/conciliacao" : "/truckpag/titulos"} icon={Truck} onClose={closeFlyout}>TruckPag a Receber</FlyItem>
       )}
-            {canView('frota') && <FlyItem to="/frota" icon={Car} onClose={closeFlyout}>Controle de Frota</FlyItem>}
             {canView('armazenamento-veiculos') && <FlyItem to="/armazenamento-veiculos" icon={Warehouse} onClose={closeFlyout}>Controle de Armazenamento de Veículos Novos</FlyItem>}
             {canView('garantia/extrato-pagamento-daf') && <FlyItem to="/garantia/extrato-pagamento-daf" icon={Receipt} onClose={closeFlyout}>Extrato de Pagamento DAF</FlyItem>}
+            {/* Agrupamento Administrativo (21/12/2026) */}
+            {canView('frota') && <FlyGroup label="Administrativo" />}
+            {canView('frota') && <FlyItem to="/frota" icon={Car} onClose={closeFlyout}>Controle de Frota</FlyItem>}
             {(canViewSection('_pecas') || canViewSection('_pecas-motos')) && <FlyGroup label="Gestor de Peças 2.0" />}
             {canViewSection('_pecas') && <FlyDrill icon={Package} onClick={() => setActiveSection('_pecas')}>Peças — Trucks</FlyDrill>}
             {canViewSection('_pecas-motos') && <FlyDrill icon={Bike} onClick={() => setActiveSection('_pecas-motos')}>Peças — Motos</FlyDrill>}

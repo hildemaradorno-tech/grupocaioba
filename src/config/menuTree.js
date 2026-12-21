@@ -319,20 +319,27 @@ export const MENU_TREE = [
           { key: 'truckpag/titulos', label: 'Títulos a Receber' },
         ],
       },
-      // Controle de Frota (08/12/2026): a key da tela (frota) dá o acesso (o RLS usa ela); cada aba é uma permissão
-      // própria e os botões são ações em acoesMenu.js. Precisa da tela e de pelo menos 1 aba.
+      // Agrupamento Administrativo (21/12/2026): só organiza o menu; as keys de dentro não mudaram (acessos mantidos)
       {
-        key: '_frota',
-        label: 'Controle de Frota',
-        navTo: 'frota',
+        key: '_controle-processos.administrativo',
+        label: 'Administrativo',
         children: [
-          { key: 'frota', label: 'Tela Controle de Frota' },
-          { key: 'frota/veiculos', label: 'Aba Veículos (cadastro e condutores)' },
-          { key: 'frota/km', label: 'Aba KM' },
-          { key: 'frota/licenciamento', label: 'Aba Licenciamento (e ícone na aba Veículos)' },
-          { key: 'frota/ipva', label: 'Aba IPVA (e ícone na aba Veículos)' },
-          { key: 'frota/multas', label: 'Aba Multas' },
-          { key: 'frota/seguros', label: 'Aba Seguros (e ícone na aba Veículos)' },
+          // Controle de Frota (08/12/2026): a key da tela (frota) dá o acesso (o RLS usa ela); cada aba é uma permissão
+          // própria e os botões são ações em acoesMenu.js. Precisa da tela e de pelo menos 1 aba.
+          {
+            key: '_frota',
+            label: 'Controle de Frota',
+            navTo: 'frota',
+            children: [
+              { key: 'frota', label: 'Tela Controle de Frota' },
+              { key: 'frota/veiculos', label: 'Aba Veículos (cadastro e condutores)' },
+              { key: 'frota/km', label: 'Aba KM' },
+              { key: 'frota/licenciamento', label: 'Aba Licenciamento (e ícone na aba Veículos)' },
+              { key: 'frota/ipva', label: 'Aba IPVA (e ícone na aba Veículos)' },
+              { key: 'frota/multas', label: 'Aba Multas' },
+              { key: 'frota/seguros', label: 'Aba Seguros (e ícone na aba Veículos)' },
+            ],
+          },
         ],
       },
       // Controle de Armazenamento de Veículos Novos (15/12/2026) — BT-096-26 REV. 1; botões em acoesMenu.js

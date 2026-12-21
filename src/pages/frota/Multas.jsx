@@ -7,8 +7,9 @@ import logoCaioba from '../../assets/logo-caioba-grupo-pdf.png'
 import { Campo, Janela, VerDocumento, comboCls, inputCls, PreviaArquivo } from './FrotaUI'
 import {
   ACEITOS, MESES, anexarDocMulta, escolherArquivo, conferirDocMulta, dataBr, dataHoraBr, hojeIso, linkDocMulta, moeda, registrarVale, salvarMulta,
-  codigoTexto, lerCodigoInfracao, lerInfracoes, salvarInfracaoManual, valorInfracao,
+  codigoTexto, lerCodigoInfracao, lerInfracoes, salvarInfracaoManual, valorInfracao, rotuloTipoExterno,
 } from './frotaService'
+import { TipoCondutor } from './VeiculoModais'
 
 // Controle de Frota › Multas (10/12/2026): cadastro, documentos com conferência por outra pessoa e o vale (um por multa).
 // Regras gravadas no banco (frota_multas.sql) e no backend (routes/frotaMultas.js).
@@ -54,7 +55,7 @@ export function condutorNaData(veiculo, data) {
 
 const VAZIO = {
   veiculo_id: '', auto_infracao: '', orgao: '', data_infracao: '', hora_infracao: '', local: '', codigo_infracao: '', descricao: '', gravidade: '', pontos: '', valor: '',
-  prazo_identificacao: '', prazo_defesa: '', responsavel: 'funcionario', funcionario_id: '', vencimento_boleto: '', valor_boleto: '', observacao: '',
+  prazo_identificacao: '', prazo_defesa: '', responsavel: 'funcionario', funcionario_id: '', funcionario_nome: '', condutor_externo: false, condutor_tipo: '', vencimento_boleto: '', valor_boleto: '', observacao: '',
 }
 const PONTOS = { leve: 3, media: 4, grave: 5, gravissima: 7 }
 
@@ -154,12 +155,16 @@ export function MultaForm({ multa, veiculos, funcionarios, onFechar, recarregar,
         valor: f.valor === '' || f.valor == null ? valorInfracao(linha) : Number(f.valor) }
     } else if (!identificar && parsed && !achada && candidatos.length > 1) return alert('Atenção: escolha o desdobramento do código da infração.')
     const func = opcoesFunc.find(o => o.id === f.funcionario_id)
+    const ext = f.responsavel === 'funcionario' && f.condutor_externo
+    if (ext && !String(f.funcionario_nome || '').trim()) return alert(`Atenção: digite o nome do condutor (${rotuloTipoExterno(f.condutor_tipo)}).`)
     const num = (v) => (v === '' || v == null ? null : Number(v))
     const dados = {
       ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? (v.trim() || null) : v])),
       auto_infracao: f.auto_infracao.trim().toUpperCase(), orgao: String(f.orgao || '').trim().toUpperCase() || null, pontos: num(f.pontos), valor: num(f.valor), valor_boleto: num(f.valor_boleto),
-      funcionario_id: f.responsavel === 'funcionario' ? (f.funcionario_id || null) : null,
-      funcionario_nome: f.responsavel === 'funcionario' ? (func?.nome_funcionario || null) : null,
+      funcionario_id: f.responsavel === 'funcionario' && !ext ? (f.funcionario_id || null) : null,
+      funcionario_nome: ext ? String(f.funcionario_nome).trim().toUpperCase() : f.responsavel === 'funcionario' ? (func?.nome_funcionario || null) : null,
+      condutor_externo: ext,
+      condutor_tipo: ext ? (f.condutor_tipo || 'terceiro') : null,
       ...extra,
     }
     setSalvando(true)
@@ -177,14 +182,24 @@ export function MultaForm({ multa, veiculos, funcionarios, onFechar, recarregar,
   // Condutor: já no Incluir multa (vem o condutor atual do veículo) e de novo na identificação, para confirmar ou trocar
   const blocoCondutor = (
         <div className={`flex flex-col gap-1 col-span-2 ${f.responsavel === 'empresa' ? 'opacity-50' : ''}`}>
-          <span className="text-[11px] font-bold text-slate-500">Condutor</span>
-          <SearchCombobox value={f.funcionario_id} onChange={id => setF(p => ({ ...p, funcionario_id: id || '' }))} opcoes={opcoesFunc} buttonClassName={comboCls}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-500">Condutor</span>
+            {f.responsavel === 'funcionario' && (
+              <TipoCondutor tipo={f.condutor_externo ? (f.condutor_tipo || 'terceiro') : 'funcionario'}
+                setTipo={t => setF(p => ({ ...p, condutor_externo: t !== 'funcionario', condutor_tipo: t === 'funcionario' ? '' : t, funcionario_id: '', funcionario_nome: '' }))} />
+            )}
+          </div>
+          {f.responsavel === 'funcionario' && f.condutor_externo
+            ? <input value={f.funcionario_nome || ''} onChange={e => setF(p => ({ ...p, funcionario_nome: e.target.value.toUpperCase() }))} placeholder={`Nome completo do condutor (${rotuloTipoExterno(f.condutor_tipo)}) — sem vale`} className={`${inputCls} uppercase`} />
+            : <SearchCombobox value={f.funcionario_id} onChange={id => setF(p => ({ ...p, funcionario_id: id || '' }))} opcoes={opcoesFunc} buttonClassName={comboCls}
             disabled={f.responsavel === 'empresa'} placeholder={f.responsavel === 'empresa' ? 'Empresa assume' : 'Não identificado'} emptyOptionLabel="Não identificado"
-            searchPlaceholder="Digite o nome" notFoundLabel="Nenhum funcionário ativo encontrado"
-            getLabel={rotuloFunc} getSearchText={o => `${o.nome_funcionario} ${o.empresa_nome || ''}`} />
-          {f.responsavel === 'funcionario' && sugerido && sugerido.funcionario_id !== f.funcionario_id && (
+            searchPlaceholder="Digite o nome" notFoundLabel="Nenhum funcionário ativo encontrado. Se não for funcionário, marque Terceiro ou PJ."
+            getLabel={rotuloFunc} getSearchText={o => `${o.nome_funcionario} ${o.empresa_nome || ''}`} />}
+          {f.responsavel === 'funcionario' && sugerido && (sugerido.externo ? !(f.condutor_externo && f.funcionario_nome === sugerido.funcionario_nome) : (f.condutor_externo || sugerido.funcionario_id !== f.funcionario_id)) && (
             <span className="text-[11px] text-slate-600">{f.data_infracao ? `Pelo histórico, em ${dataBr(f.data_infracao)} o condutor era` : 'Condutor atual do veículo:'} <strong>{sugerido.funcionario_nome}</strong>.{' '}
-              {sugerido.funcionario_id && <button type="button" onClick={() => setF(p => ({ ...p, funcionario_id: sugerido.funcionario_id }))} className="font-semibold text-blue-600 hover:underline">Usar</button>}
+              {(sugerido.funcionario_id || sugerido.externo) && <button type="button" onClick={() => setF(p => (sugerido.externo
+                ? { ...p, condutor_externo: true, condutor_tipo: sugerido.tipo_externo || 'terceiro', funcionario_id: '', funcionario_nome: sugerido.funcionario_nome }
+                : { ...p, condutor_externo: false, condutor_tipo: '', funcionario_id: sugerido.funcionario_id, funcionario_nome: '' }))} className="font-semibold text-blue-600 hover:underline">Usar</button>}
             </span>
           )}
         </div>
@@ -200,7 +215,8 @@ export function MultaForm({ multa, veiculos, funcionarios, onFechar, recarregar,
           <span className="text-[11px] font-bold text-slate-500">Veículo *</span>
           <SearchCombobox value={f.veiculo_id} onChange={id => setF(p => {
             const atual = veiculos.find(v => v.id === id)?.condutor
-            return { ...p, veiculo_id: id || '', ...(!multa && atual?.funcionario_id ? { funcionario_id: atual.funcionario_id } : {}) }
+            return { ...p, veiculo_id: id || '', ...(!multa && atual?.funcionario_id ? { funcionario_id: atual.funcionario_id, condutor_externo: false, condutor_tipo: '', funcionario_nome: '' } : {}),
+              ...(!multa && atual?.externo ? { funcionario_id: '', condutor_externo: true, condutor_tipo: atual.tipo_externo || 'terceiro', funcionario_nome: atual.funcionario_nome } : {}) }
           })} opcoes={opcoesVeic} buttonClassName={comboCls}
             placeholder="Escolha a placa" searchPlaceholder="Digite a placa ou o modelo" notFoundLabel="Nenhum veículo encontrado"
             getLabel={v => `${v.placa} · ${v.modelo}`} getSearchText={v => `${v.placa} ${v.modelo}`} />
@@ -213,7 +229,7 @@ export function MultaForm({ multa, veiculos, funcionarios, onFechar, recarregar,
           <Campo label="Valor da multa (R$)"><input {...campo('valor')} type="number" min="0" step="0.01" /></Campo>
           <Campo label="Prazo p/ identificar condutor"><input {...campo('prazo_identificacao')} type="date" /></Campo>
           <Campo label="Responsável">
-            <select {...campo('responsavel')}><option value="funcionario">Funcionário (identifica e gera vale)</option><option value="empresa">Empresa assume (sem identificação e sem vale)</option></select>
+            <select {...campo('responsavel')}><option value="funcionario">Condutor (identifica; vale só para funcionário)</option><option value="empresa">Empresa assume (sem identificação e sem vale)</option></select>
           </Campo>
         </div>
         {blocoCondutor}

@@ -87,8 +87,13 @@ export const excluirVeiculo = excluir('frota_veiculos')
 export const excluirCondutor = excluir('frota_condutores')
 export const excluirKm = excluir('frota_km')
 
-export const trocarCondutor = async (veiculoId, funcionarioId, data, observacao) => ok(await supabase.rpc('frota_trocar_condutor',
-  { p_veiculo: veiculoId, p_funcionario: funcionarioId || null, p_data: data, p_observacao: observacao || null }))
+// nomeExterno (21/12/2026): condutor que não é funcionário, nome digitado (funcionarioId vazio)
+export const trocarCondutor = async (veiculoId, funcionarioId, data, observacao, nomeExterno, tipoExterno) => ok(await supabase.rpc('frota_trocar_condutor',
+  { p_veiculo: veiculoId, p_funcionario: funcionarioId || null, p_data: data, p_observacao: observacao || null, p_nome_externo: nomeExterno || null,
+    p_tipo_externo: tipoExterno || 'terceiro' }))
+// Tipo do condutor (21/12/2026): Funcionário (seletor dos ativos), Terceiro ou PJ (nome digitado, em maiúsculas)
+export const TIPOS_CONDUTOR = [['funcionario', 'Funcionário'], ['terceiro', 'Terceiro'], ['pj', 'PJ']]
+export const rotuloTipoExterno = (t) => (t === 'pj' ? 'PJ' : 'Terceiro')
 
 export const lancarKm = async (linhas) => ok(await supabase.from('frota_km').upsert(linhas, { onConflict: 'veiculo_id,data' }).select('id'))
 

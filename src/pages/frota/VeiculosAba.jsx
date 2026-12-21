@@ -5,7 +5,7 @@ import { Selo, thCls, theadCls } from './FrotaUI'
 import { EngrenagemVeiculo } from './VeiculoModais'
 import { rotuloPagamento } from './Ipva'
 import { situacaoSeguro } from './Seguros'
-import { SITUACAO, STATUS_IPVA, STATUS_LIC, STATUS_SEGURO, dataBr, numero } from './frotaService'
+import { SITUACAO, rotuloTipoExterno, STATUS_IPVA, STATUS_LIC, STATUS_SEGURO, dataBr, numero } from './frotaService'
 
 // Aba Veículos (10/12/2026): cadastro + um ícone de situação do licenciamento e do IPVA
 // (verde em dia, amarelo a vencer em 30 dias, vermelho atrasado). O detalhe fica nas abas Licenciamento e IPVA.
@@ -140,7 +140,7 @@ export default function VeiculosAba({ veiculos, multas = [], abrir, irPara }) {
                 <td className="p-3">{v.modelo}</td>
                 <td className="p-3 whitespace-nowrap">{[v.ano_fabricacao, v.ano_modelo].filter(Boolean).join('/') || '—'}</td>
                 <td className="p-3">{v.empresa}</td>
-                <td className="p-3" title={v.observacao || undefined}>{v.condutor ? v.condutor.funcionario_nome : <span className={v.situacao === 'em_uso' ? 'text-amber-700' : 'text-slate-400'}>Sem condutor</span>}</td>
+                <td className="p-3" title={v.observacao || undefined}>{v.condutor ? <>{v.condutor.funcionario_nome}{v.condutor.externo && <span className="ml-1 text-[10px] font-semibold text-indigo-600" title={v.condutor.observacao || undefined}>{rotuloTipoExterno(v.condutor.tipo_externo)}</span>}</> : <span className={v.situacao === 'em_uso' ? 'text-amber-700' : 'text-slate-400'}>Sem condutor</span>}</td>
                 <td className="p-3 text-right whitespace-nowrap" title={v.leituras[0] ? `Leitura de ${dataBr(v.leituras[0].data)}` : undefined}>{numero(v.leituras[0]?.km)}</td>
                 <td className="p-3"><Selo info={SITUACAO[v.situacao]} /></td>
                 {verKm && (

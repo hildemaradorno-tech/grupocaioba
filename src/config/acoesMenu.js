@@ -603,6 +603,7 @@ export const ACOES_POR_MENU = [
     menuPath: 'fornecedores',
     acoes: [
       { value: 'editar', label: 'Incluir / Editar' },
+      { value: 'excluir', label: 'Excluir' }, // 21/12/2026: antes o Excluir aparecia para todos
     ],
   },
   {
@@ -685,12 +686,14 @@ export const ACOES_POR_MENU = [
     menuPath: 'projetos/status',
     acoes: [
       { value: 'editar', label: 'Incluir / Editar' },
+      { value: 'excluir', label: 'Excluir' }, // 21/12/2026: antes o Excluir aparecia para todos
     ],
   },
   {
     menuPath: 'projetos/templates',
     acoes: [
       { value: 'editar', label: 'Incluir / Editar' },
+      { value: 'excluir', label: 'Excluir' }, // 21/12/2026: antes o Excluir aparecia para todos
     ],
   },
   {
@@ -815,6 +818,8 @@ export const ACOES_POR_MENU = [
       { value: 'editar', label: 'Editar Peso' },
     ],
   },
+  // Grade de Treinamentos (21/12/2026): quem vê a tela inclui e edita cursos; excluir curso é ação própria
+  { menuPath: 'treinamentos/grade', acoes: [{ value: 'excluir', label: 'Excluir Curso' }] },
 ]
 
 export const ACOES_POR_PATH = Object.fromEntries(ACOES_POR_MENU.map(m => [m.menuPath, m.acoes]))

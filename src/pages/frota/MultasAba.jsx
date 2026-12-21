@@ -192,7 +192,7 @@ export default function MultasAba({ multas, veiculos, funcionarios, recarregar, 
                   </td>
                   <td className="p-3 text-right whitespace-nowrap">{moeda(m.valor)}</td>
                   <td className="p-3">{m.status_identificacao === 'dispensada' ? <span className="text-slate-400">—</span> : <Prazo data={m.prazo_identificacao} n={m.dias_identificacao} status={m.status_identificacao} />}</td>
-                  <td className="p-3 whitespace-nowrap">{m.responsavel === 'empresa' ? 'Empresa' : 'Funcionário'}</td>
+                  <td className="p-3 whitespace-nowrap">{m.responsavel === 'empresa' ? 'Empresa' : m.condutor_externo ? (m.condutor_tipo === 'pj' ? 'PJ' : 'Terceiro') : 'Funcionário'}</td>
                   <td className="p-3">{m.responsavel === 'empresa' ? <span className="text-slate-400">—</span> : m.funcionario_nome || <span className="text-amber-700">Não identificado</span>}</td>
                   <td className="p-3 border-l border-slate-100 space-y-1">
                     {/* um botão só (10/12/2026): antes de identificar abre a janela Identificar; depois mostra "Identificado" e abre a notificação */}

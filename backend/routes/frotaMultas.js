@@ -57,6 +57,7 @@ router.post('/:id/anexos', requireAcao('frota/multas', 'anexar'), wrap(async (re
   const { tipo, nome, conteudo, observacao } = req.body || {}
   if (!TIPOS.includes(tipo) || typeof conteudo !== 'string') throw new Recusa(400, 'Dados inválidos.')
   if (multa.responsavel === 'empresa' && ['identificacao', 'vale'].includes(tipo)) throw new Recusa(409, 'Multa assumida pela empresa: não tem identificação nem vale.')
+  if (tipo === 'vale' && multa.condutor_externo) throw new Recusa(409, 'O condutor não é funcionário: esta multa não tem vale.')
   if (tipo === 'vale' && !multa.vale_gerado_em) throw new Recusa(409, 'Gere o vale antes de anexar o vale assinado.')
   const buffer = Buffer.from(conteudo, 'base64')
   if (buffer.length > LIMITE) throw new Recusa(400, 'O arquivo passa de 2 MB. Diminua o tamanho do arquivo (escaneie em resolução menor, comprima o PDF ou tire a foto em qualidade menor) e anexe de novo.')
@@ -115,6 +116,7 @@ router.post('/:id/vale', requireAcao('frota/multas', 'gerar_vale'), wrap(async (
   const sb = getSupabaseAdmin()
   const multa = await lerMulta(req, req.params.id)
   if (multa.responsavel === 'empresa') throw new Recusa(409, 'Multa assumida pela empresa: não tem vale.')
+  if (multa.condutor_externo) throw new Recusa(409, 'O condutor não é funcionário: esta multa não tem vale.')
   if (!multa.funcionario_id && !multa.funcionario_nome) throw new Recusa(409, 'Informe o condutor da multa antes de gerar o vale.')
   const periodo = String(req.body?.periodo || '')
   const valor = Number(req.body?.valor)
