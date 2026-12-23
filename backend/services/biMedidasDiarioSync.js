@@ -205,7 +205,9 @@ export async function sincronizarMedidaNatureza(supabaseAdmin, medida, regras, {
 let emExecucao = false
 export function sincronizacaoBiEmAndamento() { return emExecucao }
 
-export async function sincronizarBiMedidasDiario(supabaseAdmin, periodo = periodoPadraoBi()) {
+// grupos (22/12/2026): cada botão Atualizar atualiza só o seu agrupamento — Matriz DAF = { motos: false },
+// Matriz Honda = { trucks: false }. Padrão (tela Sintonia do Dia): os dois.
+export async function sincronizarBiMedidasDiario(supabaseAdmin, periodo = periodoPadraoBi(), { trucks = true, motos = true } = {}) {
   if (!supabaseAdmin) throw new Error('SUPABASE_URL/SUPABASE_SERVICE_KEY não configurados no backend.')
   if (emExecucao) throw new Error('Já existe uma atualização do BI em andamento.')
   const { dataInicio, dataFim } = periodo
@@ -216,7 +218,7 @@ export async function sincronizarBiMedidasDiario(supabaseAdmin, periodo = period
     const siglasPorSetor = await carregarSiglasPorSetor(supabaseAdmin)
     const preservarEmpresas = await empresasMotosNorm(supabaseAdmin).catch(() => [])
     const detalhes = []
-    for (const medida of medidas) {
+    for (const medida of trucks ? medidas : []) {
       try {
         const regras = await carregarRegras(supabaseAdmin, medida.id, siglasPorSetor)
         const linhas = await sincronizarMedida(supabaseAdmin, medida, regras, { dataInicio, dataFim, preservarEmpresas })
@@ -230,7 +232,7 @@ export async function sincronizarBiMedidasDiario(supabaseAdmin, periodo = period
       }
     }
     // Caiobá Motos: realizado da API da MicroWork, nas mesmas Medidas (03/12/2026)
-    if (isMicroworkConfigured()) {
+    if (motos && isMicroworkConfigured()) {
       try {
         const linhas = await sincronizarMotosMicrowork(supabaseAdmin, medidas, { dataInicio, dataFim })
         detalhes.push({ medida: 'Caiobá Motos (MicroWork)', ok: true, linhas })
@@ -239,7 +241,7 @@ export async function sincronizarBiMedidasDiario(supabaseAdmin, periodo = period
       }
     }
     // Aba Tempo na Oficina: O.S. fechadas do ROF001 gravadas no Supabase (27/11/2026)
-    try {
+    if (trucks) try {
       const t = await sincronizarTempoOficina(supabaseAdmin)
       detalhes.push({ medida: 'Tempo na Oficina (O.S. fechadas)', ok: true, linhas: t.linhas })
     } catch (err) {

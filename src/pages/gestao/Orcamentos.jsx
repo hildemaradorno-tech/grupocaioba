@@ -8,6 +8,8 @@ import { INPUT, LABEL, ModalForm } from '../controladoria/ControladoriaNav'
 import SeletorEmpresasCascata from './SeletorEmpresasCascata'
 import IncluirContaOrcamentoModal from './IncluirContaOrcamentoModal'
 import ResumoPlanejamento from './ResumoPlanejamento'
+import FiltroMultiSelect from '../../components/FiltroMultiSelect'
+import { casaConta } from './buscaConta'
 
 // Gestão › Orçamentos.
 // Linhas = empresa × conta × Centro de Resultado (PARA), carregadas das planilhas "Orçamentos - <Empresa>.xlsx"
@@ -19,7 +21,9 @@ import ResumoPlanejamento from './ResumoPlanejamento'
 const MENU = 'gestao/orcamentos'
 const ROT_SEL = 'text-[9px] font-semibold uppercase tracking-wide text-slate-400 leading-none pl-0.5'
 // Seletores compactos na linha do "Modo de visualização" (mesma altura dos botões Resumo/Orçamento)
-const SEL_LINHA = 'text-[11px] font-semibold px-2 py-0 h-[30px] rounded-md border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 w-auto pr-7 truncate'
+// Seletor cinza-escuro das abas da DRE (DreGerencial.jsx SELETOR) — filtros da aba Orçamento no mesmo modelo
+const SELETOR_DRE = 'h-8 pl-3 pr-8 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 min-w-[200px] cursor-pointer'
+const SEL_LINHA ='text-[11px] font-semibold px-2 py-0 h-[30px] rounded-md border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 w-auto pr-7 truncate'
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmt = (n) => n ? n.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) : ''
@@ -97,7 +101,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   const [carregandoEmpresa, setCarregandoEmpresa] = useState(false)
   const [erro, setErro] = useState(null)
 
-  const [filtroCentro, setFiltroCentro] = useState('')
+  const [filtroCentro, setFiltroCentro] = useState([]) // lista de cr_visual_id e/ou '__sem' (Definir centro); vazia = todos
   const [filtroDre, setFiltroDre] = useState('') // id da linha da DRE | '__sem'
   const [filtroConta, setFiltroConta] = useState('') // conta_codigo
   const [busca, setBusca] = useState('')
@@ -150,7 +154,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       setCarregandoEmpresa(false)
     }
   }
-  useEffect(() => { setLinhas([]); setRealizadoAnt([]); setCentroVirtual(new Map()); carregarEmpresa(); setAlerta(''); setFiltroCentro(''); setFiltroDre(''); setFiltroConta('') }, [empresaIds.join(','), ano]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setLinhas([]); setRealizadoAnt([]); setCentroVirtual(new Map()); carregarEmpresa(); setAlerta(''); setFiltroCentro([]); setFiltroDre(''); setFiltroConta('') }, [empresaIds.join(','), ano]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Atualizar realizado (mesmo botão da DRE): lê no SharePoint só os arquivos do Razão novos ou alterados
   // e, ao terminar, recarrega o Real do ano anterior desta tela.
@@ -300,10 +304,10 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     let lista = montadas
     if (alerta === 'sem_centro') lista = lista.filter(l => !l.centroId)
     if (alerta === 'sem_conta') lista = lista.filter(l => !l.conta)
-    if (filtroCentro) lista = lista.filter(l => filtroCentro === '__sem' ? !l.centroId : l.centroId === filtroCentro)
+    if (filtroCentro.length) lista = lista.filter(l => filtroCentro.some(c => c === '__sem' ? !l.centroId : l.centroId === c))
     if (filtroDre) lista = lista.filter(l => filtroDre === '__sem' ? !l.dre : l.dre?.id === filtroDre)
     if (filtroConta) lista = lista.filter(l => l.conta_codigo === filtroConta)
-    if (t) lista = lista.filter(l => l.conta_codigo.toLowerCase().includes(t) || (l.conta?.descricao || l.conta_descricao || '').toLowerCase().includes(t))
+    if (t) lista = lista.filter(l => casaConta(t, l.conta_codigo, l.conta?.descricao || l.conta_descricao)) // código com ou sem pontos, ou texto
     // Ordenação pelos cabeçalhos (A→Z / Z→A). Cód. Grupo DRE desempata pela Conta; Conta desempata pelo Centro.
     const porDre = (a, b) => (a.dre?.codigo_grupo ?? 1e9) - (b.dre?.codigo_grupo ?? 1e9)
     const porConta = (a, b) => a.conta_codigo.localeCompare(b.conta_codigo, 'pt-BR', { numeric: true })
@@ -349,7 +353,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   // ── Árvore do Plano de Contas ─────────────────────────────────────────────
   // Cada linha do orçamento fica embaixo da sua conta; sintéticas somam tudo o que está abaixo.
   // "Contas orçadas": só contas com orçamento (e as acima delas). "Todas": o plano inteiro (com filtro ativo, só as orçadas).
-  const filtrandoArvore = !!(busca.trim() || filtroCentro || filtroDre || filtroConta || alerta)
+  const filtrandoArvore = !!(busca.trim() || filtroCentro.length || filtroDre || filtroConta || alerta)
   const filhosDe = useMemo(() => {
     const m = new Map()
     for (const c of contas) {
@@ -930,27 +934,6 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       </div>
 
       {/* Uma aba só (tipo pasta, mesmo modelo da DRE); a flag "Modo conta orçada" troca a visão */}
-      {/* Aviso acima do Modo de visualização */}
-      {(variasEmpresas || (abaPlan === 'orcamento' && (carregando || carregandoEmpresa || salvandoTudo))) && (
-        <div className="flex items-center gap-2 flex-wrap">
-          {variasEmpresas && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
-              <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma única empresa.
-            </span>
-          )}
-          {/* Avisos ao lado: carregando os valores / salvando */}
-          {abaPlan === 'orcamento' && (carregando || carregandoEmpresa) && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Aguarde, os valores estão carregando...
-            </span>
-          )}
-          {abaPlan === 'orcamento' && salvandoTudo && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Aguarde, salvando os valores...
-            </span>
-          )}
-        </div>
-      )}
       {(
         <div className="flex items-center justify-between gap-3 flex-wrap">
           {/* Resumo / Orçamento no mesmo modelo do "Modo de visualização" da DRE */}
@@ -969,36 +952,70 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
             ))}
             </div>
             </div>
-            {/* Filtros do Orçamento na mesma linha do Modo de visualização */}
-            {/* Rótulo pequeno acima de cada seletor */}
-            {abaPlan === 'orcamento' && <>
-              <label className="flex flex-col gap-0.5 ml-3">
+            {/* Avisos ao lado do Modo de visualização (23/12/2026; antes ficavam numa linha acima) */}
+            {(variasEmpresas || (abaPlan === 'orcamento' && (carregando || carregandoEmpresa || salvandoTudo))) && (
+              <div className="flex items-center gap-2 flex-wrap ml-2">
+                {variasEmpresas && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Para editar valores, selecione uma única empresa.
+                  </span>
+                )}
+                {abaPlan === 'orcamento' && (carregando || carregandoEmpresa) && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Aguarde, os valores estão carregando...
+                  </span>
+                )}
+                {abaPlan === 'orcamento' && salvandoTudo && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Aguarde, salvando os valores...
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* Filtros do Orçamento numa linha abaixo do Modo de visualização (23/12/2026); rótulo pequeno acima de cada seletor */}
+      {abaPlan === 'orcamento' && (
+          // Mesmo modelo das abas DRE Gerencial / DRE Orçamentária (seletores cinza-escuros, busca escura) — 23/12/2026
+          <div className="flex items-end gap-4 flex-wrap">
+              <div className="flex flex-col gap-0.5">
                 <span className={ROT_SEL}>Cód. Grupo DRE</span>
-                <select value={filtroDre} onChange={e => setFiltroDre(e.target.value)} className={`${SEL_LINHA} max-w-[220px]`}>
-                  <option value="">Todos os Cód. Grupo DRE</option>
+                <select value={filtroDre} onChange={e => setFiltroDre(e.target.value)} className={`${SELETOR_DRE} max-w-[240px]`}>
+                  <option value="">Todos</option>
                   {dresUsados.map(d => <option key={d.id} value={d.id}>{d.codigo_grupo} · {d.descricao}</option>)}
                   {temSemDre && <option value="__sem">Sem Cód. Grupo DRE</option>}
                 </select>
-              </label>
-              <label className="flex flex-col gap-0.5 ml-1">
+              </div>
+              <div className="flex flex-col gap-0.5">
                 <span className={ROT_SEL}>Conta</span>
-                <select value={filtroConta} onChange={e => setFiltroConta(e.target.value)} className={`${SEL_LINHA} max-w-[260px]`}>
-                  <option value="">Todas as contas</option>
+                <select value={filtroConta} onChange={e => setFiltroConta(e.target.value)} className={`${SELETOR_DRE} max-w-[280px]`}>
+                  <option value="">Todas</option>
                   {contasUsadas.map(([cod, desc]) => <option key={cod} value={cod}>{cod} - {desc}</option>)}
                 </select>
-              </label>
-              <label className="flex flex-col gap-0.5 ml-1">
+              </div>
+              <div className="flex flex-col gap-0.5">
                 <span className={ROT_SEL}>Centro de Resultado</span>
-                <select value={filtroCentro} onChange={e => setFiltroCentro(e.target.value)} className={`${SEL_LINHA} max-w-[240px]`}>
-                  <option value="">Todos os centros de resultado</option>
-                  {/* linhas ainda sem centro (botão "Definir centro") */}
-                  {montadas.some(l => !l.centroId) && <option value="__sem">Definir centro</option>}
-                  {centrosUsados.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
-                </select>
-              </label>
-            </>}
+                {/* um ou mais centros (22/12/2026); "Definir centro" = linhas ainda sem centro */}
+                <FiltroMultiSelect placeholder="Todos" selecionados={filtroCentro} onChange={setFiltroCentro}
+                  opcoes={[...(montadas.some(l => !l.centroId) ? ['__sem'] : []), ...centrosUsados.map(v => v.id)]}
+                  labelFor={id => id === '__sem' ? 'Definir centro' : (visualPorId[id]?.descricao || id)}
+                  classeBotao={`${SELETOR_DRE.replace('pr-8', 'pr-2')} flex items-center justify-between gap-1 text-left max-w-[260px]`} />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className={ROT_SEL}>Conta Analítica</span>
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="BUSCA CÓDIGO OU TEXTO"
+                    className="h-8 pl-8 pr-7 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white placeholder:text-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 w-[26rem] max-w-full" />
+                  {busca && (
+                    <button type="button" onClick={() => setBusca('')} title="Limpar" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-300 hover:text-white">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
           </div>
-        </div>
       )}
 
       {(

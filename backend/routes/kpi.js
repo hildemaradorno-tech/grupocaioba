@@ -47,18 +47,23 @@ import {
   executarSincronizacao,
   executarSincronizacaoCampanha,
   sincronizacaoEmAndamento,
-  aoTerminarSincronizacao,
-} from '../services/kpiSyncService.js'
+  aoTerminarSincronizacao, executarSincronizacaoHonda, statusSincronizacaoHonda, aoTerminarSincronizacaoHonda } from '../services/kpiSyncService.js'
 import { getPesos, setPeso, aplicarPesos } from '../services/kpiPesos.js'
 import { getMetasManuais, setMetaManual, aplicarMetasManuais } from '../services/kpiMetasManuais.js'
 import { getMetaPecasPeriodos, getMetaOficinaPeriodos, getMetaMecanicoPeriodos, getMetaMargemOficinaPeriodos, getMetaPecasBalcaoPeriodos, getMetaMargemBalcaoPeriodos, getMetaTrpPeriodos, getMetaTicketMedioPeriodos, getMetaPassagensPeriodos, getMetaFunilariaPeriodos, limparCacheMetas } from '../services/kpiMetas.js'
 import { getIndicadoresGarantia } from '../services/kpiGarantias.js'
 import { cacheSwr } from '../services/cacheSwr.js'
 import { getIndicadoresAuditoriaOs, normConsultor } from '../services/kpiAuditoriaOs.js'
+import { getEficaciaProdutividadeMotos } from '../services/kpiProdutividadeConsultor.js'
+import { getIndicadoresAgendamentoMotos } from '../services/kpiAgendamento.js'
+import { getIndicadoresAuditoriaOsMotos, normConsultor as normConsultorAud } from '../services/kpiAuditoriaOs.js'
+import { lerUltimaConsulta as lerContasReceberHonda } from '../services/hondaContasReceber.js'
+import { numeroSemanaDoDia as semanaDoDiaHonda } from '../services/kpiSemanas.js'
 import { getProdutividadeConsultores, metaProdutividadeRegrasCor, getEficaciaProdutividadePorCasa, getEficaciaProdutividadeCasas, getEficaciaProdutividadeMecanico, semAcento as semAcentoProd } from '../services/kpiProdutividadeConsultor.js'
 import { getIndicadoresAgendamento, comMetasAtuaisAgendamento } from '../services/kpiAgendamento.js'
 import { resultado as resultadoRotina } from '../services/monitorRotinas.js'
 import { getIndicadoresPlanos, getPercentuaisPlanos, contarPlanosPorMes } from '../services/kpiPlanosManutencao.js'
+import { getPossibilidadesEmpresas, getPessoasEmpresas } from '../services/kpiPossibilidades.js'
 import { getValoresPossibilidades, getOficinaPorCasa, getTempoOficinaPorSetor, getFaturamentoSetorMecanica, getBalcaoPecas, getCasasPorPessoa, limparCachePossibilidades } from '../services/kpiPossibilidades.js'
 
 const router = Router()
@@ -2405,5 +2410,308 @@ router.use((err, req, res, _next) => {
   console.error('[KPI]', err.message)
   res.status(500).json({ error: 'sharepoint_error', message: err.message })
 })
+
+// ══ Matriz de KPIs - Honda (22/12/2026) ═══════════════════════════════════════════════════════════════════════════
+// Cópia do Bloco 3 - Serviços para a Caiobá Motos (Campo Grande e Barretos), com as MESMAS contas da DAF:
+//   Faturamento / margens / ticket  → Possibilidades - Sintonia do Dia (realizado das Motos vem da MicroWork)
+//   Eficácia / Produtividade / Eficiência → tela Indicadores de Produtividade (empresas Caiobá Motos)
+//   Metas → Planejamento de Metas aprovado (fato_metas_publicadas) e Regras de Cores (Eficácia/Produtividade)
+// Quadros sem fonte das Motos (Garantia, Agendamento, Plano de Manutenção, Auditoria O.S., Absorção, NPS) ficam em
+// branco. Pesos e metas digitadas: bloco 'honda-bloco3-servicos' (kpi_pesos / kpi_metas_manuais).
+// GET /api/kpi/honda/bloco3-servicos?year=&empresas=CAMPO GRANDE,BARRETOS&consultor=&mecanico=&incluirHoje=
+const HONDA_EMPRESAS = {
+  'CAMPO GRANDE': { norm: 'CAIOBA - CAMPO GRANDE', nome: 'CAIOBÁ MOTOS - CAMPO GRANDE' },
+  BARRETOS: { norm: 'TEMM MOTOS - BARRETOS', nome: 'CAIOBÁ MOTOS - BARRETOS' },
+}
+const META_ZERO_HONDA = Object.fromEntries([...ALL_MONTHS, ...ALL_WEEKS, 'q1', 'q2', 'q3', 'q4', 'fy'].map(p => [p, 0]))
+const BLOCO_HONDA = 'honda-bloco3-servicos'
+const copiaQuadro = (lista, titulo, novoTitulo = titulo) => {
+  const q = lista.find(x => x.tituloGerente === titulo)
+  return q ? { ...JSON.parse(JSON.stringify(q)), tituloGerente: novoTitulo } : null
+}
+// Gerentes (22/12/2026, pedido do usuário): na Honda um gerente só, GERENTE PÓS-VENDAS, com todos os indicadores
+// dos gerentes da DAF juntos (os do Gerente de Serviço + Garantias Recusadas do Geral; Contratos novos/renovados saíram);
+// os valores seguem o seletor de empresas (Todas = as duas lojas). Sem Gerente de Processos e Qualidade.
+const QUADRO_GERENTE_HONDA = 'GERENTE PÓS-VENDAS'
+function gerenteHonda() {
+  const q = copiaQuadro(BLOCO3_PV_TEMPLATE, 'GERENTE DE SERVIÇO - CAMPO GRANDE', QUADRO_GERENTE_HONDA)
+  const geral = copiaQuadro(BLOCO3_PV_TEMPLATE, 'GERENTE GERAL PÓS-VENDAS')
+  if (!q) return null
+  void geral
+  // Garantias do Garantias DAF trocadas (22/12/2026, pedido do usuário) pelo Contas a Receber HONDA, em 3 tópicos:
+  // títulos vencidos (atrasados) de Garantias, Revisões e Seguradoras (ids 51-53, novos).
+  const novoKpi = (id, indicador) => ({ id, indicador, orientacao: '<', metrica: 'un', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np })
+  const recusadas = [novoKpi(51, 'Garantias atrasadas'), novoKpi(52, 'Revisões atrasadas'), novoKpi(53, 'Seguradoras atrasadas')]
+  const garantia = []
+  // Setor de Agendamento unificado no gerente (22/12/2026): ids novos (30+), sem conflito.
+  const doSetor = (titulo, idBase) => (copiaQuadro(BLOCO_SERVICOS_TEMPLATE, titulo)?.kpis || []).map(k => ({ ...k, id: idBase + k.id }))
+  const agendamento = doSetor('SETOR DE AGENDAMENTO DE SERVIÇOS', 30)
+  // Depois dos indicadores de oficina, antes de O.S./Absorção/NPS.
+  const pos = q.kpis.findIndex(k => k.indicador === 'O.S. aberta sem veículo na oficina')
+  q.kpis.splice(pos < 0 ? q.kpis.length : pos, 0, ...recusadas, ...garantia, ...agendamento)
+  // Margem Bruta Peças Balcão (22/12/2026, pedido do usuário): acima da Margem Bruta Peças Oficina (id 40, novo).
+  const posOfi = q.kpis.findIndex(k => k.indicador === 'Margem Bruta Peças Oficina')
+  q.kpis.splice(posOfi < 0 ? q.kpis.length : posOfi, 0,
+    { id: 40, indicador: 'Margem Bruta Peças Balcão', orientacao: '>', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np })
+  return q
+}
+const HONDA_TEMPLATE = () => [
+  gerenteHonda(),
+  // SETOR DE MECÂNICA saiu (22/12/2026): a Eficácia da Oficina já está no GERENTE PÓS-VENDAS (mesmo valor).
+  // SETOR GARANTIA e SETOR DE AGENDAMENTO saíram (22/12/2026): os indicadores estão no GERENTE PÓS-VENDAS.
+  // CONSULTOR DE PLANO DE MANUTENÇÃO retirado da Honda (22/12/2026, pedido do usuário).
+  copiaQuadro(BLOCO_SERVICOS_TEMPLATE, 'CONSULTOR DE SERVIÇOS'),
+  copiaQuadro(BLOCO_SERVICOS_TEMPLATE, 'MECÂNICO'),
+].filter(Boolean)
+
+
+const casasHondaDe = (param) => {
+  const lista = String(param || '').split(',').map(x => x.trim().toUpperCase()).filter(c => HONDA_EMPRESAS[c])
+  return lista.length ? lista : Object.keys(HONDA_EMPRESAS)
+}
+
+// Atualizar da Honda: POST dispara por trás (202) e a tela acompanha pelo GET status.
+router.get('/honda/sync/status', wrap(async (_req, res) => res.json(await statusSincronizacaoHonda())))
+router.post('/honda/sync/executar', requireConfig, wrap(async (req, res) => {
+  if ((await statusSincronizacaoHonda()).executandoAgora) return res.status(409).json({ error: 'sincronizacao_em_andamento', message: 'Já existe uma atualização da Honda em andamento.' })
+  executarSincronizacaoHonda(req.body?.usuario_email || null).catch(err => console.error('[Honda Sync]', err.message))
+  res.status(202).json({ message: 'Atualização da Honda iniciada.' })
+}))
+
+// Responsáveis pelos quadros sem seletor de funcionário (22/12/2026): nome ao lado do cargo, nas Matrizes DAF e Honda.
+// Só cargos de gerente / chefe / líder, funcionários ativos — a tela escolhe quem vai em cada quadro (useResponsavelQuadro).
+router.get('/responsaveis', requireConfig, wrap(async (_req, res) => {
+  const { data, error } = await getSupabaseAdmin().from('dim_funcionarios')
+    .select('nome_funcionario, cargo_nome, empresa_nome, ativo, data_demissao')
+    .or('cargo_nome.ilike.%gerente%,cargo_nome.ilike.%chefe%,cargo_nome.ilike.%lider%,cargo_nome.ilike.%líder%')
+  if (error) throw error
+  res.json((data || []).filter(f => f.ativo !== false && !f.data_demissao)
+    .map(f => ({ nome: f.nome_funcionario, cargo: f.cargo_nome, empresa: f.empresa_nome })))
+}))
+
+router.get('/honda/pessoas', requireConfig, wrap(async (req, res) => {
+  const year = parseInt(req.query.year) || new Date().getFullYear()
+  const casas = casasHondaDe(req.query.empresas)
+  res.json(await getPessoasEmpresas(year, { empresasNorm: casas.map(c => HONDA_EMPRESAS[c].norm) }))
+}))
+
+router.get('/honda/bloco3-servicos', requireConfig, wrap(async (req, res) => {
+  res.json(await quadrosHondaBloco3Servicos({
+    year: parseInt(req.query.year) || new Date().getFullYear(),
+    casas: casasHondaDe(req.query.empresas),
+    consultor: req.query.consultor || null,
+    mecanico: req.query.mecanico || null,
+    incluirHoje: !!req.query.incluirHoje,
+    // grupo (22/12/2026, seletor "Indicadores de" da tela): 'gerente' | 'consultor' | 'mecanico' — só esse quadro.
+    grupo: ['gerente', 'consultor', 'mecanico'].includes(req.query.grupo) ? req.query.grupo : null,
+  }))
+}))
+
+// Quadros PRONTOS (22/12/2026, pedido do usuário): o cálculo (Sintonia, Produtividade, metas e o agendamento das Motos,
+// que lê a MicroWork) fica guardado por filtro até o próximo Atualizar da Honda (ou reinício do servidor) — a tela abre
+// na hora. Pesos e metas digitadas são aplicados a cada pedido (o que se salva aparece logo). Guardado à parte do
+// cacheSwr: o Atualizar da DAF não apaga a Honda.
+const _cacheHonda = new Map() // chave do filtro → Promise({ quadros, metasRegras })
+// Também gravado no banco (kpi_cache_planilhas, chaves 'honda-base|…'): reiniciar o servidor não obriga a recalcular
+// (nem a ler a MicroWork de novo). O Atualizar da Honda apaga tudo e refaz a visão inicial.
+const PREFIXO_HONDA_DB = 'honda-base|'
+async function limparCacheHonda() {
+  _cacheHonda.clear()
+  try { await getSupabaseAdmin()?.from('kpi_cache_planilhas').delete().like('chave', `${PREFIXO_HONDA_DB}%`) } catch (err) { console.error('[Honda] limpar guardados:', err.message) }
+}
+async function baseHondaGuardadaOuCalculada(p, chave) {
+  const admin = getSupabaseAdmin()
+  try {
+    const { data } = await admin.from('kpi_cache_planilhas').select('dados').eq('chave', PREFIXO_HONDA_DB + chave).maybeSingle()
+    if (data?.dados?.quadros) return data.dados
+  } catch { /* sem guardado: calcula */ }
+  const base = await calcularHondaBase(p)
+  try { await admin.from('kpi_cache_planilhas').upsert({ chave: PREFIXO_HONDA_DB + chave, dados: base, atualizado_em: new Date().toISOString() }) } catch { /* só cache */ }
+  return base
+}
+// Agendamento das Motos (único dado da Matriz Honda que vem direto da API da MicroWork): lido SÓ no Atualizar da Honda
+// (ou na 1ª vez, se ainda não houver) e guardado no banco por empresa(s) — trocar de filtro, aba, consultor ou
+// mecânico não chama a MicroWork (22/12/2026, pedido do usuário: cada leitura conta no consumo da API).
+async function agendaHondaGuardada(year, casas, incluirHoje) {
+  const admin = getSupabaseAdmin()
+  const chave = `${PREFIXO_HONDA_DB}agenda|${year}|${casas.join(',')}|${incluirHoje ? 1 : 0}`
+  try {
+    const { data } = await admin.from('kpi_cache_planilhas').select('dados').eq('chave', chave).maybeSingle()
+    if (data?.dados) return data.dados
+  } catch { /* sem guardado: lê */ }
+  const r = await getIndicadoresAgendamentoMotos(year, { incluirHoje, empresas: casas.map(c => HONDA_EMPRESAS[c].nome) })
+  try { await admin.from('kpi_cache_planilhas').upsert({ chave, dados: r, atualizado_em: new Date().toISOString() }) } catch { /* só cache */ }
+  return r
+}
+async function quadrosHondaBloco3Servicos(p) {
+  const chave = JSON.stringify([p.year, p.casas, p.consultor || null, p.mecanico || null, !!p.incluirHoje, p.grupo || null])
+  let promessa = _cacheHonda.get(chave)
+  if (!promessa) {
+    promessa = baseHondaGuardadaOuCalculada(p, chave)
+    _cacheHonda.set(chave, promessa)
+    promessa.catch(() => { if (_cacheHonda.get(chave) === promessa) _cacheHonda.delete(chave) }) // falha não fica guardada
+  }
+  const { quadros, metasRegras } = await promessa
+  let saida = aplicarPesos(JSON.parse(JSON.stringify(quadros)), await getPesos(BLOCO_HONDA))
+  const manuais = (await getMetasManuais(BLOCO_HONDA, p.year).catch(() => null)) || {}
+  return aplicarMetasManuais(saida, { ...manuais, ...metasRegras }, p.year)
+}
+// Deixa pronto o que a tela abre primeiro: Todas as empresas, sem pessoa escolhida, até ontem.
+async function aquecerHonda() {
+  const year = new Date().getFullYear()
+  const t0 = Date.now()
+  // Agendamento de todas as combinações de empresa (uma leitura da MicroWork só — guardada 5 min em memória).
+  for (const casas of [casasHondaDe(''), ['CAMPO GRANDE'], ['BARRETOS']]) {
+    for (const incluirHoje of [false, true]) await agendaHondaGuardada(year, casas, incluirHoje).catch(() => null)
+  }
+  await quadrosHondaBloco3Servicos({ year, casas: casasHondaDe(''), incluirHoje: false, grupo: 'gerente' })
+  console.log(`[Honda] quadros prontos em ${Math.round((Date.now() - t0) / 1000)} s`)
+}
+aoTerminarSincronizacaoHonda(async () => { await limparCacheHonda(); aquecerHonda().catch(err => console.error('[Honda] pré-cálculo:', err.message)) })
+// Ao ligar: só lê o guardado no banco (ou calcula se ainda não houver) — não chama a MicroWork se já estiver pronto.
+setTimeout(() => { aquecerHonda().catch(err => console.error('[Honda] pré-cálculo ao iniciar:', err.message)) }, 90_000).unref()
+
+const QUADRO_DO_GRUPO_HONDA = { gerente: QUADRO_GERENTE_HONDA, consultor: 'CONSULTOR DE SERVIÇOS', mecanico: 'MECÂNICO' }
+async function calcularHondaBase({ year, casas, consultor = null, mecanico = null, incluirHoje = false, grupo = null }) {
+  // Só o que o agrupamento pedido usa (sem grupo = todos).
+  const quer = (g) => !grupo || grupo === g
+  const nada = Promise.resolve(null)
+  const normDe = (cs) => cs.map(c => HONDA_EMPRESAS[c].norm)
+  const nomeDe = (cs) => cs.map(c => HONDA_EMPRESAS[c].nome)
+  const semErro = (p, rotulo) => p.catch(err => { console.error(`[honda] ${rotulo}:`, err.message); return null })
+  // Valores de um conjunto de casas (gerentes e setores): Possibilidades (linha OFICINA), horas dos mecânicos e metas.
+  const daCasas = async (cs) => {
+    const [poss, ef, metaOfi, metaMargem, metaBalcao, metaMargemBalcao] = await Promise.all([
+      semErro(getPossibilidadesEmpresas(year, { empresasNorm: normDe(cs), incluirHoje }), 'possibilidades'),
+      semErro(getEficaciaProdutividadeMotos(year, { empresas: nomeDe(cs), incluirHoje }), 'produtividade'),
+      semErro(getMetaOficinaPeriodos(year, { empresaNome: nomeDe(cs) }), 'meta oficina'),
+      semErro(getMetaMargemOficinaPeriodos(year, { empresaNome: nomeDe(cs) }), 'meta margem'),
+      semErro(getMetaPecasBalcaoPeriodos(year, { empresaNome: nomeDe(cs) }), 'meta balcão'),
+      semErro(getMetaMargemBalcaoPeriodos(year, { empresaNome: nomeDe(cs) }), 'meta margem balcão'),
+    ])
+    // Faturamento do Gerente: só a linha OFICINA da Sintonia do Dia (aba Serviços, departamento Oficina), sem o Balcão
+    // (22/12/2026, pedido do usuário — antes era a linha Total); meta = a aprovada da oficina.
+    void metaBalcao
+    const fatTotal = poss ? poss.oficina.fatTotal : null
+    const metaFat = metaOfi
+    return { poss, ef, metaFat, metaMargem, metaMargemBalcao, fatTotal }
+  }
+  const casasGerentes = { [QUADRO_GERENTE_HONDA]: casas }
+  const chaves = [...new Set(Object.values(casasGerentes).map(cs => cs.join(',')))]
+  const porChave = quer('gerente') ? Object.fromEntries(await Promise.all(chaves.map(async k => [k, await daCasas(k.split(','))]))) : {}
+
+  // Contas a Receber HONDA (tela /honda/contas-a-receber, última consulta à MicroWork guardada): quantidade de títulos
+  // VENCIDOS (vencimento antes de hoje, como o card "Vencido" da tela) por Portador — Garantias, Revisões, Seguradoras —
+  // das empresas marcadas. Só existe a foto de hoje: o valor entra só no mês/semana/trimestre/ano atuais.
+  const contasReceber = !quer('gerente') ? null : await semErro((async () => {
+    const r = await lerContasReceberHonda()
+    const lista = Array.isArray(r?.dados) ? r.dados : Object.values(r?.dados || {}).find(Array.isArray) || []
+    const semAc = (x) => String(x ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim()
+    const alvos = new Set(normDe(casas).map(semAc))
+    const hoje = new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
+    const cont = { garantias: 0, revisoes: 0, seguradoras: 0 }
+    for (const row of lista) {
+      const campo = (nome) => row[Object.keys(row).find(k => k.toLowerCase() === nome)]
+      if (!alvos.has(semAc(campo('nomefantasia')))) continue
+      const venc = String(campo('vencimento') ?? '').slice(0, 10)
+      if (!venc || venc >= hoje) continue
+      const portador = semAc(campo('portador'))
+      const cat = portador.includes('REVIS') ? 'revisoes' : portador.includes('SEGUR') ? 'seguradoras' : portador.includes('GARANT') ? 'garantias' : null
+      if (cat) cont[cat]++
+    }
+    const [a, m, d] = hoje.split('-').map(Number)
+    const atuais = year === a ? [`m${String(m).padStart(2, '0')}`, `s${String(semanaDoDiaHonda(a, m, d)).padStart(2, '0')}`, `q${Math.ceil(m / 3)}`, 'fy'] : []
+    const mapa = (v) => Object.fromEntries(atuais.map(p => [p, v]))
+    return { garantias: mapa(cont.garantias), revisoes: mapa(cont.revisoes), seguradoras: mapa(cont.seguradoras) }
+  })(), 'contas a receber honda')
+  // Agendamento das Motos (MicroWork) das empresas marcadas — vai para o GERENTE PÓS-VENDAS.
+  const agendaMotos = quer('gerente') ? await semErro(agendaHondaGuardada(year, casas, incluirHoje), 'agendamento') : null
+  const [possPessoa, prodCons, efMec, metaCons, metaMargemCons, metaTicket, metaMecFat, mEficacia, mProd, mEficiencia] = await Promise.all([
+    (quer('consultor') || quer('mecanico')) ? semErro(getPossibilidadesEmpresas(year, { empresasNorm: normDe(casas), consultor, mecanico, incluirHoje }), 'possibilidades (pessoa)') : nada,
+    (quer('gerente') || quer('consultor')) ? semErro(getProdutividadeConsultores(year, { incluirHoje, grupo: 'motos' }), 'produtividade consultores') : nada,
+    quer('mecanico') ? semErro(getEficaciaProdutividadeMotos(year, { empresas: nomeDe(casas), mecanico, incluirHoje }), 'produtividade mecânico') : nada,
+    quer('consultor') ? semErro(getMetaOficinaPeriodos(year, consultor ? { consultorNome: consultor } : { empresaNome: nomeDe(casas) }), 'meta consultor') : nada,
+    quer('consultor') ? semErro(getMetaMargemOficinaPeriodos(year, consultor ? { consultorNome: consultor } : { empresaNome: nomeDe(casas) }), 'meta margem consultor') : nada,
+    quer('consultor') ? semErro(getMetaTicketMedioPeriodos(year, consultor ? { consultorNome: consultor } : { empresaNome: nomeDe(casas) }), 'meta ticket') : nada,
+    !quer('mecanico') ? nada : mecanico
+      ? semErro(getMetaMecanicoPeriodos(year, mecanico), 'meta mecânico')
+      : semErro(Promise.all(nomeDe(casas).map(n => getMetaMecanicoPeriodos(year, null, null, n))).then(somarMapas), 'meta mecânicos'),
+    semErro(metaProdutividadeRegrasCor(year, 'eficacia'), 'regras de cor (eficácia)'),
+    semErro(metaProdutividadeRegrasCor(year, 'produtividade'), 'regras de cor (produtividade)'),
+    semErro(metaProdutividadeRegrasCor(year, 'eficiencia'), 'regras de cor (eficiência)'),
+  ])
+  // Auditoria O.S. Aberta (Dashboard), só as Motos: O.S. sem veículo e O.S. >= 30 dias (% do valor) — 22/12/2026.
+  const audMotos = (quer('gerente') || quer('consultor')) ? await semErro(getIndicadoresAuditoriaOsMotos(year, { incluirHoje }), 'auditoria O.S.') : null
+  const audGerente = audMotos?.casasSel?.(casas)
+  // Sem consultor (22/12/2026): o total do setor (todos os consultores) das empresas marcadas.
+  const audCons = consultor ? audMotos?.porConsultor?.[normConsultorAud(consultor)] : audGerente
+  const comAuditoria = (q, aud) => {
+    const mapa = { 'O.S. aberta sem veículo na oficina': aud?.semVeiculo, 'O.S. >= 30 dias (% do Valor)': aud?.mais30 }
+    const out = comRealizadoDe(q, Object.fromEntries(Object.entries(mapa).map(([k, v]) => [k, v?.realizado || {}])))
+    return { ...out, kpis: out.kpis.map(k => (mapa[k.indicador]?.meta ? injectMeta(k, mapa[k.indicador].meta) : k)) }
+  }
+  const consNorm = consultor ? semAcentoProd(consultor) : null
+  const prodConsultor = consNorm ? prodCons?.porConsultor?.[consNorm]?.realizado : prodCons?.casasSel?.(nomeDe(casas))
+
+  const metasRegras = {} // 'TITULO|id' → { m01: %, … } (metas que vêm das Regras de Cores)
+  const quadros = HONDA_TEMPLATE().filter(q => !grupo || q.tituloGerente === QUADRO_DO_GRUPO_HONDA[grupo]).map(q => {
+    const metaDe = (ind) => q.kpis.find(k => k.indicador === ind)
+    const regra = (ind, m) => { const k = metaDe(ind); if (k && m) metasRegras[`${q.tituloGerente}|${k.id}`] = m }
+    const cs = casasGerentes[q.tituloGerente]
+    if (cs) {
+      const v = porChave[cs.join(',')]
+      let out = comRealizadoDe(q, {
+        'Faturamento Total Oficina (Peças + Serviços)': v?.fatTotal,
+        'Margem Bruta Serviços': v?.poss?.oficina.margemServicos,
+        'Margem Bruta Peças Oficina': v?.poss?.oficina.margemPecas,
+        'Margem Bruta Peças Balcão': v?.poss?.oficina.balcaoMargemPecas,
+        'Eficácia da Oficina': v?.ef?.eficacia,
+        // Produtividade (22/12/2026): a dos Consultores (Hr. Faturadas ÷ Hr. Disp. Reais), tela Indicadores de
+        // Produtividade › Resumo no modo Consultores — mesma conta do Bloco 2 da DAF, com as Motos marcadas.
+        'Produtividade da Oficina': prodCons?.casasSel?.(nomeDe(cs)),
+      })
+      out = comRealizadoDe(out, {
+        'Garantias atrasadas': contasReceber?.garantias,
+        'Revisões atrasadas': contasReceber?.revisoes,
+        'Seguradoras atrasadas': contasReceber?.seguradoras,
+        'Taxa de Agendamento Ativo (Por Data Agendamento)': agendaMotos?.taxaAtivo?.realizado,
+        'Taxa de No-show (Por Data Agendamento)': agendaMotos?.taxaNoShow?.realizado,
+      })
+      out = { ...out, kpis: out.kpis.map(k => k.indicador === 'Taxa de Agendamento Ativo (Por Data Agendamento)' ? injectMeta(k, agendaMotos?.taxaAtivo?.meta)
+        : k.indicador === 'Taxa de No-show (Por Data Agendamento)' ? injectMeta(k, agendaMotos?.taxaNoShow?.meta)
+        // Atrasados do Contas a Receber Honda: meta zero (22/12/2026) — qualquer título vencido já é desvio.
+        : ['Garantias atrasadas', 'Revisões atrasadas', 'Seguradoras atrasadas'].includes(k.indicador) ? injectMeta(k, META_ZERO_HONDA)
+        : k.indicador === 'Margem Bruta Peças Balcão' ? injectMeta(k, v?.metaMargemBalcao)
+        : k.indicador === 'Faturamento Total Oficina (Peças + Serviços)' ? injectMeta(k, v?.metaFat)
+        : k.indicador === 'Margem Bruta Serviços' ? injectMeta(k, v?.metaMargem?.servicos)
+        : k.indicador === 'Margem Bruta Peças Oficina' ? injectMeta(k, v?.metaMargem?.pecas) : k) }
+      regra('Eficácia da Oficina', mEficacia); regra('Produtividade da Oficina', mProd)
+      return comAuditoria(out, audGerente)
+    }
+    if (q.tituloGerente === 'SETOR DE MECÂNICA') {
+      regra('Eficácia da Oficina', mEficacia)
+      return comRealizadoDe(q, { 'Eficácia da Oficina': porChave[casas.join(',')]?.ef?.eficacia })
+    }
+    if (q.tituloGerente === 'CONSULTOR DE SERVIÇOS') {
+      const c = possPessoa?.consultor
+      const out = comRealizadoDe(q, {
+        'Faturamento Total Oficina (Peças + Serviços)': c?.fatTotal, 'Margem Bruta Serviços': c?.margemServicos,
+        'Margem Bruta Peças Oficina': c?.margemPecas, 'Ticket Médio da Oficina': c?.ticket, 'Produtividade da Oficina': prodConsultor,
+      })
+      regra('Produtividade da Oficina', mProd)
+      return comAuditoria({ ...out, kpis: out.kpis.map(k => k.indicador === 'Faturamento Total Oficina (Peças + Serviços)' ? injectMeta(k, metaCons)
+        : k.indicador === 'Margem Bruta Serviços' ? injectMeta(k, metaMargemCons?.servicos)
+        : k.indicador === 'Margem Bruta Peças Oficina' ? injectMeta(k, metaMargemCons?.pecas)
+        : k.indicador === 'Ticket Médio da Oficina' ? injectMeta(k, metaTicket) : k) }, audCons)
+    }
+    if (q.tituloGerente === 'MECÂNICO') {
+      const out = comRealizadoDe(q, { 'Faturamento Total Oficina (Serviços)': possPessoa?.mecanico.fatServicos, 'Eficácia %': efMec?.eficacia, 'Eficiência %': efMec?.eficiencia })
+      regra('Eficácia %', mEficacia); regra('Eficiência %', mEficiencia)
+      return { ...out, kpis: out.kpis.map(k => (k.indicador === 'Faturamento Total Oficina (Serviços)' ? injectMeta(k, metaMecFat) : k)) }
+    }
+    return q // Garantia, Agendamento, Plano de Manutenção: ainda sem fonte das Motos (em branco)
+  })
+  return { quadros, metasRegras }
+}
 
 export default router

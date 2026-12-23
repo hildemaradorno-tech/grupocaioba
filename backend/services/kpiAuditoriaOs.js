@@ -35,6 +35,21 @@ function casaDaEmpresa(nome) {
   return null
 }
 
+// Matriz de KPIs - Honda (22/12/2026): as mesmas contas com as auditorias da Caiobá Motos
+// ('CAIOBÁ - CAMPO GRANDE' → 'CAMPO GRANDE', 'TEMM MOTOS - BARRETOS' → 'BARRETOS').
+const CASAS_MOTOS = ['CAMPO GRANDE', 'BARRETOS']
+function casaDaEmpresaMotos(nome) {
+  const n = norm(nome)
+  if (n.includes('TRUCKS')) return null
+  if (n.includes('BARRETOS')) return 'BARRETOS'
+  if (n.includes('CAMPO GRANDE')) return 'CAMPO GRANDE'
+  return null
+}
+const _memoMotos = new Map()
+export function getIndicadoresAuditoriaOsMotos(ano, { incluirHoje = false } = {}) {
+  return cacheSwr(_memoMotos, `${ano}|${incluirHoje ? 1 : 0}`, () => calcular(ano, incluirHoje, casaDaEmpresaMotos, CASAS_MOTOS), { rotulo: 'auditoria O.S. (Honda)' })
+}
+
 async function fetchTudo(montarQuery) {
   const out = []
   for (let from = 0; ; from += 1000) {
@@ -67,7 +82,8 @@ export function getIndicadoresAuditoriaOs(ano, { incluirHoje = false } = {}) {
   return cacheSwr(_memo, chave, () => calcular(ano, incluirHoje), { rotulo: 'auditoria O.S.' })
 }
 
-async function calcular(ano, incluirHoje = false) {
+// casaFn / casas: Trucks (padrão, DAF) ou Motos (Honda).
+async function calcular(ano, incluirHoje = false, casaFn = casaDaEmpresa, casas = CASAS) {
   const admin = getSupabaseAdmin()
   if (!admin) return null
 
@@ -78,7 +94,7 @@ async function calcular(ano, incluirHoje = false) {
     admin.from('aud_configuracoes').select('meta_pendentes_pct, meta_mais30_pct').limit(1).maybeSingle().then(r => r.data || {}),
   ])
   const hojeMS = new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
-  const audsTrucks = auds.map(a => ({ ...a, casa: casaDaEmpresa(a.empresa_nome) }))
+  const audsTrucks = auds.map(a => ({ ...a, casa: casaFn(a.empresa_nome) }))
     .filter(a => a.casa && (incluirHoje || String(a.data_auditoria) < hojeMS)) // sem o dia atual: auditorias até ontem
   if (!audsTrucks.length) return null
 
@@ -139,7 +155,7 @@ async function calcular(ano, incluirHoje = false) {
   }
 
   const porCasa = {}
-  for (const casa of CASAS) {
+  for (const casa of casas) {
     const porPeriodo = Object.fromEntries(Object.entries(ultima[casa] || {}).map(([p, a]) => [p, [a]]))
     porCasa[casa] = {
       semVeiculo: montar(porPeriodo, 'semVeiculo', 'meta_pendentes_pct'),
@@ -148,7 +164,7 @@ async function calcular(ano, incluirHoje = false) {
   }
   // Grupo: última auditoria de cada empresa no período, somadas.
   const grupoPorPeriodo = {}
-  for (const casa of CASAS) {
+  for (const casa of casas) {
     for (const [p, a] of Object.entries(ultima[casa] || {})) (grupoPorPeriodo[p] ||= []).push(a)
   }
   const grupo = {

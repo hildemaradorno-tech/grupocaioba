@@ -388,6 +388,7 @@ export async function getPassagensOs() {
         situacao: txt(r['Situacao Tipo OS']),
         tipo_os: txt(r['Tipo OS Sigla']),
         chassi: txt(r['Veiculo Chassi']).toUpperCase(),
+        cliente: txt(r['Proprietario Veiculo']),
         consultor: txt(r['Consultor Nome']),
         agendador: txt(r.Agendador), // só informativo (Consulta de O.S.); quem diz se veio de agendamento é o ROF037
         servico: numOuZero(r.Servico),

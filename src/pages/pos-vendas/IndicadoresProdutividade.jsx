@@ -453,7 +453,11 @@ export default function IndicadoresProdutividade() {
     if (!alvo || !gruposEmpresa.length) return
     const n = (s) => semAcento(s).replace(/ DO SUL$/, '')
     const todas = gruposEmpresa.flatMap(([, l]) => l)
-    const sel = todas.filter(e => n(e).includes('TRUCKS') && (n(alvo) === 'TRUCKS' || n(e).includes(n(alvo))))
+    // Matriz Honda (22/12/2026): 'HONDA' = as Caiobá Motos; 'CAIOBÁ MOTOS - …' = só aquela loja.
+    const honda = n(alvo) === 'HONDA' || n(alvo).includes('MOTOS')
+    const sel = honda
+      ? todas.filter(e => n(e).includes('MOTOS') && (n(alvo) === 'HONDA' || n(e) === n(alvo)))
+      : todas.filter(e => n(e).includes('TRUCKS') && (n(alvo) === 'TRUCKS' || n(e).includes(n(alvo))))
     if (sel.length) setEmpresasSel(sel)
     empresaDoLink.current = null
   }, [gruposEmpresa])

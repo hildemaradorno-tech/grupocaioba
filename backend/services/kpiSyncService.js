@@ -16,6 +16,7 @@ import {
 import { EMPRESAS_SYNC } from './kpiEmpresas.js'
 import { sincronizarCampanhaDiario } from './campanhaDiarioSync.js'
 import { sincronizarBiMedidasDiario } from './biMedidasDiarioSync.js'
+import { limparCachePossibilidades } from './kpiPossibilidades.js'
 import { sincronizarProdutividadeMes } from './produtividadeSync.js'
 
 const FONTES_PLANILHA = [
@@ -140,7 +141,8 @@ async function _executar(origem, usuarioEmail) {
 
   // BI Possibilidades (Faturamento — Total): Medidas com Slot por dia, mês anterior + atual.
   try {
-    const bi = await sincronizarBiMedidasDiario(supabaseAdmin)
+    // Só Caiobá Trucks (22/12/2026): a Honda tem o botão próprio (executarSincronizacaoHonda).
+    const bi = await sincronizarBiMedidasDiario(supabaseAdmin, undefined, { motos: false })
     detalhes.biFaturamento = bi
     if (bi.ok) sucessos++; else falhas++
   } catch (err) {
@@ -155,9 +157,9 @@ async function _executar(origem, usuarioEmail) {
     if (hoje.getDate() <= 5) meses.unshift(hoje.getMonth() === 0 ? [hoje.getFullYear() - 1, 12] : [hoje.getFullYear(), hoje.getMonth()])
     detalhes.produtividade = []
     for (const [a, m] of meses) {
-      const r = await sincronizarProdutividadeMes(supabaseAdmin, a, m)
-      const ok = r.TRUCKS?.ok && r.MOTOS?.ok
-      detalhes.produtividade.push({ ano: a, mes: m, ok, trucks: r.TRUCKS?.linhas ?? r.TRUCKS?.erro, motos: r.MOTOS?.linhas ?? r.MOTOS?.erro })
+      const r = await sincronizarProdutividadeMes(supabaseAdmin, a, m, { marcas: ['TRUCKS'] })
+      const ok = !!r.TRUCKS?.ok
+      detalhes.produtividade.push({ ano: a, mes: m, ok, trucks: r.TRUCKS?.linhas ?? r.TRUCKS?.erro })
       if (ok) sucessos++; else falhas++
     }
   } catch (err) {
@@ -172,6 +174,73 @@ async function _executar(origem, usuarioEmail) {
     .eq('id', execucao.id)
 
   return { execucaoId: execucao.id, status, detalhes }
+}
+
+// ── Matriz de KPIs - Honda (22/12/2026): Atualizar só da Caiobá Motos ──────────────────────────────────────────
+// Relê a MicroWork (Sintonia do Dia das Motos: mês anterior + atual) e a Produtividade das Motos (mês atual e, até o
+// dia 5, o anterior); depois os cálculos guardados são refeitos na próxima consulta. Não mexe na Trucks.
+// Situação guardada em memória (some ao reiniciar o servidor: aí o 1º acesso do dia atualiza de novo).
+// Tarefas do fim do Atualizar da Honda (registradas em routes/kpi.js): limpar os quadros guardados e recalcular.
+const _aoTerminarHonda = []
+export function aoTerminarSincronizacaoHonda(fn) { _aoTerminarHonda.push(fn) }
+let _honda = { executando: false, porQuem: null, ultima: null } // ultima: { iniciado_em, finalizado_em, status, detalhes }
+// Última atualização gravada no banco (22/12/2026): kpi_cache_planilhas, chave 'honda-sync' (a DAF não lê essa chave).
+// Antes só na memória — todo reinício do servidor fazia o 1º acesso atualizar de novo (lendo a MicroWork).
+const CHAVE_HONDA = 'honda-sync'
+let _hondaCarregada = false
+async function carregarUltimaHonda() {
+  if (_hondaCarregada || _honda.ultima) return
+  _hondaCarregada = true
+  try {
+    const { data } = await getSupabaseAdmin().from('kpi_cache_planilhas').select('dados').eq('chave', CHAVE_HONDA).maybeSingle()
+    if (data?.dados && !_honda.ultima) _honda.ultima = data.dados
+  } catch { /* sem registro: o 1º acesso do dia atualiza */ }
+}
+async function gravarUltimaHonda() {
+  try {
+    await getSupabaseAdmin().from('kpi_cache_planilhas').upsert({ chave: CHAVE_HONDA, dados: _honda.ultima, atualizado_em: new Date().toISOString() })
+  } catch (err) { console.error('[Honda Sync] gravar situação:', err.message) }
+}
+export async function statusSincronizacaoHonda() {
+  await carregarUltimaHonda()
+  return { executandoAgora: _honda.executando, porQuem: _honda.porQuem, ultimaExecucao: _honda.ultima }
+}
+export async function executarSincronizacaoHonda(usuarioEmail = null) {
+  const admin = getSupabaseAdmin()
+  if (!admin) throw new Error('SUPABASE_URL/SUPABASE_SERVICE_KEY não configurados no backend.')
+  if (_honda.executando) throw new Error('Já existe uma atualização da Honda em andamento.')
+  _honda = { ..._honda, executando: true, porQuem: usuarioEmail }
+  const iniciado_em = new Date().toISOString()
+  const detalhes = {}
+  try {
+    try {
+      detalhes.biFaturamento = await sincronizarBiMedidasDiario(admin, undefined, { trucks: false })
+    } catch (err) { detalhes.biFaturamento = { ok: false, erro: err.message } }
+    try {
+      const hoje = new Date()
+      const meses = [[hoje.getFullYear(), hoje.getMonth() + 1]]
+      if (hoje.getDate() <= 5) meses.unshift(hoje.getMonth() === 0 ? [hoje.getFullYear() - 1, 12] : [hoje.getFullYear(), hoje.getMonth()])
+      detalhes.produtividade = []
+      for (const [a, m] of meses) {
+        const r = await sincronizarProdutividadeMes(admin, a, m, { marcas: ['MOTOS'] })
+        detalhes.produtividade.push({ ano: a, mes: m, ok: !!r.MOTOS?.ok, motos: r.MOTOS?.linhas ?? r.MOTOS?.erro })
+      }
+    } catch (err) { detalhes.produtividade = [{ ok: false, erro: err.message }] }
+    limparCachePossibilidades()
+    limparCachesSwr()
+    const oks = [detalhes.biFaturamento?.ok, ...(detalhes.produtividade || []).map(p => p.ok)]
+    const status = oks.every(Boolean) ? 'SUCESSO' : oks.some(Boolean) ? 'PARCIAL' : 'ERRO'
+    _honda.ultima = { iniciado_em, finalizado_em: new Date().toISOString(), status, detalhes }
+    await gravarUltimaHonda()
+    for (const fn of _aoTerminarHonda) { try { await fn() } catch (err) { console.error('[Honda Sync] tarefa do fim:', err.message) } }
+    return _honda.ultima
+  } catch (err) {
+    _honda.ultima = { iniciado_em, finalizado_em: new Date().toISOString(), status: 'ERRO', detalhes: { erro: err.message } }
+    await gravarUltimaHonda()
+    throw err
+  } finally {
+    _honda.executando = false
+  }
 }
 
 // Só o passo da Campanha (botão "Atualizar números" do BI Campanha). Usa a mesma trava da

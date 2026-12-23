@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, Landmark, CircleDollarSign, Presentation, Wallet, Building2, CalendarDays, Loader2, RefreshCw, Search, AlertTriangle, ClipboardList, Settings, FileSpreadsheet, FileText, Download, X, Plus } from 'lucide-react'
 import logoCaioba from '../../../assets/logo-grupo.png'
+import FiltroMultiSelect from '../../../components/FiltroMultiSelect'
+import { casaConta } from '../buscaConta'
 import { Link } from 'react-router-dom'
 import { apiService } from '../../../services/api'
 import { useAuth } from '../../../context/AuthContext'
 import SeletorEmpresasCascata from '../SeletorEmpresasCascata'
-import { prepararCadastros, montarFatos, montarMatriz, listarMeses, mesAnterior, seriesResumo } from './motorDre'
+import { prepararCadastros, montarFatos, montarMatriz, listarMeses, mesAnterior, seriesResumo, CENTROS_POS_VENDA } from './motorDre'
 import MatrizDre from './MatrizDre'
 import ResumoResultado from './ResumoResultado'
 import DetalheContaModal from './DetalheContaModal'
@@ -34,7 +36,7 @@ const nomeEmpresa = (e) => e ? (e.empresa_fantasia || e.nome_empresa) : ''
 const fmtDataHora = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
 const MES_INPUT = 'text-[11px] px-1.5 py-1 rounded-md bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40'
 // Seletor e rótulo abaixo das abas — mesmo cinza do BI Possibilidades
-const SELETOR = 'h-8 pl-3 pr-8 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 min-w-[200px] cursor-pointer'
+const SELETOR ='h-8 pl-3 pr-8 rounded-md border border-slate-600 bg-slate-600 text-[11px] font-semibold uppercase text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-300/50 min-w-[200px] cursor-pointer'
 const ROTULO = 'text-[10px] font-bold uppercase tracking-wide text-slate-600'
 // Rótulo pequeno acima do seletor — mesmo padrão da aba Orçamento (Orcamentos.jsx ROT_SEL)
 const ROT_SEL = 'text-[9px] font-semibold uppercase tracking-wide text-slate-400 leading-none pl-0.5'
@@ -83,7 +85,7 @@ export default function DreGerencial() {
   // Abre de janeiro até o mês anterior (em janeiro, o ano todo anterior).
   const [de, setDe] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-01` })
   const [ate, setAte] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}` })
-  const [centro, setCentro] = useState('') // cr_visual_id | '__sem' | ''
+  const [centro, setCentro] = useState([]) // lista de cr_visual_id e/ou '__sem'; vazia = todos
   const [analise, setAnalise] = useState('AV')
   const [modoDre, setModoDre] = useState('conta') // abas DRE Gerencial e Orçamento: 'conta' | 'centro' (antigas abas "... Centro Resultado")
   const [indicador, setIndicador] = useState('RESULTADO')
@@ -194,12 +196,14 @@ export default function DreGerencial() {
   const meses = useMemo(() => listarMeses(de, ate), [de, ate])
 
   // Filtros de centro e de conta analítica aplicados aos fatos.
+  // centro = lista de cr_visual_id (e/ou '__sem'); vazia = todos (22/12/2026: seleção de um ou mais).
+  const passaCentro = (f) => !centro.length || centro.some(c => c === '__sem' ? !f.centro : f.centro === c)
   const fatosFiltrados = useMemo(() => {
     const t = buscaConta.trim().toLowerCase()
     return fatos.filter(f =>
-      (!centro || (centro === '__sem' ? !f.centro : f.centro === centro)) &&
-      (!t || `${f.conta?.codigo} ${f.conta?.descricao}`.toLowerCase().includes(t)))
-  }, [fatos, centro, buscaConta])
+      passaCentro(f) &&
+      (!t || casaConta(t, f.conta?.codigo, f.conta?.descricao))) // código com ou sem pontos, ou texto
+  }, [fatos, centro, buscaConta]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const centrosNoPeriodo = useMemo(() => {
     const ids = new Set(fatos.map(f => f.centro))
@@ -212,9 +216,11 @@ export default function DreGerencial() {
   }[aba]
   const matriz = useMemo(() => {
     if (!cad || !config) return null
-    return montarMatriz({ fatos: fatosFiltrados, cad, meses, medidas: config.medidas, porCentro: config.porCentro, rotuloCentro, mesesExtra: [mesAnterior(de)] })
+    // Centros de Pós-Venda para a linha % ABSORÇÃO DO PÓS-VENDAS (abaixo de % Margem Líquida).
+    const centrosPV = new Set((base?.crVisuais || []).filter(v => CENTROS_POS_VENDA.includes(v.codigo)).map(v => v.id))
+    return montarMatriz({ fatos: fatosFiltrados, cad, meses, medidas: config.medidas, porCentro: config.porCentro, rotuloCentro, mesesExtra: [mesAnterior(de)], centrosPV })
   }, [cad, fatosFiltrados, meses, aba, modoDre]) // eslint-disable-line react-hooks/exhaustive-deps
-  const series = useMemo(() => aba === 'resumo' ? seriesResumo({ fatos: fatos.filter(f => !centro || (centro === '__sem' ? !f.centro : f.centro === centro)), meses, indicador, centro: null }) : null, [aba, fatos, meses, indicador, centro])
+  const series = useMemo(() => aba === 'resumo' ? seriesResumo({ fatos: fatos.filter(passaCentro), meses, indicador, centro: null }) : null, [aba, fatos, meses, indicador, centro]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leitura do Livro Razão (botão): acompanha o andamento até terminar e recarrega.
   // Uma leitura por vez: quem clicar primeiro inicia; os demais botões só acompanham essa mesma leitura.
@@ -401,11 +407,9 @@ export default function DreGerencial() {
           )}
           {aba !== 'analise' && <div className="flex flex-col gap-0.5">
             <span className={ROT_SEL}>Centro de Resultado</span>
-            <select value={centro} onChange={e => setCentro(e.target.value)} className={SELETOR}>
-              <option value="">Todos</option>
-              {centrosNoPeriodo.map(v => <option key={v.id} value={v.id}>{v.descricao}</option>)}
-              <option value="__sem">(Sem centro de resultado)</option>
-            </select>
+            <FiltroMultiSelect placeholder="Todos" selecionados={centro} onChange={setCentro}
+              opcoes={[...centrosNoPeriodo.map(v => v.id), '__sem']} labelFor={rotuloCentro}
+              classeBotao={`${SELETOR.replace('pr-8', 'pr-2')} flex items-center justify-between gap-1 text-left max-w-[260px]`} />
           </div>}
           {aba === 'resumo' && (
             <div className="flex flex-col gap-0.5">
@@ -531,8 +535,8 @@ export default function DreGerencial() {
             {aba === 'analise' || aba === 'planejamento' ? null : aba === 'resumo' ? (
               <ResumoResultado series={series} indicador={indicador} />
             ) : (
-              <MatrizDre key={aba + modoDre} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} analise={aba === 'orcado' ? 'AV' : analise}
-                onDetalhe={(no) => setDetalhe({ conta: no.contaRef, centro: no.centroRef && no.centroRef !== '__sem' ? no.centroRef : (no.centroRef === '__sem' ? '__sem' : (centro || null)) })} />
+              <MatrizDre key={aba + modoDre} titulo={abaAtual.titulo} matriz={matriz} medidas={config.medidas} rotuloCentro={rotuloCentro} analise={aba === 'orcado' ? 'AV' : analise}
+                onDetalhe={(no) => setDetalhe({ conta: no.contaRef, centro: no.centroRef && no.centroRef !== '__sem' ? no.centroRef : (no.centroRef === '__sem' ? '__sem' : (centro.length ? centro : null)) })} />
             )}
           </div>
         </div>

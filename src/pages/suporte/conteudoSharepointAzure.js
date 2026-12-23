@@ -144,9 +144,10 @@ Troque as duas palavras marcadas na imagem, sem aspas nem espaços, e clique em 
 • NOME_DA_PASTA: o trecho que você copiou no passo anterior.`, imagens: [comandoPasta] },
       { titulo: "Copiar o código da pasta (SP_FOLDER_ID)", texto: `Com a barra verde OK - 200, clique no quadrado com setas para abrir o resultado.
 Confira se o name é o da pasta certa. Copie o valor da linha "id", sem as aspas (costuma começar com 01), para a SP_FOLDER_ID da ficha. Não copie as linhas @odata.context nem @odata.etag.
+Atenção: copie o código INTEIRO, até o último caractere. Ele é longo (mais de 30 caracteres) e cada pasta tem o seu, com tamanho e final diferentes. Se ficar faltando o final, a liberação dá itemNotFound. Depois de colar, confira se o fim do código na ficha é igual ao fim do código na janela.
 Para sair da janela, clique fora dela, na parte escura da tela.`, imagens: [resultadoPasta, codigoPasta] },
       { titulo: "Se der erro", texto: `• 400 (Bad Request): confira se você entrou na conta. Se aparecer Tenant: Sample, entre e execute o comando de novo.
-• 404 (itemNotFound): confira o DRIVE_ID e o NOME_DA_PASTA que você trocou no comando. O erro mais comum é sobrar um F antes do nome da pasta.
+• 404 (itemNotFound): confira o DRIVE_ID e o NOME_DA_PASTA que você trocou no comando. O erro mais comum é sobrar um F antes do nome da pasta. Na liberação (POST), o mais comum é o FOLDER_ID colado incompleto, sem os últimos caracteres: copie de novo o código inteiro.
 • 401 ou 403: abra a aba Modify Permissions, dê o consentimento para Sites.Read.All e clique em Run query de novo.` },
     ],
   },
@@ -159,6 +160,7 @@ Para sair da janela, clique fora dela, na parte escura da tela.`, imagens: [resu
       { titulo: "Preparar o comando", texto: `Troque o método de GET para POST. Cole este endereço no campo e troque DRIVE_ID e FOLDER_ID pelos códigos da ficha:
 ${cod(`
 https://graph.microsoft.com/v1.0/drives/DRIVE_ID/items/FOLDER_ID/permissions`)}
+Cuidado: o FOLDER_ID precisa estar COMPLETO. Se faltar o final (o código aparece cortado, sem os últimos caracteres), a resposta é itemNotFound. Antes de clicar, leia o fim do endereço e compare com a ficha.
 Não clique ainda em Run query: falta o texto do próximo passo.`, imagens: [comandoLiberar] },
       { titulo: "Preencher o Request Body", texto: `1. Clique na área escura grande, abaixo de Request Body.
 2. Cole este texto:

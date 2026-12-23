@@ -95,7 +95,12 @@ export const mesAnterior = (mes) => { let [a, m] = mes.split('-').map(Number); m
 // Monta a matriz da DRE.
 //  medidas: ['R'] (DRE) ou ['O', 'R'] (Orçamento). porCentro: nível Centro de Resultado abaixo da linha da DRE.
 //  Retorna { linhas: [nó], meses } — nó: { key, nivel, tipo ('dre'|'centro'|'sint'|'anal'), rotulo, dre, filhos[], v: {R:{mes:v,TOTAL:v}, O:{...}}, contaRef }
-export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCentro, mesesExtra = [] }) {
+// Centros de Pós-Venda (códigos de ctb_cr_visuais): Peças Balcão, Peças Oficina, MO Oficina, Funilaria e Pintura, Operação Ribas, Pós Vendas.
+export const CENTROS_POS_VENDA = ['PC', 'OF', 'MO', 'FP', 'OR', 'PV']
+// centrosPV: Set de cr_visual_id dos centros de Pós-Venda — linha extra "% ABSORÇÃO DO PÓS-VENDAS" abaixo de % Margem Líquida
+// (22/12/2026, regra do usuário: quanto o pós-venda cobre das despesas gerais = Resultado Bruto dos centros de Pós-Venda
+//  ÷ ( - ) Despesas (grupo 10) da loja inteira, todos os centros).
+export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCentro, mesesExtra = [], centrosPV = null }) {
   const todosMeses = [...new Set([...mesesExtra, ...meses])]
   const novoV = () => Object.fromEntries(medidas.map(t => [t, {}]))
   const somar = (no, f) => {
@@ -112,11 +117,18 @@ export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCent
     return pai.mapa.get(key)
   }
   for (const d of cad.linhas) raiz.set(d.id, { key: 'dre:' + d.id, nivel: 0, tipo: 'dre', rotulo: d.descricao, dre: d, filhos: [], v: novoV() })
+  // Absorção: resultado bruto (grupos 1 a 8) só dos centros de Pós-Venda e despesas (grupo 10) da loja inteira,
+  // guardados também por centro para a calculadora (memória de cálculo).
+  const brutoPV = novoV(), brutoCentro = {}
+  const despLoja = novoV(), despCentro = {}
+  const porC = (mapa, c, f) => somar({ v: (mapa[c] = mapa[c] || novoV()) }, f)
   for (const f of fatos) {
     if (!medidas.includes(f.t) || !todosMeses.includes(f.mes)) continue
     const nd = raiz.get(f.dre.id)
     if (!nd || f.dre.tipo !== 'A') continue
     somar(nd, f)
+    if (centrosPV && f.dre.codigo_grupo <= 8 && f.centro && centrosPV.has(f.centro)) { somar({ v: brutoPV }, f); porC(brutoCentro, f.centro, f) }
+    if (centrosPV && f.dre.codigo_grupo === 10) { somar({ v: despLoja }, f); porC(despCentro, f.centro || '__sem', f) }
     let pai = nd, nivel = 1
     if (porCentro) {
       const ck = f.centro || '__sem'
@@ -156,7 +168,21 @@ export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCent
     // bases do AV no nível da DRE
     raiz.forEach(n => { n.base = n.base || {}; n.base[t] = n.base[t] || {}; n.base[t][k] = { rb, rl } })
   }
-  return { linhas: cad.linhas.map(d => raiz.get(d.id)), meses }
+  const linhas = cad.linhas.map(d => raiz.get(d.id))
+  if (centrosPV) {
+    const d = { id: 'absorcao-pv', tipo: 'PCT', codigo_grupo: 23, descricao: '% ABSORÇÃO DO PÓS-VENDAS', descricao_detalhe: 'Quanto o pós-venda cobre das despesas gerais: Resultado Bruto dos centros de Pós-Venda (Peças Balcão, Peças Oficina, MO Oficina, Funilaria e Pintura, Operação Ribas, Pós Vendas) dividido pelas ( - ) Despesas da loja (todos os centros).' }
+    // memoria: de onde vêm os números (calculadora na linha) — por medida e mês/TOTAL.
+    const memoria = { brutoCentro, brutoPV, despCentro, despLoja }
+    const no = { key: 'dre:absorcao-pv', nivel: 0, tipo: 'dre', rotulo: d.descricao, dre: d, filhos: [], v: novoV(), memoria }
+    for (const t of medidas) for (const k of chaves) {
+      const desp = despLoja[t][k] || 0
+      no.v[t][k] = desp ? (brutoPV[t][k] || 0) / Math.abs(desp) : null
+    }
+    // logo abaixo de % MARGEM LÍQUIDA (grupo 22); sem ela, no fim
+    const i = linhas.findIndex(n => n.dre.tipo === 'PCT' && n.dre.codigo_grupo === 22)
+    linhas.splice(i >= 0 ? i + 1 : linhas.length, 0, no)
+  }
+  return { linhas, meses }
 }
 
 // AV (%) de um nó (pai = nó acima na árvore; null no nível da DRE).

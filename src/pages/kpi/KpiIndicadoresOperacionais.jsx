@@ -1,5 +1,6 @@
 ﻿import React, { useMemo, useState, useEffect } from 'react'
 import PeriodSelector, { usePeriodSelector, PeriodLegend } from '../../components/kpi/PeriodSelector'
+import { nomeIndicador } from '../../utils/kpiNomes'
 
 import { getPeriodData, getPeriodLabel } from '../../utils/kpiPeriods'
 import { useKpiData } from '../../hooks/useKpiData'
@@ -233,7 +234,14 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
 
   // Sub-abas por área (17/11/2026): Vendas · Pós-Vendas · Peças — uma área por vez, abre em Vendas.
   const ROTULO_AREA = { 'Pós Venda': 'Pós-Vendas' }
-  const [areaAba, setAreaAba] = useState(ESTRUTURA[0][0])
+  // Sub-aba (área) lembrada enquanto a aba do navegador estiver aberta (22/12/2026): trocar de bloco na Matriz e voltar
+  // não leva de volta à primeira área.
+  const CHAVE_AREA = 'kpi-matriz-bloco2-area'
+  const [areaAba, setAreaAbaEstado] = useState(() => {
+    try { const v = sessionStorage.getItem(CHAVE_AREA); if (ESTRUTURA.some(([a]) => a === v)) return v } catch { /* sem sessionStorage */ }
+    return ESTRUTURA[0][0]
+  })
+  const setAreaAba = (v) => { setAreaAbaEstado(v); try { sessionStorage.setItem(CHAVE_AREA, v) } catch { /* sem sessionStorage */ } }
   const blocoAtual = blocos.find(b => b.area === areaAba) || blocos[0]
   // Botão Expandir do quadro (17/11/2026) — o mesmo do Bloco 3 - Serviços (useExpandirQuadro).
   // Soma dos pesos da aba (em %, inteiro) — limite de 100% do campo, como no Bloco 3.
@@ -318,7 +326,7 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
                         </td>
                       )}
                       <td className={`py-2.5 sticky left-[150px] z-10 bg-white min-w-[220px] ${row.nivel ? 'pl-10 pr-4 text-slate-500' : 'px-4 font-medium text-slate-700'}`}>
-                        {row.indicador}
+                        {nomeIndicador(row.indicador)}
                         {/* Ícone que abre a tela de origem do valor (como no Bloco 3) — só nos calculados do Pós-Vendas. */}
                         {row.area === 'Pós Venda' && !row.nivel && (
                           <OrigemIndicador indicador={row.indicador} quadro={QUADRO_BLOCO2_PV} empresa={empresasMarcadas.length === 1 && empresasParam ? empresasMarcadas[0] : null} />

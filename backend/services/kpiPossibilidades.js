@@ -118,7 +118,10 @@ async function lerAno(ano) {
     if (t.sigla) setorDoTipo.set(normalizaBusca(t.sigla), t.setor_servico || null)
     if (t.tipo_os) setorDoTipo.set(normalizaBusca(t.tipo_os), t.setor_servico || null)
   }
-  return { regs, setorDoTipo }
+  // Só Caiobá Trucks (22/12/2026): desde 03/12 a Caiobá Motos (Honda) também grava aqui ('CAIOBA - CAMPO GRANDE',
+  // 'TEMM MOTOS - BARRETOS'), e os quadros da DAF (filtro por "contém CAMPO GRANDE" ou todas) somavam a Honda.
+  const regsTrucks = regs.filter(r => r.empresa.includes('TRUCKS'))
+  return { regs, regsTrucks, setorDoTipo }
 }
 
 // ── Períodos da Matriz (até o corte) ─────────────────────────────────────────
@@ -165,9 +168,9 @@ export async function getOficinaPorCasa(ano, { incluirHoje = false, casas = null
   const base = await carregarAno(ano)
   if (!base) return null
   const periodos = periodosDoAno(ano, incluirHoje ? diaMS(0) : diaMS(-1))
-  const regsOficina = base.regs.filter(r => r.oficina && r.slot !== 'prodServicos')
+  const regsOficina = base.regsTrucks.filter(r => r.oficina && r.slot !== 'prodServicos')
   // Linha BALCÃO PEÇAS (Faturamento Balcão = Real Total; Margem Bruta Peças Balcão = Margem Peças ÷ Real Peças).
-  const regsBalcao = base.regs.filter(r => r.balcao && r.slot !== 'prodServicos')
+  const regsBalcao = base.regsTrucks.filter(r => r.balcao && r.slot !== 'prodServicos')
   const out = {}
   const chaveSel = casas?.length ? casas.join(',') : null
   for (const casa of ['TODAS', ...CASAS_POSSIBILIDADES, ...(chaveSel ? [chaveSel] : [])]) {
@@ -322,7 +325,7 @@ export async function getFaturamentoSetorMecanica(ano, casa, { incluirHoje = fal
   const base = await carregarAno(ano)
   if (!base) return null
   const naCasa = daCasaFn(casa)
-  const regs = base.regs.filter(r => r.mecanica && (r.slot === 'realPecas' || r.slot === 'realServicos') && naCasa(r))
+  const regs = base.regsTrucks.filter(r => r.mecanica && (r.slot === 'realPecas' || r.slot === 'realServicos') && naCasa(r))
   const out = {}
   for (const [p, [ini, fim]] of Object.entries(periodosDoAno(ano, incluirHoje ? diaMS(0) : diaMS(-1)))) {
     const s = somar(regs.filter(r => r.data >= ini && r.data <= fim))
@@ -343,7 +346,7 @@ export async function getBalcaoPecas(ano, { vendedor = null, incluirHoje = false
   if (!base) return null
   const nome = vendedor ? normalizaBusca(vendedor) : null
   const filtrosCasa = casas?.length ? casas.map(daCasaFn) : null
-  const regs = base.regs.filter(r => r.balcao && r.slot !== 'prodServicos' && (!nome || r.func === nome)
+  const regs = base.regsTrucks.filter(r => r.balcao && r.slot !== 'prodServicos' && (!nome || r.func === nome)
     && (!filtrosCasa || (r.empresa.includes('TRUCKS') && filtrosCasa.some(f => f(r))))) // casa da Trucks (não a Motos de mesmo nome)
   const out = { fat: {}, margem: {} }
   for (const [p, [ini, fim]] of Object.entries(periodosDoAno(ano, incluirHoje ? diaMS(0) : diaMS(-1)))) {
@@ -368,9 +371,9 @@ export async function getValoresPossibilidades(ano, { incluirHoje = false, consu
   const empFun = empresaFunilaria && empresaFunilaria !== 'TODAS' ? normalizaBusca(empresaFunilaria).replace(/ DO SUL$/, '') : null
 
   // Registros de cada quadro (filtro fixo), depois cortados por período.
-  const regsCons = base.regs.filter(r => r.slot !== 'prodServicos' && (nomeCons ? r.setorOficina && r.func === nomeCons : r.oficina))
-  const regsMec = base.regs.filter(r => r.slot === 'prodServicos' && (!nomeMec || r.func === nomeMec))
-  const regsFun = empresaFunilaria ? base.regs.filter(r => r.funilaria && ['realPecas', 'realServicos'].includes(r.slot) && (!empFun || r.empresa.includes(empFun))) : []
+  const regsCons = base.regsTrucks.filter(r => r.slot !== 'prodServicos' && (nomeCons ? r.setorOficina && r.func === nomeCons : r.oficina))
+  const regsMec = base.regsTrucks.filter(r => r.slot === 'prodServicos' && (!nomeMec || r.func === nomeMec))
+  const regsFun = empresaFunilaria ? base.regsTrucks.filter(r => r.funilaria && ['realPecas', 'realServicos'].includes(r.slot) && (!empFun || r.empresa.includes(empFun))) : []
 
   const out = { consultor: { fatTotal: {}, margemServicos: {}, margemPecas: {}, ticket: {} }, mecanico: { fatServicos: {} }, funilaria: empresaFunilaria ? { fatTotal: {} } : null }
   for (const [p, [ini, fim]] of Object.entries(periodos)) {
@@ -381,6 +384,63 @@ export async function getValoresPossibilidades(ano, { incluirHoje = false, consu
     if (out.funilaria) { const f = somar(regsFun.filter(dentro)); out.funilaria.fatTotal[p] = f.realPecas + f.realServicos || null }
   }
   return out
+}
+
+/**
+ * Matriz de KPIs - Honda (22/12/2026): os mesmos valores do Bloco 3 - Serviços, só das empresas pedidas pelo nome
+ * gravado no realizado (empresa_norm, ex.: 'CAIOBA - CAMPO GRANDE', 'TEMM MOTOS - BARRETOS' — a Caiobá Motos vem da
+ * MicroWork, biMotosMicroworkSync). Comparação exata (o "contém" da Trucks misturaria 'CAMPO GRANDE' das duas).
+ *   oficina   = linha OFICINA (Gerentes): Faturamento (Peças + Serviços), margens, ticket e passagens
+ *   consultor = linha do consultor (setores da Oficina) ou, sem consultor, a OFICINA
+ *   mecanico  = Faturamento (Serviços) do produtivo (modo Oficina) ou de todos
+ */
+export async function getPossibilidadesEmpresas(ano, { empresasNorm = [], consultor = null, mecanico = null, incluirHoje = false } = {}) {
+  const base = await carregarAno(ano)
+  if (!base) return null
+  const alvo = new Set(empresasNorm.map(normalizaBusca))
+  const daEmp = (r) => alvo.has(normalizaBusca(r.empresa))
+  const periodos = periodosDoAno(ano, incluirHoje ? diaMS(0) : diaMS(-1))
+  const nomeCons = consultor ? normalizaBusca(consultor) : null
+  const nomeMec = mecanico ? normalizaBusca(mecanico) : null
+  const regsOfi = base.regs.filter(r => daEmp(r) && r.oficina && r.slot !== 'prodServicos')
+  const regsCons = nomeCons ? base.regs.filter(r => daEmp(r) && r.slot !== 'prodServicos' && r.setorOficina && r.func === nomeCons) : regsOfi
+  const regsMec = base.regs.filter(r => daEmp(r) && r.slot === 'prodServicos' && (!nomeMec || r.func === nomeMec))
+  const regsBal = base.regs.filter(r => daEmp(r) && r.balcao && r.slot !== 'prodServicos') // linha BALCÃO PEÇAS
+  const out = {
+    // balcaoFat (22/12/2026): Gerente da Honda usa a linha Total da Sintonia = Balcão + Oficina.
+    oficina: { fatTotal: {}, margemServicos: {}, margemPecas: {}, ticket: {}, passagens: {}, balcaoFat: {}, balcaoMargemPecas: {} },
+    consultor: { fatTotal: {}, margemServicos: {}, margemPecas: {}, ticket: {} },
+    mecanico: { fatServicos: {} },
+  }
+  for (const [p, [ini, fim]] of Object.entries(periodos)) {
+    const dentro = (r) => r.data >= ini && r.data <= fim
+    const so = somar(regsOfi.filter(dentro))
+    const o = indicadoresConsultor(so)
+    for (const k of Object.keys(o)) out.oficina[k][p] = o[k]
+    out.oficina.passagens[p] = so.pass || null
+    const b = indicadoresConsultor(somar(regsBal.filter(dentro)))
+    out.oficina.balcaoFat[p] = b.fatTotal
+    out.oficina.balcaoMargemPecas[p] = b.margemPecas // Margem Peças ÷ Real Peças da linha BALCÃO PEÇAS
+    const c = indicadoresConsultor(somar(regsCons.filter(dentro)))
+    for (const k of Object.keys(c)) out.consultor[k][p] = c[k]
+    out.mecanico.fatServicos[p] = somar(regsMec.filter(dentro)).prodServicos || null
+  }
+  return out
+}
+
+// Pessoas das empresas pedidas (Honda): consultores (setores da Oficina) e mecânicos (produtivos), em ordem alfabética.
+export async function getPessoasEmpresas(ano, { empresasNorm = [] } = {}) {
+  const base = await carregarAno(ano)
+  if (!base) return { consultores: [], mecanicos: [] }
+  const alvo = new Set(empresasNorm.map(normalizaBusca))
+  const cons = new Set(), mec = new Set()
+  for (const r of base.regs) {
+    if (!r.func || !alvo.has(normalizaBusca(r.empresa))) continue
+    if (r.slot === 'prodServicos') mec.add(r.func)
+    else if (r.setorOficina) cons.add(r.func)
+  }
+  const ord = (s) => [...s].filter(n => !/PRODUTIVO NAO ASSOCIADO|^SEM TECNICO$/.test(n)).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  return { consultores: ord(cons), mecanicos: ord(mec) }
 }
 
 /**

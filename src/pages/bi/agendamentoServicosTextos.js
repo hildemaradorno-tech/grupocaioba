@@ -553,11 +553,24 @@ const TABELA_CONFERENCIA = {
   ],
 }
 
-// Tabela do ícone na linha das abas, à direita (aba Por Data Agendamento).
+// Botões de visualização logo abaixo das abas (aba Por Data Agendamento): Dashboard | Por Cliente | Por Data Agendamento.
+const VISOES_AGENDAMENTOS = {
+  itens: [
+    ['Visualizações', 'Logo abaixo das abas há três botões: Dashboard (indicadores, cards e quadros de conversão), Por Cliente e Por Data Agendamento (tabelas). Os filtros Data e Empresas da tela valem para as três.'],
+  ],
+}
+const TABELA_AG_CLIENTE = {
+  itens: [
+    ['O que mostra', 'Uma linha por cliente (Cód. cliente + nome do cliente), dos clientes com mais agendamentos para os com menos, e uma linha de Total no fim. Nas Motos o MicroWork não traz o código: o cliente é agrupado só pelo nome.'],
+    ['Colunas', 'Cliente, Cód. cliente, Empresa (todas em que o cliente agendou no período), Último agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), Taxa de Agendamento Ativo (Ativos ÷ Agendamentos), Taxa de Agendamento Passivo (Passivos ÷ Agendamentos), Taxa de Agendamento Comparecidos (comparecidos ÷ Agendamentos), Taxa de No-show (No-Show ÷ Agendamentos), Faturamento Total e Ticket médio das O.S. geradas.'],
+    ['Busca', 'Campo de busca por cliente, código ou empresa; o Total passa a somar só os clientes encontrados.'],
+    ['Regras', 'As mesmas dos cards e indicadores da aba; sem busca, o Total é igual aos cards do Dashboard.'],
+  ],
+}
 const TABELA_AGENDAMENTOS = {
   itens: [
-    ['O que mostra', 'Uma linha por data do agendamento, em ordem de data (da mais antiga para a mais recente), e uma linha de Total no fim.'],
-    ['Colunas', 'Data do agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), as taxas de Agendamento (total, ativo e passivo — agendamentos que compareceram) e de No-show, Faturamento Total e Ticket médio das O.S. geradas.'],
+    ['O que mostra', 'Visualização Por Data Agendamento: uma linha por data do agendamento, em ordem de data (da mais antiga para a mais recente), e uma linha de Total no fim.'],
+    ['Colunas', 'Data do agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), Taxa de Agendamento Ativo (Ativos ÷ Agendamentos), Taxa de Agendamento Passivo (Passivos ÷ Agendamentos), Taxa de Agendamento Comparecidos (comparecidos ÷ Agendamentos), Taxa de No-show (No-Show ÷ Agendamentos), Faturamento Total e Ticket médio das O.S. geradas.'],
     ['Regras', 'As mesmas dos cards e indicadores da aba, calculadas por data do agendamento; o Total é igual aos cards.'],
   ],
 }
@@ -590,11 +603,24 @@ const TABELA_CONSULTA_OS = {
   ],
 }
 
-// Tabela do ícone na linha das abas, à direita (aba Por Data da O.S.).
+// Botões de visualização logo abaixo das abas (aba Por Data da O.S.): Dashboard | Por Cliente | Por Data da O.S.
+const VISOES_PASSAGENS = {
+  itens: [
+    ['Visualizações', 'Logo abaixo das abas há três botões: Dashboard (indicadores, cards e quadros de conversão), Por Cliente e Por Data da O.S. (tabelas). Os filtros Data e Empresas da tela valem para as três.'],
+  ],
+}
+const TABELA_OS_CLIENTE = {
+  itens: [
+    ['O que mostra', 'Uma linha por cliente, dos clientes com mais O.S. para os com menos, e uma linha de Total no fim. Cliente = Proprietario Veiculo do ROF001 (Trucks) e pessoa do MicroWork (Motos); o agrupamento é pelo nome.'],
+    ['Colunas', 'Cliente, Empresa (todas em que o cliente abriu O.S. no período), Última O.S. (data de abertura), Quant. O.S., O.S. com agendamento, Agendamentos ativos, Agendamentos passivos, Taxa de Agendamento (O.S. com agendamento ÷ Quant. O.S.), Taxa de Agendamento Ativo (ativos ÷ O.S. com agendamento), Taxa de Agendamento Passivo (passivos ÷ O.S. com agendamento), Faturamento Total e Ticket médio das O.S. com agendamento.'],
+    ['Busca', 'Campo de busca por cliente ou empresa; o Total passa a somar só os clientes encontrados.'],
+    ['Regras', 'As mesmas dos cards e indicadores da aba; sem busca, o Total é igual aos cards do Dashboard.'],
+  ],
+}
 const TABELA_PASSAGENS = {
   itens: [
-    ['O que mostra', 'Uma linha por data de abertura da O.S., em ordem de data (da mais antiga para a mais recente), e uma linha de Total no fim.'],
-    ['Colunas', 'Data de abertura, Quant. O.S., O.S. com agendamento, Agendamentos ativos e passivos, as taxas de Agendamento (total, ativo e passivo), Faturamento Total e Ticket médio das O.S. com agendamento.'],
+    ['O que mostra', 'Visualização Por Data da O.S.: uma linha por data de abertura da O.S., em ordem de data (da mais antiga para a mais recente), e uma linha de Total no fim.'],
+    ['Colunas', 'Data de abertura, Quant. O.S., O.S. com agendamento, Agendamentos ativos e passivos, Taxa de Agendamento (O.S. com agendamento ÷ Quant. O.S.), Taxa de Agendamento Ativo (ativos ÷ O.S. com agendamento), Taxa de Agendamento Passivo (passivos ÷ O.S. com agendamento), Faturamento Total e Ticket médio das O.S. com agendamento.'],
     ['Regras', 'As mesmas dos cards e indicadores da aba, calculadas por data de abertura; o Total é igual aos cards.'],
   ],
 }
@@ -633,6 +659,7 @@ export const MANUAL_ABAS_CARDS = [
     ['Quadro — Motivo de Encerramento', 'motivos'],
   ]],
   ['Aba Por Data Agendamento', [
+    ['Visualizações da aba', VISOES_AGENDAMENTOS],
     ['Indicador — Taxa de Agendamento Ativo', 'agTaxaConversaoAtivo'],
     ['Indicador — Taxa de Agendamento Passivo', 'agTaxaConversaoPassivo'],
     ['Indicador — Taxa de Agendamento Comparecidos', 'agTaxaConversao'],
@@ -646,10 +673,12 @@ export const MANUAL_ABAS_CARDS = [
     ['Card — Conversão — Total', 'agConversaoTotal'],
     ['Card — Conversão — Ativos', 'agConversaoAtivos'],
     ['Card — Conversão — Passivos', 'agConversaoPassivos'],
-    ['Tabela — Agendamentos por data do agendamento', TABELA_AGENDAMENTOS],
+    ['Tabela — Por Cliente', TABELA_AG_CLIENTE],
+    ['Tabela — Por Data Agendamento', TABELA_AGENDAMENTOS],
     ['Tabela — Consulta de agendamentos', TABELA_CONSULTA_AGEND],
   ]],
   ['Aba Por Data da O.S.', [
+    ['Visualizações da aba', VISOES_PASSAGENS],
     ['Indicador — Taxa de Agendamento', 'gaugeAgendamentoOs'],
     ['Indicador — Taxa de Agendamento Ativo', 'gaugeAtivo'],
     ['Indicador — Taxa de Agendamento Passivo', 'gaugePassivo'],
@@ -663,7 +692,8 @@ export const MANUAL_ABAS_CARDS = [
     ['Card — Conversão — Total', 'conversaoTotal'],
     ['Card — Conversão — Ativos', 'conversaoAtivos'],
     ['Card — Conversão — Passivos', 'conversaoPassivos'],
-    ['Tabela — Passagens por data de abertura', TABELA_PASSAGENS],
+    ['Tabela — Por Cliente', TABELA_OS_CLIENTE],
+    ['Tabela — Por Data da O.S.', TABELA_PASSAGENS],
     ['Tabela — Consulta de O.S.', TABELA_CONSULTA_OS],
   ]],
   ['Aba Campanhas Geradas', [

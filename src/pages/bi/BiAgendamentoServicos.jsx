@@ -652,6 +652,80 @@ function TabelaPorData({ titulo, colunas, linhas, total, vazio, onClose, inline 
 }
 const fmtData = (d) => (d ? d.split('-').reverse().join('/') : 'Total')
 const taxa = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
+
+// Aba Por Data Agendamento › visualizações Por Data Agendamento e Por Cliente (pedido do usuário, 22/12/2026): as
+// mesmas contas dos cards e velocímetros (resumoAgendamentos), agrupadas por data ou por cliente.
+const COLUNAS_AG_NUMEROS = [
+  ['Agendamentos', l => l.total],
+  ['Ativos', l => l.ativos],
+  ['Passivos', l => l.passivos],
+  ['Agendamentos comparecidos', l => l.virouOs],
+  ['Agendamentos a comparecer', l => l.aExecutar],
+  ['Agendamentos Não comparecidos (No-Show)', l => l.noShow],
+  ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.total)],
+  ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.total)],
+  ['Taxa de Agendamento Comparecidos', l => taxa(l.virouOs, l.total)],
+  ['Taxa de No-show', l => taxa(l.noShow, l.total)],
+  ['Faturamento Total', l => fmtBRL(l.faturamento)],
+  ['Ticket médio', l => (l.osGeradas ? fmtBRL(l.faturamento / l.osGeradas) : '—')],
+]
+const COLUNAS_AG_DATA = [['Data do agendamento', l => fmtData(l.data)], ...COLUNAS_AG_NUMEROS]
+const VISOES_AG = ['Dashboard', 'Por Cliente', 'Por Data Agendamento']
+const COLUNAS_OS_NUMEROS = [
+  ['Quant. O.S.', l => l.passagens],
+  ['O.S. com agendamento', l => l.agendadas],
+  ['Agendamentos ativos', l => l.ativos],
+  ['Agendamentos passivos', l => l.passivos],
+  ['Taxa de Agendamento', l => taxa(l.agendadas, l.passagens)],
+  ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.agendadas)],
+  ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.agendadas)],
+  ['Faturamento Total (com agendamento)', l => fmtBRL(l.faturamento)],
+  ['Ticket médio (com agendamento)', l => (l.agendadas ? fmtBRL(l.faturamento / l.agendadas) : '—')],
+]
+const COLUNAS_OS_DATA = [['Data de abertura', l => fmtData(l.data)], ...COLUNAS_OS_NUMEROS]
+const VISOES_OS = ['Dashboard', 'Por Cliente', 'Por Data da O.S.']
+
+// Por Cliente: uma linha por cliente (código + nome; nas Motos, que não têm código, pelo nome), com busca.
+// Visão "Por Cliente" (22/12/2026) — mesma tabela nas abas Por Data Agendamento e Por Data da O.S.
+// Agrupa a lista do período pelo cliente (código + nome nos agendamentos; nome nas O.S.) e soma com o mesmo
+// resumo da aba, então os totais batem com o Dashboard e com a visão por data.
+function TabelaPorCliente({ lista, carregando, resumo, chave, colunasNumeros, comCodigo, rotuloUltimo, textoCarregando, textoVazio }) {
+  const [busca, setBusca] = useState('')
+  const linhas = useMemo(() => {
+    const m = new Map()
+    ;(lista || []).forEach(a => {
+      const k = chave(a)
+      const g = m.get(k) || m.set(k, { cliente: a.cliente || '(sem nome)', cod: a.cod_cliente, empresas: new Set(), ultimo: '', itens: [] }).get(k)
+      g.itens.push(a); if (a.empresa) g.empresas.add(a.empresa)
+      if (a.data > g.ultimo) g.ultimo = a.data
+    })
+    return [...m.entries()].map(([id, g]) => ({ id, cliente: g.cliente, cod: g.cod, empresas: [...g.empresas].join(' / '), ultimo: g.ultimo, qtd: g.itens.length, itens: g.itens, ...resumo(g.itens) }))
+      .sort((a, b) => b.qtd - a.qtd || a.cliente.localeCompare(b.cliente, 'pt-BR'))
+  }, [lista, resumo, chave])
+  const t = busca.trim().toUpperCase()
+  const filtradas = t ? linhas.filter(l => [l.cliente, l.cod, l.empresas].some(v => String(v ?? '').toUpperCase().includes(t))) : linhas
+  const total = resumo(t ? filtradas.flatMap(l => l.itens) : (lista || []))
+  if (!lista) return <p className="text-[11px] text-slate-300">{carregando ? textoCarregando : 'Sem dados.'}</p>
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <input value={busca} onChange={e => setBusca(e.target.value)} placeholder={comCodigo ? 'Buscar cliente, código ou empresa' : 'Buscar cliente ou empresa'}
+          className="text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white w-72 focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+        <span className="text-[11px] text-slate-300">{filtradas.length.toLocaleString('pt-BR')} cliente(s)</span>
+      </div>
+      <TabelaPorData inline linhas={filtradas} total={total} vazio={textoVazio}
+        colunas={[
+          ['Cliente', l => (l.id === 'Total' ? 'Total' : l.cliente)],
+          ...(comCodigo ? [['Cód. cliente', l => (l.id === 'Total' ? '' : l.cod ?? '')]] : []),
+          ['Empresa', l => (l.id === 'Total' ? '' : l.empresas)],
+          [rotuloUltimo, l => (l.id === 'Total' ? '' : fmtData(l.ultimo))],
+          ...colunasNumeros,
+        ]} />
+    </div>
+  )
+}
+const chaveClienteAg = a => `${a.cod_cliente ?? ''}|${String(a.cliente || '').trim().toUpperCase()}`
+const chaveClienteOs = o => String(o.cliente || '').trim().toUpperCase()
 // Engrenagem › Geração de Campanhas (era uma aba até 16/12/2026): a mesma tela, numa janela sobre o BI.
 function JanelaGeracaoCampanhas({ onClose, ...props }) {
   return createPortal(
@@ -1563,6 +1637,8 @@ export default function BiAgendamentoServicos() {
   const numerosMes = resumoContatos(contatosDoMes)
   // Tabela "Campanhas por data de geração" (aba Campanhas Geradas): mesmas regras dos cards, por data de geração.
   const [tabela, setTabela] = useState(null) // 'campanhas' | 'agendamentos' | 'passagens' (pop-up da tabela por data)
+  const [visaoOs, setVisaoOs] = useState(VISOES_OS[0]) // aba Por Data da O.S.: Dashboard | Por Cliente | Por Data da O.S.
+  const [visaoAg, setVisaoAg] = useState(VISOES_AG[0]) // aba Por Data Agendamento: Dashboard | Por Cliente | Por Data Agendamento
   const linhasCampanhas = useMemo(() => {
     const m = new Map()
     // Uma linha por data de geração (todas as unidades e campanhas do dia juntas).
@@ -1846,12 +1922,10 @@ export default function BiAgendamentoServicos() {
           {/* Depois de Por Data da O.S., com o visual de aba: Conferência/Consulta e Tabela da aba escolhida
               (abrem a janela, a aba ativa não muda). */}
           {aba === ABA_AGENDAMENTOS && (
-            <IconesAba onConferencia={() => setTabela('consultaAgend')} rotuloConferencia="Consulta" tituloConferencia="Consulta de agendamentos"
-              onTabela={() => setTabela('agendamentos')} tituloTabela="Agendamentos por data do agendamento" />
+            <IconesAba onConferencia={() => setTabela('consultaAgend')} rotuloConferencia="Consulta" tituloConferencia="Consulta de agendamentos" />
           )}
           {aba === ABA_PASSAGENS && (
-            <IconesAba onConferencia={() => setTabela('consultaOs')} rotuloConferencia="Consulta" tituloConferencia="Consulta de O.S."
-              onTabela={() => setTabela('passagens')} tituloTabela="Passagens por data de abertura" />
+            <IconesAba onConferencia={() => setTabela('consultaOs')} rotuloConferencia="Consulta" tituloConferencia="Consulta de O.S." />
           )}
         </div>
       </div>
@@ -1893,6 +1967,24 @@ export default function BiAgendamentoServicos() {
         ) : <p className="text-[11px] text-slate-300">{carregando ? 'Carregando campanhas...' : 'Sem dados das campanhas.'}</p>
       ) : aba === ABA_AGENDAMENTOS ? (
         <>
+        {/* Modelos de visualização da aba (22/12/2026), logo abaixo das abas. */}
+        <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 w-fit">
+          {VISOES_AG.map(v => (
+            <button key={v} type="button" onClick={() => setVisaoAg(v)}
+              className={`px-3 py-1 rounded text-[11px] font-semibold transition-colors ${visaoAg === v ? 'bg-[#1a4d8f] text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+              {v}
+            </button>
+          ))}
+        </div>
+        {visaoAg === 'Por Cliente' ? (
+          <TabelaPorCliente lista={agendDoPeriodo} carregando={carregando} resumo={resumoAgendamentos} chave={chaveClienteAg}
+            colunasNumeros={COLUNAS_AG_NUMEROS} comCodigo rotuloUltimo="Último agendamento"
+            textoCarregando="Carregando agendamentos..." textoVazio="Nenhum agendamento no período." />
+        ) : visaoAg === 'Por Data Agendamento' ? (
+          <TabelaPorData inline linhas={porData(agendDoPeriodo, resumoAgendamentos, true)} total={resumoAgendamentos(agendDoPeriodo || [])}
+            vazio={carregando ? 'Carregando agendamentos...' : 'Nenhum agendamento no período.'} colunas={COLUNAS_AG_DATA} />
+        ) : (
+        <>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {gaugesAgend.map(g => <GaugeMeta key={g.label} {...g} />)}
         </div>
@@ -1918,7 +2010,27 @@ export default function BiAgendamentoServicos() {
           <CardConversao titulo="Conversão — Passivos" oses={osDosAgend(ehPassivo)} carregando={carregando} info={INFO.agConversaoPassivos} />
         </div>
         </>
+        )}
+        </>
       ) : aba === ABA_PASSAGENS ? (
+        <>
+        {/* Modelos de visualização da aba (22/12/2026), logo abaixo das abas. */}
+        <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 w-fit">
+          {VISOES_OS.map(v => (
+            <button key={v} type="button" onClick={() => setVisaoOs(v)}
+              className={`px-3 py-1 rounded text-[11px] font-semibold transition-colors ${visaoOs === v ? 'bg-[#1a4d8f] text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+              {v}
+            </button>
+          ))}
+        </div>
+        {visaoOs === 'Por Cliente' ? (
+          <TabelaPorCliente lista={osDoPeriodo} carregando={carregando} resumo={resumoPassagens} chave={chaveClienteOs}
+            colunasNumeros={COLUNAS_OS_NUMEROS} rotuloUltimo="Última O.S."
+            textoCarregando="Carregando O.S...." textoVazio="Nenhuma O.S. no período." />
+        ) : visaoOs === 'Por Data da O.S.' ? (
+          <TabelaPorData inline linhas={porData(osDoPeriodo, resumoPassagens, true)} total={resumoPassagens(osDoPeriodo || [])}
+            vazio={carregando ? 'Carregando O.S....' : 'Nenhuma O.S. no período.'} colunas={COLUNAS_OS_DATA} />
+        ) : (
         <>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {gaugesGeral.map(g => <GaugeMeta key={g.label} {...g} />)}
@@ -1949,6 +2061,8 @@ export default function BiAgendamentoServicos() {
           <CardConversao titulo="Conversão — Ativos" oses={osAtivas} carregando={carregando} info={INFO.conversaoAtivos} />
           <CardConversao titulo="Conversão — Passivos" oses={osPassivas} carregando={carregando} info={INFO.conversaoPassivos} />
         </div>
+        </>
+        )}
         </>
       ) : (
       <>
@@ -2004,41 +2118,6 @@ export default function BiAgendamentoServicos() {
       {metasAberto && <JanelaMetas padrao={metasPadrao} mensais={metasMes} anoInicial={Number(dataFim.slice(0, 4)) || new Date().getFullYear()} info={metasInfo} onSalvar={salvarMetas} onClose={() => setMetasAberto(false)} />}
       {tabela === 'consultaOs' && <ConsultaOs lista={consultaOsCampanha} carregando={carregando && !passagensOs} onClose={() => setTabela(null)} />}
       {tabela === 'consultaAgend' && <ConsultaAgendamentos lista={consultaAgend} carregando={carregando && !passagensOs} onClose={() => setTabela(null)} />}
-      {tabela === 'agendamentos' && (
-        <TabelaPorData titulo="Agendamentos por data do agendamento" linhas={porData(agendDoPeriodo, resumoAgendamentos, true)}
-          total={resumoAgendamentos(agendDoPeriodo || [])} vazio="Nenhum agendamento no período." onClose={() => setTabela(null)}
-          colunas={[
-            ['Data do agendamento', l => fmtData(l.data)],
-            ['Agendamentos', l => l.total],
-            ['Ativos', l => l.ativos],
-            ['Passivos', l => l.passivos],
-            ['Agendamentos comparecidos', l => l.virouOs],
-            ['Agendamentos a comparecer', l => l.aExecutar],
-            ['Agendamentos Não comparecidos (No-Show)', l => l.noShow],
-            ['Taxa de Agendamento', l => taxa(l.virouOs, l.total)],
-            ['Taxa de Agendamento Ativo', l => taxa(l.virouOsAtivo, l.ativos)],
-            ['Taxa de Agendamento Passivo', l => taxa(l.virouOsPassivo, l.passivos)],
-            ['Taxa de No-show', l => taxa(l.noShow, l.total)],
-            ['Faturamento Total', l => fmtBRL(l.faturamento)],
-            ['Ticket médio', l => (l.osGeradas ? fmtBRL(l.faturamento / l.osGeradas) : '—')],
-          ]} />
-      )}
-      {tabela === 'passagens' && (
-        <TabelaPorData titulo="Passagens por data de abertura" linhas={porData(osDoPeriodo, resumoPassagens, true)}
-          total={resumoPassagens(osDoPeriodo || [])} vazio="Nenhuma O.S. no período." onClose={() => setTabela(null)}
-          colunas={[
-            ['Data de abertura', l => fmtData(l.data)],
-            ['Quant. O.S.', l => l.passagens],
-            ['O.S. com agendamento', l => l.agendadas],
-            ['Agendamentos ativos', l => l.ativos],
-            ['Agendamentos passivos', l => l.passivos],
-            ['Taxa de Agendamento', l => taxa(l.agendadas, l.passagens)],
-            ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.agendadas)],
-            ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.agendadas)],
-            ['Faturamento Total (com agendamento)', l => fmtBRL(l.faturamento)],
-            ['Ticket médio (com agendamento)', l => (l.agendadas ? fmtBRL(l.faturamento / l.agendadas) : '—')],
-          ]} />
-      )}
 
       {alertaPendentes && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setAlertaPendentes(false)}>

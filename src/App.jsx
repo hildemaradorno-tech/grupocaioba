@@ -92,6 +92,7 @@ import { ProjetosFiltrosProvider } from './context/ProjetosFiltrosContext'
 import Fornecedores from './pages/Fornecedores'
 import KpiMatriz, { KPI_MATRIZ_PERMS } from './pages/kpi/KpiMatriz'
 import KpiMatrizManual from './pages/kpi/KpiMatrizManual'
+import KpiMatrizHonda from './pages/kpi/KpiMatrizHonda'
 import CalcVendaServico from './pages/calculadoras/CalcVendaServico'
 import Documentacoes from './pages/Documentacoes'
 import MonitorRailway from './pages/governanca/MonitorRailway'
@@ -362,6 +363,7 @@ export default function App() {
           { path: '/kpi/matriz', element: <KpiMatriz />, menuPath: KPI_MATRIZ_PERMS },
           // Manual de operação da Matriz (23/11/2026): livre para todos (manuais não entram no grupo de acesso).
           { path: '/kpi/matriz/manual', element: <KpiMatrizManual /> },
+          { path: '/kpi/matriz-honda', element: <KpiMatrizHonda />, menuPath: 'kpi/matriz-honda' },
           { path: '/frota', element: <ControleFrota />, menuPath: 'frota' },
           { path: '/armazenamento-veiculos', element: <ControleArmazenamento />, menuPath: 'armazenamento-veiculos' },
           { path: '/armazenamento-veiculos/manual', element: <ArmazenamentoManual /> }, // manual livre (não entra no grupo de acesso)

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Plus, Search, Loader2 } from 'lucide-react'
 import { apiService } from '../../services/api'
 import { INPUT, LABEL, ModalForm } from '../controladoria/ControladoriaNav'
+import { casaConta } from './buscaConta'
 
 // Gestão › Orçamentos › Incluir Conta: escolhe empresa, conta analítica do Plano de Contas, Centro de Resultado (PARA)
 // e os valores dos meses do ano. Só grava com pelo menos um mês preenchido (linha sem valor não fica no banco).
@@ -43,7 +44,7 @@ export default function IncluirContaOrcamentoModal({ empresas, empresaInicial, a
 
   const contasFiltradas = useMemo(() => {
     const t = busca.trim().toLowerCase()
-    const lista = t ? contas.filter(c => c.codigo.toLowerCase().includes(t) || c.descricao.toLowerCase().includes(t)) : contas
+    const lista = t ? contas.filter(c => casaConta(t, c.codigo, c.descricao)) : contas // código com ou sem pontos, ou texto
     // Contas de DRE primeiro (é o que se orça), depois em ordem de código.
     return [...lista].sort((a, b) => ((b.demonstrativo === 'DRE') - (a.demonstrativo === 'DRE')) || a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true })).slice(0, 200)
   }, [contas, busca])

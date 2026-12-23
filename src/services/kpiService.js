@@ -199,6 +199,40 @@ export async function fetchPessoasPorEmpresa(year) {
   }
 }
 
+// ── Matriz de KPIs - Honda (22/12/2026) ───────────────────────────────────────
+// empresas: 'CAMPO GRANDE,BARRETOS' (vazio = as duas). Sem cache local: a tela recarrega ao trocar o filtro.
+export async function fetchHondaBloco3Servicos({ year, empresas, consultor, mecanico, incluirHoje, grupo } = {}) {
+  const qs = new URLSearchParams({ year: String(year) })
+  if (grupo) qs.set('grupo', grupo)
+  if (empresas) qs.set('empresas', empresas)
+  if (consultor) qs.set('consultor', consultor)
+  if (mecanico) qs.set('mecanico', mecanico)
+  if (incluirHoje) qs.set('incluirHoje', '1')
+  return fetchWithTimeout(`${BASE}/honda/bloco3-servicos?${qs}`)
+}
+// Atualizar da Honda (só Caiobá Motos): dispara por trás e a tela acompanha pelo status.
+export async function getStatusSincronizacaoHonda() {
+  try { return await fetchWithTimeout(`${BASE}/honda/sync/status`, 15_000) } catch { return null }
+}
+export async function iniciarSincronizacaoHonda(usuarioEmail) {
+  const res = await fetch(`${BASE}/honda/sync/executar`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario_email: usuarioEmail || null }),
+  })
+  if (!res.ok && res.status !== 409) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.message || `HTTP ${res.status}`)
+  }
+}
+export async function fetchHondaPessoas(year, empresas) {
+  try {
+    const qs = new URLSearchParams({ year: String(year) })
+    if (empresas) qs.set('empresas', empresas)
+    return await fetchWithTimeout(`${BASE}/honda/pessoas?${qs}`, 60_000)
+  } catch {
+    return { consultores: [], mecanicos: [] }
+  }
+}
+
 export async function fetchConsultoresServicos(year, empresa) {
   try {
     const emp = empresa && empresa !== 'todas' ? `&empresa=${encodeURIComponent(empresa)}` : ''

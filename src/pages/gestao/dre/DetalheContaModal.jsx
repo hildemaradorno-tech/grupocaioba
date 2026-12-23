@@ -12,6 +12,8 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
   const [lancs, setLancs] = useState(null)
   const [erro, setErro] = useState(null)
   const [busca, setBusca] = useState('')
+  // centroVisualId: um id, '__sem' ou uma lista deles (seletor de vários centros da DRE 2.0).
+  const centrosSel = Array.isArray(centroVisualId) ? centroVisualId : (centroVisualId ? [centroVisualId] : [])
 
   // Botões mês a mês do período; abre no mês anterior ao atual (ou no último mês do período, se ele não estiver dentro).
   const meses = useMemo(() => {
@@ -40,9 +42,9 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
     const t = busca.trim().toLowerCase()
     return lancs.filter(l =>
       (!centrosPermitidos || centrosPermitidos.has(centroDoLancamento(l))) &&
-      (!centroVisualId || centroDoLancamento(l) === (centroVisualId === '__sem' ? null : centroVisualId)) &&
+      (!centrosSel.length || centrosSel.some(c => centroDoLancamento(l) === (c === '__sem' ? null : c))) &&
       (!t || `${l.historico} ${l.documento} ${l.lancamento}`.toLowerCase().includes(t)))
-  }, [lancs, busca, centroVisualId, centroDoLancamento, centrosPermitidos])
+  }, [lancs, busca, centrosSel.join(','), centroDoLancamento, centrosPermitidos]) // eslint-disable-line react-hooks/exhaustive-deps
   const total = visiveis.reduce((s, l) => s + l.saldo, 0)
 
   return (
@@ -53,7 +55,7 @@ export default function DetalheContaModal({ conta, empresaIds, de, ate, centroVi
             <div className="p-2 bg-sky-100 rounded-lg"><FileSearch className="h-5 w-5 text-sky-600" /></div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Detalhe da conta — {conta.codigo} - {conta.descricao}</h2>
-              <p className="text-[11px] text-slate-500">Lançamentos do Livro Razão de {mesSel.split('-').reverse().join('/')}{centroVisualId ? ` · ${rotuloCentro(centroVisualId)}` : ''}</p>
+              <p className="text-[11px] text-slate-500">Lançamentos do Livro Razão de {mesSel.split('-').reverse().join('/')}{centrosSel.length ? ` · ${centrosSel.map(rotuloCentro).join(', ')}` : ''}</p>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>

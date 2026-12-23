@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { Plus, Minus, FileSearch } from 'lucide-react'
+import { Plus, Minus, FileSearch, Calculator, X } from 'lucide-react'
 import { av, ah } from './motorDre'
 
 // Matriz da DRE no formato do Power BI: Ano › Mês › (medidas) por coluna; Conta Gerencial › (Centro) › Conta Sintética ›
@@ -9,7 +9,87 @@ const fmtR = (v) => v == null ? '' : (v < 0 ? '-' : '') + 'R$ ' + Math.abs(v).to
 const fmtP = (v) => v == null || !Number.isFinite(v) ? '' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
 const NOME_MEDIDA = { R: 'Realizado', O: 'Orçado' }
 
-export default function MatrizDre({ titulo, matriz, medidas, analise, onDetalhe }) {
+// Calculadora da linha % ABSORÇÃO DO PÓS-VENDAS: mostra de onde vêm os números (por centro de Pós-Venda e despesas).
+function MemoriaAbsorcao({ no, medidas, meses, rotuloCentro, onClose }) {
+  const [k, setK] = useState('TOTAL')
+  const m = no.memoria
+  const rot = (c) => c === '__sem' ? '(Sem centro de resultado)' : (rotuloCentro ? rotuloCentro(c) : c)
+  const ordenar = (mapa) => Object.keys(mapa).sort((a, b) => rot(a).localeCompare(rot(b), 'pt-BR'))
+  const centrosBruto = ordenar(m.brutoCentro), centrosDesp = ordenar(m.despCentro)
+  const rotK = (x) => x === 'TOTAL' ? 'Total do período' : `${MESES[Number(x.slice(5, 7)) - 1]}/${x.slice(0, 4)}`
+  const TD = 'px-3 py-1.5 text-right whitespace-nowrap'
+  return (
+    <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
+      <div className="bg-white rounded-xl border border-slate-200 w-[640px] max-w-[96vw] max-h-[90vh] shadow-2xl overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-amber-100 rounded-lg"><Calculator className="h-5 w-5 text-amber-600" /></div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Memória de cálculo — % Absorção do Pós-Vendas</h2>
+              <p className="text-[11px] text-slate-500">Quanto o pós-venda cobre das despesas gerais: Resultado Bruto do Pós-Venda ÷ ( - ) Despesas da loja</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-4 space-y-3 overflow-auto">
+          <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+            Período
+            <select value={k} onChange={e => setK(e.target.value)} className="text-xs px-2 py-1 rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+              <option value="TOTAL">Total do período</option>
+              {meses.map(x => <option key={x} value={x}>{rotK(x)}</option>)}
+            </select>
+          </label>
+          <table className="w-full text-[11px] border-collapse">
+            <thead>
+              <tr className="bg-slate-700 text-white">
+                <th className="px-3 py-1.5 text-left font-semibold">Item</th>
+                {medidas.map(t => <th key={t} className="px-3 py-1.5 text-right font-semibold">{NOME_MEDIDA[t]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="bg-slate-50"><td colSpan={1 + medidas.length} className="px-3 py-1 font-bold text-slate-700">Resultado Bruto dos centros de Pós-Venda</td></tr>
+              {centrosBruto.length === 0 && <tr><td colSpan={1 + medidas.length} className="px-3 py-1.5 text-slate-400">Nenhum valor de centro de Pós-Venda no período.</td></tr>}
+              {centrosBruto.map(c => (
+                <tr key={c} className="border-b border-slate-100">
+                  <td className="px-3 py-1.5 pl-6 text-slate-700">{rot(c)}</td>
+                  {medidas.map(t => <td key={t} className={TD}>{fmtR(m.brutoCentro[c][t]?.[k] || 0)}</td>)}
+                </tr>
+              ))}
+              <tr className="border-b border-slate-200 font-semibold">
+                <td className="px-3 py-1.5">(A) = Resultado Bruto do Pós-Venda</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(m.brutoPV[t]?.[k] || 0)}</td>)}
+              </tr>
+              <tr className="bg-slate-50"><td colSpan={1 + medidas.length} className="px-3 py-1 font-bold text-slate-700">( - ) Despesas gerais da loja, por centro de resultado</td></tr>
+              {centrosDesp.length === 0 && <tr><td colSpan={1 + medidas.length} className="px-3 py-1.5 text-slate-400">Nenhuma despesa no período.</td></tr>}
+              {centrosDesp.map(c => (
+                <tr key={c} className="border-b border-slate-100">
+                  <td className="px-3 py-1.5 pl-6 text-slate-700">{rot(c)}</td>
+                  {medidas.map(t => <td key={t} className={TD}>{fmtR(m.despCentro[c][t]?.[k] || 0)}</td>)}
+                </tr>
+              ))}
+              <tr className="border-b border-slate-200 font-semibold">
+                <td className="px-3 py-1.5">(B) = ( - ) Despesas gerais da loja</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(m.despLoja[t]?.[k] || 0)}</td>)}
+              </tr>
+              <tr className="bg-amber-50 font-bold text-slate-900">
+                <td className="px-3 py-1.5">% Absorção = A ÷ |B|</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtP(no.v[t]?.[k])}</td>)}
+              </tr>
+            </tbody>
+          </table>
+          <p className="text-[10px] text-slate-500 leading-snug">
+            Resultado Bruto = Receita Bruta − Deduções − Impostos − Custos (até a linha "( = ) RESULTADO BRUTO") dos centros Peças Balcão,
+            Peças Oficina, MO Oficina, Funilaria e Pintura, Operação Ribas e Pós Vendas. Despesas = linha "( - ) Despesas" (grupo 10)
+            de todos os centros da loja. Segue as empresas e os filtros escolhidos na tela.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function MatrizDre({ titulo, matriz, medidas, analise, onDetalhe, rotuloCentro }) {
+  const [memoria, setMemoria] = useState(null) // nó com memória de cálculo aberto na calculadora
   const [abertos, setAbertos] = useState(() => new Set())
   const alternar = (k) => setAbertos(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n })
   const colunasMes = [...matriz.meses, 'TOTAL']
@@ -83,6 +163,10 @@ export default function MatrizDre({ titulo, matriz, medidas, analise, onDetalhe 
                         </button>
                       ) : <span className="w-3" />}
                       <span className={destaque ? 'font-bold' : nivelDre ? 'font-semibold' : 'font-normal'}>{no.rotulo}</span>
+                      {no.memoria && (
+                        <button type="button" onClick={() => setMemoria(no)} title="Calculadora: de onde vêm os valores"
+                          className="ml-1 text-amber-600 hover:text-amber-800"><Calculator className="h-3 w-3" /></button>
+                      )}
                       {no.tipo === 'anal' && onDetalhe && medidas.includes('R') && (
                         <button type="button" onClick={() => onDetalhe(no)} title="Detalhe da conta (lançamentos do Razão)"
                           className="ml-1 text-sky-500 hover:text-sky-700"><FileSearch className="h-3 w-3" /></button>
@@ -107,6 +191,7 @@ export default function MatrizDre({ titulo, matriz, medidas, analise, onDetalhe 
           </tbody>
         </table>
       </div>
+      {memoria && <MemoriaAbsorcao no={memoria} medidas={medidas} meses={matriz.meses} rotuloCentro={rotuloCentro} onClose={() => setMemoria(null)} />}
     </div>
   )
 }

@@ -813,6 +813,13 @@ export const ACOES_POR_MENU = [
     ],
   },
   {
+    // Matriz de KPIs - Honda (22/12/2026)
+    menuPath: 'kpi/matriz-honda',
+    acoes: [
+      { value: 'editar', label: 'Editar Peso e Meta Manual' },
+    ],
+  },
+  {
     menuPath: 'kpi/bloco3-pecas',
     acoes: [
       { value: 'editar', label: 'Editar Peso' },

@@ -83,7 +83,7 @@ function montarOs(linhas, linhasPecas) {
     }
     porChave.set(chave, {
       empresa, numero, data, situacao, tipos: tipo ? [tipo] : [], chassi: txt(l.chassi).toUpperCase(),
-      consultor: txt(l.pessoaconsultor), agendador: '', servico: 0, produto: 0, desconto: 0, total,
+      cliente: txt(l.pessoa), consultor: txt(l.pessoaconsultor), agendador: '', servico: 0, produto: 0, desconto: 0, total,
       tipo_agendamento: '', fonte_tipo_agendamento: '', origem: FONTE_MICROWORK,
     })
   }

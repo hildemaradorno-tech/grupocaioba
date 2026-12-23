@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { X, FileSpreadsheet, FileText, Loader2 } from 'lucide-react'
 import { apiService } from '../../../services/api'
-import { prepararCadastros, montarFatos, listarMeses } from './motorDre'
+import { prepararCadastros, montarFatos, listarMeses, CENTROS_POS_VENDA } from './motorDre'
 import AnaliseResultado from './AnaliseResultado'
 
 // DRE › engrenagem › Exportar. Três modelos:
@@ -80,8 +80,59 @@ export default function ExportarExcelModal({ modelo = 'orcamentaria', empresaIds
     ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: cab.length - 1 } }) }
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, comOrcado ? 'DRE Orçamentária' : 'DRE Gerencial')
+    XLSX.utils.book_append_sheet(wb, abaAbsorcao(XLSX, fatos, comOrcado, r2), 'Absorção Pós-Vendas')
     const per = de === ate ? de : `${de}_a_${ate}`
     XLSX.writeFile(wb, `${comOrcado ? 'DRE Orcamentaria' : 'DRE Gerencial'} - ${per}.xlsx`, { compression: true })
+  }
+
+  // Aba "Absorção Pós-Vendas" (22/12/2026) — mesma conta da linha % ABSORÇÃO DO PÓS-VENDAS da tela:
+  // quanto o pós-venda cobre das despesas gerais = Resultado Bruto dos centros de Pós-Venda (grupos 1 a 8)
+  // ÷ |( - ) Despesas (grupo 10) da loja, todos os centros|. Por empresa × mês,
+  // total do período por empresa e, com mais de uma empresa, o consolidado.
+  const abaAbsorcao = (XLSX, fatos, comOrcado, r2) => {
+    const pv = new Set(Object.values(visualPorId || {}).filter(v => CENTROS_POS_VENDA.includes(v.codigo)).map(v => v.id))
+    const medidas = comOrcado ? ['O', 'R'] : ['R']
+    const acc = new Map() // empresa|mes → { O:{pv,desp}, R:{pv,desp} }
+    const pegar = (k) => { if (!acc.has(k)) acc.set(k, { O: { pv: 0, desp: 0 }, R: { pv: 0, desp: 0 } }); return acc.get(k) }
+    for (const f of fatos) {
+      if (f.mes < de || f.mes > ate || !medidas.includes(f.t) || f.dre?.tipo !== 'A') continue
+      const ehPv = f.dre.codigo_grupo <= 8 && f.centro && pv.has(f.centro) // resultado bruto só do Pós-Venda
+      const ehDesp = f.dre.codigo_grupo === 10 // despesas gerais (todos os centros)
+      if (!ehPv && !ehDesp) continue
+      for (const k of [f.empresa_id + '|' + f.mes, f.empresa_id + '|TOTAL', '__todas|' + f.mes, '__todas|TOTAL']) {
+        const a = pegar(k)[f.t]
+        if (ehPv) a.pv += f.valor; else a.desp += f.valor
+      }
+    }
+    const pct = (a) => a.desp ? a.pv / Math.abs(a.desp) : null
+    const empresasIds = [...new Set([...acc.keys()].map(k => k.split('|')[0]).filter(e => e !== '__todas'))]
+      .sort((a, b) => nomeEmpresa(a).localeCompare(nomeEmpresa(b), 'pt-BR'))
+    const meses = listarMeses(de, ate)
+    const blocos = [...empresasIds, ...(empresasIds.length > 1 ? ['__todas'] : [])]
+    const cab = ['Empresa', 'Ano', 'Mês', ...medidas.flatMap(t => {
+      const n = t === 'O' ? 'Orçado' : 'Realizado'
+      return [`Resultado Bruto Pós-Venda (${n})`, `( - ) Despesas gerais (${n})`, `% Absorção (${n})`]
+    })]
+    const aoa = [cab]
+    for (const e of blocos) {
+      const nome = e === '__todas' ? 'CONSOLIDADO' : nomeEmpresa(e)
+      for (const k of [...meses, 'TOTAL']) {
+        const a = acc.get(e + '|' + k)
+        if (!a && k !== 'TOTAL') continue
+        const v = a || { O: { pv: 0, desp: 0 }, R: { pv: 0, desp: 0 } }
+        aoa.push([nome, k === 'TOTAL' ? '' : Number(k.slice(0, 4)), k === 'TOTAL' ? 'Total do período' : MESES[Number(k.slice(5, 7)) - 1],
+          ...medidas.flatMap(t => [r2(v[t].pv), r2(v[t].desp), pct(v[t])])])
+      }
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa)
+    for (let r = 1; r < aoa.length; r++) medidas.forEach((_, i) => {
+      for (const [c, z] of [[3 + i * 3, '#,##0.00;[Red]-#,##0.00'], [4 + i * 3, '#,##0.00;[Red]-#,##0.00'], [5 + i * 3, '0.00%']]) {
+        const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel) cel.z = z
+      }
+    })
+    ws['!cols'] = [30, 6, 16, ...medidas.flatMap(() => [24, 20, 16])].map(w => ({ wch: w }))
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: cab.length - 1 } }) }
+    return ws
   }
 
   // PDF da Análise: a aba é montada fora da tela (largura fixa) e cada seção vira imagem numa página A4 deitada.
@@ -186,7 +237,7 @@ export default function ExportarExcelModal({ modelo = 'orcamentaria', empresaIds
             Empresas: as selecionadas no topo da DRE.{' '}
             {cfg.pdf
               ? 'O PDF traz todas as seções da aba Análise de Resultado; os "últimos 3 meses" são os 3 últimos do período escolhido.'
-              : 'Uma linha por empresa, mês, centro de resultado e conta analítica, com Cód. Grupo DRE, Linha da DRE, Conta Sintética e Conta Analítica.'}
+              : 'Uma linha por empresa, mês, centro de resultado e conta analítica, com Cód. Grupo DRE, Linha da DRE, Conta Sintética e Conta Analítica. A aba "Absorção Pós-Vendas" traz a % de absorção por empresa e mês.'}
           </p>
           {info && <p className="text-[11px] text-slate-600 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {info}</p>}
           {erro && <p className="text-[11px] text-red-600">{erro}</p>}

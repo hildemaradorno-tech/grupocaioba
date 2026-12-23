@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { nomeIndicador } from '../../utils/kpiNomes'
+import { useResponsavelQuadro } from '../../components/kpi/useResponsavelQuadro'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
 import { createPortal } from 'react-dom'
 import { Wrench, X, ChevronDown, Pencil } from 'lucide-react'
@@ -9,7 +11,7 @@ import { useKpiData } from '../../hooks/useKpiData'
 import { fetchBloco3Servicos, salvarPeso, salvarMetaManual, fetchConsultoresServicos, fetchMecanicos } from '../../services/kpiService'
 import { useKpiYear } from '../../context/KpiYearContext'
 import { useAuth } from '../../context/AuthContext'
-import { PosVendaQuadros } from './KpiBloco3PosVenda'
+import { PosVendaQuadros, CASA_DO_GERENTE } from './KpiBloco3PosVenda'
 import { useExpandirQuadro } from '../../components/kpi/useExpandirQuadro'
 import OrigemIndicador from '../../components/kpi/OrigemIndicador'
 import AvisoCarregando from '../../components/kpi/AvisoCarregando'
@@ -98,7 +100,7 @@ function badgeClass(val) {
 // um simples position:absolute ficaria cortado ali dentro.
 // alertaVazio: sem seleção, o texto do placeholder fica em vermelho (ex.: "Selecione a empresa…").
 // opcaoTodos: texto de uma 1ª opção da lista que volta ao total (ex.: "Todas as empresas" nos Setores).
-function PessoaSelector({ lista, selecionado, onSelecionar, onLimpar, placeholderTodos, placeholderBusca, vazioMsg, alertaVazio = false, opcaoTodos = null }) {
+export function PessoaSelector({ lista, selecionado, onSelecionar, onLimpar, placeholderTodos, placeholderBusca, vazioMsg, alertaVazio = false, opcaoTodos = null }) {
   const [aberto, setAberto] = useState(false)
   const [busca, setBusca] = useState('')
   const [pos, setPos] = useState(null)
@@ -211,6 +213,8 @@ const metaDeOutraTela = (tituloGerente, indicador) => (tituloGerente === 'CONSUL
   || (tituloGerente === 'SETOR DE MECÂNICA' && indicador === 'Eficácia da Oficina')
   || (tituloGerente === 'CHEFE DE OFICINA' && ['Eficácia da Oficina', 'Eficácia %'].includes(indicador))
   || (tituloGerente === 'MECÂNICO SÊNIOR LÍDER' && indicador === 'Eficácia da Oficina')
+  // Matriz Honda › GERENTE PÓS-VENDAS (22/12/2026): Eficácia e Produtividade com meta das Regras de Cores, sem lápis (como a DAF).
+  || (tituloGerente === 'GERENTE PÓS-VENDAS' && ['Eficácia da Oficina', 'Produtividade da Oficina'].includes(indicador))
   || (tituloGerente === 'MECÂNICO' && ['Eficácia da Oficina', 'Eficácia %', 'Produtividade da Oficina', 'Eficiência %'].includes(indicador))
 
 
@@ -335,7 +339,13 @@ function PreencherMesesButton({ onAplicar, metrica = '%' }) {
 
 // ocultarValores: quadro com seletor de funcionário (Consultor/Mecânico) sem ninguém selecionado —
 // os valores só aparecem depois de escolher o nome.
-function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, onSalvarMetaManual, onSalvarMetasVarios, somenteLeitura = false, pessoaSelector, empresaLink = null, ocultarValores = false, msgOcultar = 'Selecione um funcionário para ver os valores', icon: Icon }) {
+export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, onSalvarMetaManual, onSalvarMetasVarios, somenteLeitura = false, pessoaSelector, empresaLink = null, ocultarValores = false, msgOcultar = 'Selecione um funcionário para ver os valores', icon: Icon, orNaMeta = false, matriz = 'daf', casasResponsavel = null }) {
+  // Nome do responsável ao lado do cargo (quadros sem seletor de funcionário). DAF: empresas do cabeçalho; Honda: as dela.
+  const dafResp = useEmpresasDaf()
+  const responsavel = useResponsavelQuadro(quadro.tituloGerente, matriz, casasResponsavel ?? dafResp.efetivas)
+  // orNaMeta (22/12/2026, só a Matriz Honda): sem a coluna "Or."; o sinal (> ou <) vai dentro da célula da Meta
+  // como ≥ / ≤ (ex.: "≥ R$ 734.154" — igual à meta já atinge 100%). A DAF não passa a prop e continua com a coluna.
+  const sinalMeta = (row, meta) => (orNaMeta && meta != null ? <span className="mr-1 font-bold text-slate-500">{row.orientacao === '<' ? '≤' : row.orientacao === '>' ? '≥' : row.orientacao}</span> : null)
   const headerCls  = COR_HEADER[quadro.cor]    ?? COR_HEADER.blue
   const subheadCls = COR_SUBHEADER[quadro.cor] ?? COR_SUBHEADER.blue
 
@@ -351,6 +361,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
       <div className={`px-5 py-3 flex items-center gap-2 ${headerCls}`}>
         <Icon className="h-4 w-4 opacity-80" />
         <span className="text-sm font-bold tracking-wide">{quadro.tituloGerente}</span>
+        {responsavel && <span className="text-xs font-semibold opacity-90">· {responsavel}</span>}
         {ex.botao}
       </div>
 
@@ -360,7 +371,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
             <tr className={`border-b ${subheadCls}`}>
               <th className="text-center px-3 py-2.5 font-medium text-slate-500 w-8">#</th>
               <th className="text-left px-4 py-2.5 font-medium text-slate-600 sticky left-0 bg-inherit min-w-[240px]">Indicador (KPI)</th>
-              <th className="text-center px-2 py-2.5 font-medium text-slate-500">Or.</th>
+              {!orNaMeta && <th className="text-center px-2 py-2.5 font-medium text-slate-500">Or.</th>}
               <th className="text-center px-3 py-2.5 font-medium text-slate-500">Peso</th>
               {activePeriods.map(p => (
                 <th key={p} colSpan={4} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
@@ -374,7 +385,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                 {pessoaSelector}
                 {ocultarValores && msgOcultar && <span className="block mt-0.5 text-[10px] font-normal text-amber-600">{msgOcultar}</span>}
               </th>
-              <th />
+              {!orNaMeta && <th />}
               <th className="px-2 py-1" />
               {activePeriods.map(p => (
                 <React.Fragment key={p}>
@@ -392,13 +403,13 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                 {/* Posição na lista (o id fica interno: pesos e metas gravados por ele). */}
                 <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{pos + 1}</td>
                 <td className="px-4 py-2.5 font-medium text-slate-700 sticky left-0 bg-white">
-                  {row.indicador}
+                  {nomeIndicador(row.indicador, quadro.tituloGerente, matriz)}
                   <OrigemIndicador indicador={row.indicador} quadro={quadro.tituloGerente} empresa={empresaLink} />
                   {!somenteLeitura && INDICADORES_META_MANUAL.has(row.indicador) && !metaDeOutraTela(quadro.tituloGerente, row.indicador) && (
                     <PreencherMesesButton metrica={row.metrica} onAplicar={(meses, valor) => onSalvarMetasVarios(quadro.tituloGerente, row.id, meses, valor)} />
                   )}
                 </td>
-                <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>
+                {!orNaMeta && <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>}
                 <td className="px-3 py-2.5 text-center text-slate-500">
                   {somenteLeitura ? (row.pesoObj ? `${Math.round(row.pesoObj * 100)}%` : '—') : <PesoInput value={row.pesoObj} maxPermitido={100 - (totalPeso - Math.round((row.pesoObj ?? 0) * 100))} onSave={peso => onSalvarPeso(quadro.tituloGerente, row.id, peso)} />}
                 </td>
@@ -416,7 +427,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                     return (
                       <React.Fragment key={p}>
                         <td className="px-2 py-2.5 text-center text-slate-300 border-l border-slate-100">
-                          {metaDigitada ? <span className="text-slate-600">{fmtNum(d.meta, row.metrica)}</span> : '—'}
+                          {metaDigitada ? <span className="text-slate-600">{sinalMeta(row, d.meta)}{fmtNum(d.meta, row.metrica)}</span> : '—'}
                         </td>
                         <td className="px-2 py-2.5 text-center text-slate-300">—</td>
                         <td className="px-2 py-2.5 text-center text-slate-300">—</td>
@@ -427,7 +438,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                   return (
                     <React.Fragment key={p}>
                       <td className="px-2 py-2.5 text-center text-slate-600 border-l border-slate-100">
-                        {fmtNum(d.meta, row.metrica)}
+                        {sinalMeta(row, d.meta)}{fmtNum(d.meta, row.metrica)}
                       </td>
                       <td className="px-2 py-2.5 text-center text-slate-600">{fmtNum(d.realizado, row.metrica)}</td>
                       <td className="px-2 py-2.5 text-center">
@@ -446,7 +457,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
             <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-700">
               <td className="text-center px-3 py-2" />
               <td className="px-4 py-2 sticky left-0 bg-slate-50">Total</td>
-              <td className="text-center px-2 py-2" />
+              {!orNaMeta && <td className="text-center px-2 py-2" />}
               <td className="text-center px-3 py-2"><TotalPeso total={totalPeso} /></td>
               {activePeriods.map(p => {
                 const contribs = quadro.kpis.map(row => {
@@ -509,7 +520,9 @@ const SEM_LISTA = async () => []
 // seletorMatriz (23/11/2026): na Matriz de KPIs os quadros por empresa seguem o seletor de empresas DAF do cabeçalho
 // (Todas, uma ou várias — várias = valores somados no backend) e não têm seletor próprio. Fora da Matriz
 // (pop-up da Campanha) continua o seletor de uma empresa em cada quadro.
-function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = false, apenas = null, grupo = null, pessoasPermitidas = null, empresaOficinaInicial = null, seletorMatriz = false }) {
+// slotPessoa (22/12/2026, Matriz DAF › Bloco 3): lugar (ao lado do seletor "Indicadores de") onde vai o seletor de
+// funcionário do Consultor / Mecânico — modelo da Matriz Honda. Sem ele (pop-up da Campanha), fica dentro do quadro.
+function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = false, apenas = null, grupo = null, pessoasPermitidas = null, empresaOficinaInicial = null, seletorMatriz = false, slotPessoa = null }) {
   const permitidos = pessoasPermitidas ? new Set(pessoasPermitidas.map(normNomePessoa)) : null
   // Empresas do grupo de acesso: os seletores de empresa só listam as liberadas; "Todas as empresas" e os
   // quadros que somam todas as lojas (Funilaria = Campo Grande, Agendamento) só para quem tem as 4 liberadas.
@@ -673,7 +686,7 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
                 <span className="text-[11px] font-medium text-slate-500">
                   {ehFunilaria ? rotuloEmpresa(EMPRESA_FUNILARIA) : ehChefeOficina ? casasChefe.map(rotuloEmpresa).join(' + ') : daf.todas ? 'Todas as empresas' : daf.efetivas.map(rotuloEmpresa).join(' + ')}
                 </span>
-              ) : filtro && (
+              ) : filtro && (() => { const seletor = (
                 <PessoaSelector
                   lista={ehPorEmpresa ? filtro.lista : (() => {
                     const daEmpresa = ehConsultor ? listaConsultores : ehMecanico ? listaMecanicos : filtro.lista
@@ -688,7 +701,19 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
                   placeholderBusca={ehConsultor ? 'Buscar consultor...' : ehMecanico ? 'Buscar mecânico...' : 'Buscar empresa...'}
                   vazioMsg={ehConsultor ? 'Nenhum consultor encontrado.' : ehMecanico ? 'Nenhum mecânico encontrado.' : 'Nenhuma empresa encontrada.'}
                 />
-              )}
+              )
+              // Consultor / Mecânico na Matriz: o seletor vai para o lado do "Indicadores de"; no quadro, só quem é.
+              if (slotPessoa && (ehConsultor || ehMecanico)) {
+                return (
+                  <>
+                    {createPortal(seletor, slotPessoa)}
+                    {/* Sem aviso aqui (22/12/2026): o seletor acima já mostra "Selecione um funcionário…". */}
+                    {filtro.aplicado && <span className="text-[11px] font-medium text-slate-500">{filtro.aplicado}</span>}
+                  </>
+                )
+              }
+              return seletor
+              })()}
             />
           )
         })}
@@ -705,6 +730,18 @@ const ABAS_SERVICOS = [
   { key: 'equipe',   label: 'Individual', quadros: [QUADRO_CONSULTOR, QUADRO_MECANICO, QUADRO_CHEFE_OFICINA, QUADRO_MEC_LIDER] },
 ]
 
+// Seletor "Indicadores de" (22/12/2026, modelo da Matriz Honda): cada quadro do bloco — todos os gerentes, todos os
+// setores e os individuais — um por vez. Os de uma empresa só aparecem com ela marcada no cabeçalho.
+const QUADROS_GERENTES = ['GERENTE GERAL PÓS-VENDAS', 'GERENTE DE SERVIÇO - CAMPO GRANDE', 'GERENTE FILIAL - DOURADOS',
+  'GERENTE FILIAL - TRÊS LAGOAS', 'GERENTE FILIAL - CHAPADÃO DO SUL', 'GERENTE DE PROCESSOS E QUALIDADE']
+const GRUPOS_SELETOR = [
+  { key: 'gerentes', label: 'Gerentes', quadros: QUADROS_GERENTES },
+  ...ABAS_SERVICOS.filter(a => a.quadros),
+]
+const rotuloBase = (t) => t.toLowerCase().replace(/(^|[\s\-/(])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/ (De|Da|Do|Dos|Das|E) /g, (m) => m.toLowerCase())
+// Nomes no seletor com 'de' (22/12/2026, pedido do usuário) — só o texto exibido; o título do quadro (pesos/metas) não muda.
+const rotuloQuadro = (t) => rotuloBase(t).replace(/^Gerente Geral Pós-Vendas$/, 'Gerente Geral de Pós-Vendas').replace(/^Gerente Filial /, 'Gerente de Filial ').replace(/^Setor (?!de )/, 'Setor de ').replace(/^Consultor de Plano de Manutenção$/, 'Setor de Venda de Planos de Manutenção')
+
 export default function KpiBloco3Servicos({ periodState: periodoMatriz = null }) {
   // Na Matriz de KPIs o seletor de Visão/Meses fica no topo (acima das abas) e chega por prop.
   const periodoProprio = usePeriodSelector('kpi-matriz')
@@ -713,8 +750,22 @@ export default function KpiBloco3Servicos({ periodState: periodoMatriz = null })
   const { year } = useKpiYear()
   const { hasActionOrDefault } = useAuth()
   const canEdit = hasActionOrDefault('kpi/bloco3-servicos', 'editar')
-  const [abaKey, setAbaKey] = useState('gerentes')
-  const aba = ABAS_SERVICOS.find(a => a.key === abaKey) ?? ABAS_SERVICOS[0]
+  // Quadro escolhido lembrado enquanto a aba do navegador estiver aberta (regra das Matrizes, 22/12/2026).
+  const daf = useEmpresasDaf()
+  const disponivel = (t) => (CASA_DO_GERENTE[t] ? daf.efetivas.includes(CASA_DO_GERENTE[t]) : quadroNaEmpresa(t, daf.efetivas))
+  const grupos = GRUPOS_SELETOR.map(g => ({ ...g, quadros: g.quadros.filter(disponivel) })).filter(g => g.quadros.length)
+  const todos = grupos.flatMap(g => g.quadros)
+  const CHAVE_QUADRO = 'kpi-matriz-bloco3-servicos-quadro'
+  const [quadroSel, setQuadroEstado] = useState(() => {
+    try { const v = sessionStorage.getItem(CHAVE_QUADRO); if (v) return v } catch { /* sem sessionStorage */ }
+    return QUADROS_GERENTES[0]
+  })
+  const setQuadroSel = (v) => { setQuadroEstado(v); try { sessionStorage.setItem(CHAVE_QUADRO, v) } catch { /* sem sessionStorage */ } }
+  // Quadro que não existe nas empresas marcadas: mostra o primeiro disponível.
+  const quadroAtual = todos.includes(quadroSel) ? quadroSel : todos[0]
+  const ehGerente = QUADROS_GERENTES.includes(quadroAtual)
+  const grupoDoQuadro = GRUPOS_SELETOR.find(g => g.quadros.includes(quadroAtual))
+  const [slotPessoa, setSlotPessoa] = useState(null) // ao lado do "Indicadores de" (seletor de funcionário)
 
   return (
     <div className="px-6 pb-6 pt-3 space-y-5">
@@ -726,31 +777,29 @@ export default function KpiBloco3Servicos({ periodState: periodoMatriz = null })
 
       {!periodoMatriz && <PeriodSelector state={periodState} inlineTrimestral hideLegend modes={MODES_COM_SEMANAL} />}
 
-      {/* Sub-abas em destaque: fundo azul na ativa, cinza-azulado nas outras (diferente das abas da Matriz). */}
-      {/* Legenda de cores na linha das sub-abas, à direita — padrão das abas da Matriz (25/11/2026) */}
-      <div className="flex items-center gap-1.5 border-b-2 border-blue-600">
-        {ABAS_SERVICOS.map(a => (
-          <button
-            key={a.key}
-            type="button"
-            aria-pressed={a.key === aba.key}
-            onClick={() => setAbaKey(a.key)}
-            className={`px-5 py-2 text-[11px] font-semibold rounded-t-md transition-colors ${
-              a.key === aba.key
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
-            }`}
-          >
-            {a.label}
-          </button>
-        ))}
+      {/* Seletor "Indicadores de" no lugar das sub-abas (22/12/2026, mesmo modelo da Matriz Honda): Gerentes, Setores
+          ou Individual; legenda de cores à direita. */}
+      <div className="flex flex-wrap items-center gap-3 border-b-2 border-blue-600 pb-2">
+        <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+          Indicadores de
+          <select value={quadroAtual || ''} onChange={e => setQuadroSel(e.target.value)}
+            className="h-8 rounded-md border border-blue-300 bg-white px-2 text-xs font-semibold text-blue-800 focus:outline-none focus:border-blue-500">
+            {grupos.map(g => (
+              <optgroup key={g.key} label={g.label}>
+                {g.quadros.map(t => <option key={t} value={t}>{rotuloQuadro(t)}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <span ref={setSlotPessoa} className="flex items-center empty:hidden" />
         <span className="ml-auto"><PeriodLegend /></span>
       </div>
       </div>
 
-      {aba.key === 'gerentes'
-        ? <PosVendaQuadros year={year} activePeriods={activePeriods} mesTotalKey={periodState.mesTotalKey} somenteLeitura={!canEdit} seletorMatriz={!!periodoMatriz} />
-        : <ServicosQuadros key={aba.key} year={year} activePeriods={activePeriods} mesTotalKey={periodState.mesTotalKey} somenteLeitura={!canEdit} grupo={aba.quadros} seletorMatriz={!!periodoMatriz} />}
+      {!quadroAtual ? <p className="text-xs text-slate-500">Nenhum quadro para as empresas marcadas.</p>
+        : ehGerente
+        ? <PosVendaQuadros year={year} activePeriods={activePeriods} mesTotalKey={periodState.mesTotalKey} somenteLeitura={!canEdit} seletorMatriz={!!periodoMatriz} apenas={quadroAtual} />
+        : <ServicosQuadros key={grupoDoQuadro?.key} year={year} activePeriods={activePeriods} mesTotalKey={periodState.mesTotalKey} somenteLeitura={!canEdit} grupo={grupoDoQuadro?.quadros} apenas={quadroAtual} seletorMatriz={!!periodoMatriz} slotPessoa={slotPessoa} />}
     </div>
   )
 }

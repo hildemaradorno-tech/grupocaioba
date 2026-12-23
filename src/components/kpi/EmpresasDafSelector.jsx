@@ -94,18 +94,28 @@ export default function EmpresasDafSelector() {
       <span className="text-[10px] font-bold text-white uppercase">Empresa</span>
       <button type="button" onClick={() => setAberto(a => !a)} aria-haspopup="listbox" aria-expanded={aberto}
         title={todas ? 'Todas as empresas DAF' : marcadas.map(rotulo).join(', ')}
-        className="flex items-center gap-1 bg-white text-slate-700 text-xs font-medium rounded-md px-2 py-1 border border-slate-300 hover:bg-slate-50 focus:outline-none focus:border-blue-400 min-w-[7.5rem] max-w-[16rem] justify-between">
-        <span className="truncate">{texto}</span>
+        className="flex items-center gap-1 bg-white text-slate-700 text-xs font-medium rounded-md px-2 py-1 border border-slate-300 hover:bg-slate-50 focus:outline-none focus:border-blue-400 justify-between">
+        {/* Largura = nome de empresa mais longo (22/12/2026): os nomes ficam empilhados e invisíveis na mesma
+            célula, só o escolhido aparece — o seletor não muda de tamanho e cabe o nome inteiro. */}
+        <span className="grid text-left">
+          <span className="col-start-1 row-start-1 whitespace-nowrap">{texto}</span>
+          {liberadas.map(n => <span key={n} aria-hidden="true" className="col-start-1 row-start-1 invisible whitespace-nowrap">{rotulo(n)}</span>)}
+        </span>
         <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
       </button>
       {aberto && (
         <div role="listbox" aria-multiselectable="true"
           className="absolute right-0 top-full z-30 mt-1 w-64 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
-          <OpcaoEmpresa marcado={todas} onClick={() => setEmpresasDaf([])} negrito>Todas</OpcaoEmpresa>
-          <div className="my-1 border-t border-slate-100" />
+          {/* Sem a opção "Todas" (22/12/2026, pedido do usuário): nenhuma marcada = todas; "Limpar" desmarca tudo. */}
           {liberadas.map(n => (
             <OpcaoEmpresa key={n} marcado={!todas && marcadas.includes(n)} onClick={() => alternar(n)}>{rotulo(n)}</OpcaoEmpresa>
           ))}
+          <div className="mt-1 border-t border-slate-100 px-3 pt-1.5 pb-0.5 flex justify-end">
+            <button type="button" onClick={() => setEmpresasDaf([])} disabled={todas}
+              className="text-[11px] font-semibold text-blue-700 hover:underline disabled:text-slate-300 disabled:no-underline">
+              Limpar (todas)
+            </button>
+          </div>
         </div>
       )}
     </div>

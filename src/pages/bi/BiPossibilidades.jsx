@@ -739,7 +739,9 @@ export default function BiPossibilidades() {
     const [a, m] = dataInicio.split('-').map(Number)
     return isoLocal(new Date(a, m, 1)) <= limiteData
   })()
-  const [aba, setAba] = useState('noMes') // 'entreDatas' | 'noMes' — abre sempre em "Metas e Real no Mês"
+  // 'entreDatas' | 'noMes' — abre em "Metas e Real no Mês"; ?modo=entreDatas (link da Matriz Honda, 22/12/2026) abre em
+  // "Entre Datas" — com as datas padrão: dia 1 do mês até ontem.
+  const [aba, setAba] = useState(() => (new URLSearchParams(window.location.search).get('modo') === 'entreDatas' ? 'entreDatas' : 'noMes'))
   // Visões do BI (abas acima dos dias úteis). 'total' = visão geral de sempre.
   // ?visao=oficina (ex.: botão de origem da Matriz de KPIs) abre direto nessa aba (Evolução não: muda as datas).
   const [visao, setVisao] = useState(() => {
@@ -852,8 +854,11 @@ export default function BiPossibilidades() {
     const alvo = empresaDoLink.current
     if (!alvo || !empresasVisiveis.length) return
     const n = (s) => normalizaBusca(s).replace(/ DO SUL$/, '')
+    // Matriz Honda (22/12/2026): 'HONDA' = as Caiobá Motos; 'CAIOBÁ MOTOS - …' = só aquela loja.
+    const honda = n(alvo) === 'HONDA' || n(alvo).includes('MOTOS')
     const sel = empresasVisiveis.filter(e => {
       const nome = n(e.empresa_fantasia || e.nome_empresa_sistema || e.nome_empresa)
+      if (honda) return nome.includes('MOTOS') && (n(alvo) === 'HONDA' || nome === n(alvo))
       return nome.includes('TRUCKS') && (n(alvo) === 'TRUCKS' || nome.includes(n(alvo)))
     }).map(e => e.id)
     if (sel.length) setEmpresaIds(sel)

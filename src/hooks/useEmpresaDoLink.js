@@ -12,7 +12,15 @@ export function useEmpresaDoLink(valores, aplicar) {
     const alvo = loja.current
     if (!alvo || !valores?.length) return
     loja.current = null
-    if (norm(alvo) === 'TRUCKS') return
+    if (norm(alvo) === 'TRUCKS' || norm(alvo) === 'HONDA') return
+    // Matriz Honda (22/12/2026): 'CAIOBÁ MOTOS - CAMPO GRANDE' → a loja Motos da cidade (nos dados pode vir
+    // 'CAIOBÁ - CAMPO GRANDE' / 'TEMM MOTOS - BARRETOS'). Links da Trucks continuam iguais.
+    if (/MOTOS/.test(norm(alvo))) {
+      const cidade = norm(alvo).split(' - ').pop()
+      const nomeMotos = valores.find(v => !/TRUCKS/.test(norm(v)) && norm(v).includes(cidade))
+      if (nomeMotos) aplicar(nomeMotos)
+      return
+    }
     const nome = valores.find(v => norm(v).includes(norm(alvo)) && !/MOTOS/.test(norm(v)))
     if (nome) aplicar(nome)
   }, [valores]) // eslint-disable-line react-hooks/exhaustive-deps

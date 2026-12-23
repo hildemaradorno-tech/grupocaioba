@@ -107,11 +107,33 @@ ORIGEM_POR_QUADRO[`${QUADRO_BLOCO2_PV}|Total agendamento`] = agendamento('Por Da
 // Produtividade % do Bloco 2 = % Produtividade dos Consultores do Resumo, modo Consultores (24/11/2026).
 ORIGEM_POR_QUADRO[`${QUADRO_BLOCO2_PV}|Produtividade %`] = { url: '/pos-vendas/produtividade?modo=consultor', perm: 'pos-vendas/produtividade', nome: 'Pós-Vendas › Indicadores de Produtividade › Resumo (modo Consultores)', icone: Target }
 
+// Matriz de KPIs - Honda (22/12/2026): Faturamento do GERENTE PÓS-VENDAS = linha Total da Sintonia do Dia.
+// Abre em Entre Datas (dia 1 até ontem), o mesmo corte da Matriz. Só a linha OFICINA, aba Serviços (22/12/2026).
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Faturamento Total Oficina (Peças + Serviços)'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=oficina&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Serviços (linha OFICINA)' }
+
+// Margem Bruta Serviços do GERENTE PÓS-VENDAS (Honda): aba Margem da Sintonia, Entre Datas (dia 1 até ontem).
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Serviços'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Venda Serviços)' }
+
+// Margens de peças do GERENTE PÓS-VENDAS (Honda): aba Margem da Sintonia, Entre Datas (dia 1 até ontem).
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Peças Balcão'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Venda Peças - Balcão)' }
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Peças Oficina'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Venda Peças - Oficina)' }
+
+// Eficácia e Produtividade do GERENTE PÓS-VENDAS (Honda): tela Indicadores de Produtividade (Produtividade = Resumo,
+// modo Consultores).
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Eficácia da Oficina'] = { url: '/pos-vendas/produtividade', perm: 'pos-vendas/produtividade', nome: 'Pós-Vendas › Indicadores de Produtividade (total da empresa)', icone: Target }
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Produtividade da Oficina'] = { url: '/pos-vendas/produtividade?modo=consultor', perm: 'pos-vendas/produtividade', nome: 'Pós-Vendas › Indicadores de Produtividade › Resumo (modo Consultores)', icone: Target }
+
+// Contas a Receber HONDA (títulos vencidos por Portador) do GERENTE PÓS-VENDAS (Honda).
+for (const ind of ['Garantias atrasadas', 'Revisões atrasadas', 'Seguradoras atrasadas']) {
+  ORIGEM_POR_QUADRO[`GERENTE PÓS-VENDAS|${ind}`] = { url: '/honda/contas-a-receber', perm: 'honda/contas-a-receber', nome: 'Honda › Contas a Receber (card Vencido)', icone: ShieldCheck }
+}
+
 // Empresa que o link leva para a tela de destino (Possibilidades / Indicadores de Produtividade abrem com ela
 // marcada, 14/11/2026): gerentes pelo quadro (Gerente Geral = todas as Trucks); quadros com seletor de empresa
 // passam a escolhida (prop empresa).
 const EMPRESA_DO_QUADRO = {
   'GERENTE GERAL PÓS-VENDAS': 'TRUCKS',
+  'GERENTE PÓS-VENDAS': 'HONDA', // Matriz Honda: todas as Caiobá Motos (ou a escolhida no seletor)
   'BLOCO 2 › PÓS-VENDAS': 'TRUCKS',
   'GERENTE DE SERVIÇO - CAMPO GRANDE': 'CAMPO GRANDE',
   'GERENTE FILIAL - DOURADOS': 'DOURADOS',
@@ -125,12 +147,18 @@ export default function OrigemIndicador({ indicador, quadro = null, empresa = nu
   if (!origem || !hasPermission(origem.perm)) return null
   const Icone = origem.icone
   const emp = (empresa && empresa !== 'TODAS' ? empresa : null) || EMPRESA_DO_QUADRO[quadro]
+  // Matriz Honda (22/12/2026): empresa 'HONDA' ou 'CAIOBÁ MOTOS - …'. Auditoria O.S. e Garantias DAF não têm as Motos
+  // (sem botão); a Sintonia do Dia abre em Entre Datas (dia 1 até ontem), o mesmo corte da Matriz. A DAF não passa por aqui.
+  const ehHonda = !!emp && /HONDA|MOTOS/i.test(String(emp))
+  if (ehHonda && origem.url.startsWith('/bi/garantias-daf')) return null // Auditoria O.S. tem as Motos (22/12/2026)
+  const urlBase = ehHonda && origem.url.startsWith('/pos-vendas/possibilidades') && !origem.url.includes('modo=')
+    ? `${origem.url}${origem.url.includes('?') ? '&' : '?'}modo=entreDatas` : origem.url
   // Parâmetro da empresa em cada tela de destino (a Auditoria já usa "empresa" para o código, então "loja").
   const param = origem.url.startsWith('/pos-vendas/') ? 'empresa'
     : origem.url.startsWith('/bi/auditoria-os-aberto') || origem.url.startsWith('/bi/garantias-daf') ? 'loja' : null
   const url = emp && param
-    ? `${origem.url}${origem.url.includes('?') ? '&' : '?'}${param}=${encodeURIComponent(emp)}`
-    : origem.url
+    ? `${urlBase}${urlBase.includes('?') ? '&' : '?'}${param}=${encodeURIComponent(emp)}`
+    : urlBase
   return (
     <button type="button" onClick={() => window.open(url, '_blank', 'noopener')}
       title={`Abrir em outra aba: ${origem.nome}`}

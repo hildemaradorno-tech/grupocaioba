@@ -442,14 +442,15 @@ let _emExecucao = false
  * Relê e grava 1 mês, Trucks e Motos separados: se a leitura de uma marca falhar, os dados que já
  * estavam gravados dela ficam como estavam (nada é apagado antes de ler tudo).
  */
-export async function sincronizarProdutividadeMes(admin, ano, mes) {
+// marcas (22/12/2026): Matriz DAF = ['TRUCKS'], Matriz Honda = ['MOTOS']; padrão (tela de Produtividade) = as duas.
+export async function sincronizarProdutividadeMes(admin, ano, mes, { marcas = ['TRUCKS', 'MOTOS'] } = {}) {
   if (!admin) throw new Error('SUPABASE_URL/SUPABASE_SERVICE_KEY não configurados no backend.')
   if (_emExecucao) throw new Error('Já existe uma atualização do BI de Produtividade em andamento.')
   _emExecucao = true
   try {
     const empresa = await mapaEmpresas(admin)
     const resultado = {}
-    for (const [marca, ler] of [['TRUCKS', lerTrucks], ['MOTOS', lerMotos]]) {
+    for (const [marca, ler] of [['TRUCKS', lerTrucks], ['MOTOS', lerMotos]].filter(([m]) => marcas.includes(m))) {
       try {
         const acc = novoAcumulador()
         if (marca === 'MOTOS') _fontesMw = await carregarFontesMw(admin)

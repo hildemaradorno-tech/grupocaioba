@@ -428,6 +428,8 @@ export const MENU_TREE = [
               { key: 'kpi/orcamento-backlog', label: 'Orçamento & Backlog' },
             ],
           },
+          // Matriz de KPIs - Honda (22/12/2026): cópia do Bloco 3 - Serviços para a Caiobá Motos (Campo Grande e Barretos).
+          { key: 'kpi/matriz-honda', label: 'Matriz de KPIs - Honda' },
           // Campanha Pós-Venda logo abaixo da Matriz de KPIs, no grupo Gestão (13/11/2026). Mesmo padrão da Matriz de KPIs:
           // o grupo navega direto pra página única; cada aba e cada empresa é uma permissão própria
           // (ver CAMPANHA_ABAS / PERM_EMPRESA em BiCampanha.jsx) e os botões são ações em acoesMenu.js.

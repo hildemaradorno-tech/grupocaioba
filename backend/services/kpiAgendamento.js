@@ -83,6 +83,24 @@ export async function comMetasAtuaisAgendamento(dados) {
   }
 }
 
+// Matriz de KPIs - Honda (22/12/2026): os indicadores da aba Por Data Agendamento com os agendamentos da Caiobá
+// Motos (MicroWork, fonte 'MICROWORK' — os mesmos do BI Agendamento de Serviços), das empresas pedidas pelo nome
+// fantasia ('CAIOBÁ MOTOS - CAMPO GRANDE' / '… - BARRETOS'). Taxa por Campanhas não existe nas Motos (sem RCR038).
+// Função só da Honda: getIndicadoresAgendamento (DAF) continua igual.
+export async function getIndicadoresAgendamentoMotos(ano, { incluirHoje = false, empresas = null } = {}) {
+  const [passagens, metas] = await Promise.all([getPassagensOs(), lerMetas()])
+  const hojeMS = new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
+  const ateCorte = (d) => incluirHoje || String(d).slice(0, 10) < hojeMS
+  const alvos = empresas?.length ? new Set(empresas.map(e => String(e).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim())) : null
+  const daEmp = (a) => !alvos || alvos.has(String(a.empresa || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim())
+  const ags = passagens.agendamentos.filter(a => a.fonte === 'MICROWORK' && a.data && a.status !== 'CAN' && ateCorte(a.data) && daEmp(a))
+  const porData = agrupar(ags, a => a.data, ano)
+  return {
+    taxaAtivo: { realizado: taxaPorPeriodo(porData, l => { const at = l.filter(a => a.tipo === 'Ativo'); return [at.filter(a => a.os).length, at.length] }), meta: metaEmTodos(metas.agTaxaConversaoAtivo) },
+    taxaNoShow: { realizado: taxaPorPeriodo(porData, l => [l.filter(a => !a.os && a.status === 'NSW').length, l.length]), meta: metaEmTodos(metas.agTaxaNoShow) },
+  }
+}
+
 // incluirHoje: conta também o dia de HOJE; padrão só até ontem (Matriz › Considerar o dia atual).
 export async function getIndicadoresAgendamento(ano, { incluirHoje = false } = {}) {
   const [campanhas, passagens, metas] = await Promise.all([getCampanhasCrm(), getPassagensOs(), lerMetas()])

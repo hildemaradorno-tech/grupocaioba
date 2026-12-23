@@ -22,6 +22,9 @@ import { semanasDoAno } from './kpiSemanas.js'
 const NAO_PESSOA = /produtivo\s+n[aã]o\s+associado|^\s*sem\s+t[eé]cnico\s*$/i
 export const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()
 const ehTrucks = (empresa) => /TRUCKS/i.test(semAcento(empresa))
+// Matriz de KPIs - Honda (22/12/2026): as mesmas contas com as empresas Caiobá Motos ('CAIOBÁ MOTOS - …' na Produtividade).
+const ehMotos = (empresa) => /MOTOS/i.test(semAcento(empresa))
+const FILTRO_GRUPO = { trucks: ehTrucks, motos: ehMotos }
 const QUARTERS = { q1: [1, 2, 3], q2: [4, 5, 6], q3: [7, 8, 9], q4: [10, 11, 12] }
 const iso = (ano, mes, dia) => `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
 
@@ -84,8 +87,9 @@ export function getEficaciaProdutividadePorCasa(ano, { incluirHoje = false } = {
 // Horas diárias dos mecânicos do ano (Trucks, sem os excluídos pela tela) — lidas uma vez e guardadas 60 s,
 // usadas pelos gerentes, pelo SETOR DE MECÂNICA e pelo quadro MECÂNICO.
 const _memoMec = new Map()
-function linhasMecanicosAno(ano) {
-  return cacheSwr(_memoMec, ano, async () => {
+function linhasMecanicosAno(ano, grupo = 'trucks') {
+  const ehDoGrupo = FILTRO_GRUPO[grupo] || ehTrucks
+  return cacheSwr(_memoMec, grupo === 'trucks' ? ano : `${ano}|${grupo}`, async () => {
     const admin = getSupabaseAdmin()
     if (!admin) return null
     const [mt, linhas] = await Promise.all([
@@ -94,7 +98,7 @@ function linhasMecanicosAno(ano) {
         .eq('papel', 'mecanico').gte('data', iso(ano, 1, 1)).lte('data', iso(ano, 12, 31)).order('data')),
     ])
     const fora = new Set((mt?.excluidos || []).map(semAcento))
-    return linhas.filter(r => ehTrucks(r.empresa) && !fora.has(semAcento(r.pessoa)) && !NAO_PESSOA.test(r.pessoa || ''))
+    return linhas.filter(r => ehDoGrupo(r.empresa) && !fora.has(semAcento(r.pessoa)) && !NAO_PESSOA.test(r.pessoa || ''))
       .map(r => ({ ...r, data: String(r.data).slice(0, 10), pessoaNorm: semAcento(r.pessoa), empresaNorm: semAcento(r.empresa) }))
   }, { rotulo: 'horas dos mecânicos' })
 }
@@ -183,12 +187,25 @@ export async function metaProdutividadeRegrasCor(ano, indicador = 'produtividade
 
 const _memo = new Map() // ano → { ts, promessa } — a Campanha pede o quadro de cada consultor quase junto
 // incluirHoje: conta também o dia de HOJE; padrão só até ontem (Matriz › Considerar o dia atual).
-export function getProdutividadeConsultores(ano, { incluirHoje = false } = {}) {
-  const chave = `${ano}|${incluirHoje ? 1 : 0}`
-  return cacheSwr(_memo, chave, () => calcular(ano, incluirHoje), { rotulo: 'produtividade consultores' })
+export function getProdutividadeConsultores(ano, { incluirHoje = false, grupo = 'trucks' } = {}) {
+  const chave = `${ano}|${incluirHoje ? 1 : 0}${grupo === 'trucks' ? '' : `|${grupo}`}`
+  return cacheSwr(_memo, chave, () => calcular(ano, incluirHoje, grupo), { rotulo: 'produtividade consultores' })
 }
 
-async function calcular(ano, incluirHoje = false) {
+// Matriz de KPIs - Honda: Eficácia / Produtividade / Eficiência dos mecânicos das empresas Motos escolhidas (nomes da
+// Produtividade, ex.: 'CAIOBÁ MOTOS - BARRETOS'); mecanico (opcional) = só ele. Mesma conta do total da tela.
+export async function getEficaciaProdutividadeMotos(ano, { empresas = null, mecanico = null, incluirHoje = false } = {}) {
+  const todas = await linhasMecanicosAno(ano, 'motos')
+  if (!todas) return null
+  const hoje = hojeMSHoras()
+  const alvos = empresas?.length ? empresas.map(semAcento) : null
+  const alvoMec = mecanico ? semAcento(mecanico) : null
+  return efProdPorPeriodo(todas.filter(r => (incluirHoje || r.data < hoje) && (!alvos || alvos.includes(r.empresaNorm))
+    && (!alvoMec || r.pessoaNorm === alvoMec)), periodosMatriz(ano))
+}
+
+async function calcular(ano, incluirHoje = false, grupoEmp = 'trucks') {
+  const ehDoGrupo = FILTRO_GRUPO[grupoEmp] || ehTrucks
   const admin = getSupabaseAdmin()
   if (!admin) return null
   const [mt, diarioTodo] = await Promise.all([
@@ -197,7 +214,7 @@ async function calcular(ano, incluirHoje = false) {
       .gte('data', iso(ano, 1, 1)).lte('data', iso(ano, 12, 31)).order('data')),
   ])
   const fora = new Set((mt?.excluidos || []).map(semAcento))
-  const dentro = (r) => ehTrucks(r.empresa) && !fora.has(semAcento(r.pessoa)) && !NAO_PESSOA.test(r.pessoa || '')
+  const dentro = (r) => ehDoGrupo(r.empresa) && !fora.has(semAcento(r.pessoa)) && !NAO_PESSOA.test(r.pessoa || '')
   const hojeMS = new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
   const diario = diarioTodo.filter(r => dentro(r) && (incluirHoje || String(r.data).slice(0, 10) < hojeMS)) // sem o dia atual: até ontem
   const metas = (mt?.metas || []).filter(dentro)

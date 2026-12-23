@@ -1,5 +1,6 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { nomeIndicador } from '../../utils/kpiNomes'
 import { Wrench, Pencil } from 'lucide-react'
 import OrigemIndicador from '../../components/kpi/OrigemIndicador'
 import { useKpiYear } from '../../context/KpiYearContext'
@@ -11,6 +12,7 @@ import { useExpandirQuadro } from '../../components/kpi/useExpandirQuadro'
 import AvisoCarregando from '../../components/kpi/AvisoCarregando'
 import PesoInput, { TotalPeso } from '../../components/kpi/PesoInput'
 import { useEmpresasDaf } from '../../components/kpi/EmpresasDafSelector'
+import { useResponsavelQuadro } from '../../components/kpi/useResponsavelQuadro'
 
 const BLOCO_PESOS = 'bloco3-pos-venda'
 
@@ -209,6 +211,9 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
   const totalPeso = Math.round(quadro.kpis.reduce((s, k) => s + (k.pesoObj ?? 0), 0) * 100)
 
   const ex = useExpandirQuadro(quadro.tituloGerente)
+  // Nome do gerente (cadastro de Funcionários) ao lado do cargo — 22/12/2026.
+  const dafResp = useEmpresasDaf()
+  const responsavel = useResponsavelQuadro(quadro.tituloGerente, 'daf', dafResp.efetivas)
 
   return (
     <>
@@ -218,6 +223,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
       <div className={`px-5 py-3 flex items-center gap-2 ${headerCls}`}>
         <Wrench className="h-4 w-4 opacity-80" />
         <span className="text-sm font-bold tracking-wide">{quadro.tituloGerente}</span>
+        {responsavel && <span className="text-xs font-semibold opacity-90">· {responsavel}</span>}
         {ex.botao}
       </div>
 
@@ -260,7 +266,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                 {/* Posição na lista (o id fica interno: pesos e metas gravados por ele). */}
                 <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{pos + 1}</td>
                 <td className="px-4 py-2.5 font-medium text-slate-700 sticky left-0 bg-white">
-                  {row.indicador}
+                  {nomeIndicador(row.indicador)}
                   <OrigemIndicador indicador={row.indicador} quadro={quadro.tituloGerente} />
                   {!somenteLeitura && INDICADORES_META_MANUAL.has(row.indicador) && (
                     <PreencherMesesButton metrica={row.metrica} onAplicar={(meses, valor) => onSalvarMetasVarios(quadro.tituloGerente, row.id, meses, valor)} />
@@ -345,7 +351,7 @@ function ordenarCasas(quadros) {
 // com todas as empresas somadas. O backend ainda aceita ?empresaQualidade=, se um dia voltar.
 // seletorMatriz (23/11/2026): na Matriz, os gerentes de loja seguem o seletor de empresas DAF do cabeçalho — só
 // aparecem os das empresas marcadas; Gerente Geral e Gerente de Processos (todo o grupo) aparecem sempre.
-const CASA_DO_GERENTE = {
+export const CASA_DO_GERENTE = {
   'GERENTE DE SERVIÇO - CAMPO GRANDE': 'CAMPO GRANDE',
   'GERENTE FILIAL - DOURADOS': 'DOURADOS',
   'GERENTE FILIAL - TRÊS LAGOAS': 'TRÊS LAGOAS',
