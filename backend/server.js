@@ -32,6 +32,8 @@ import gestorPecasRoutes from './routes/gestorPecas.js'
 import produtividadeRoutes from './routes/produtividade.js'
 import rpaLogRoutes from './routes/rpaLog.js'
 import extratoDafRoutes from './routes/extratoDaf.js'
+import rhIndicadoresRoutes from './routes/rhIndicadores.js'
+import { lerEmpregados } from './services/rhTurnover.js'
 import railwayRoutes from './routes/railway.js'
 import supabaseMonitorRoutes from './routes/supabaseMonitor.js'
 import sharepointMonitorRoutes from './routes/sharepointMonitor.js'
@@ -104,6 +106,9 @@ app.use('/api/armazenamento', authMiddleware, requireMenu('armazenamento-veiculo
 
 // ── Rotas Extrato de Pagamento DAF (SharePoint — Banco de Dados - DAF - Extrato de Pagamentos) ─
 app.use('/api/extrato-daf', authMiddleware, requireMenu('garantia/extrato-pagamento-daf'), extratoDafRoutes)
+
+// ── Rotas BI › Geral › Indicadores de RH (SharePoint — Banco de Dados - RH › Relacao de Empregados III) ─
+app.use('/api/rh-indicadores', authMiddleware, requireMenu('bi/indicadores-rh'), filtrarPorEmpresa('bi/indicadores-rh'), rhIndicadoresRoutes)
 
 // ── Rotas Governança › Monitor Railway (API pública GraphQL do Railway; token só no backend) ─
 app.use('/api/railway', authMiddleware, requireMenu('governanca/monitor-railway'), railwayRoutes)
@@ -565,6 +570,8 @@ async function start() {
   iniciarSchedulerFrota()
   iniciarSchedulerArmazenamento()
   iniciarAtualizacaoInfracoes()
+  // Relatório do RH já lido quando a primeira pessoa abrir Indicadores de RH (sem SharePoint configurado, só avisa).
+  lerEmpregados().catch(err => console.error('[rh-indicadores] leitura inicial:', err.message))
 }
 
 start().catch(console.error)

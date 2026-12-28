@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo, useCallback, Fragment } from 'react'
 import { Loader2, ChevronRight, ChevronDown, FileText, Clock, CheckCircle2, XCircle, AlertTriangle, BarChart2, Eye, X } from 'lucide-react'
 import { apiService } from '../../services/api'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_ABERTO as INFO } from './garantiasInfo'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import { useEmpresaDoLink } from '../../hooks/useEmpresaDoLink'
 import { situacaoPrazoRecusa } from './prazoRecusa'
@@ -285,11 +287,11 @@ function statusDetalhado(g, diasDigitacao) {
 
 // Cartão KPI em degradê — nível "empresa/total" (o primeiro contato do gestor com a tela).
 // rodapeRows: linhas abaixo da quantidade (ex.: Recusas no prazo / fora do prazo), clicáveis.
-function StatTileGradient({ icon: Icon, label, value, sub, gradiente, rodapeRows }) {
+function StatTileGradient({ icon: Icon, label, value, sub, gradiente, rodapeRows, info }) {
   return (
     <div className={`h-full text-left relative overflow-hidden rounded-2xl p-4 shadow-lg transition-transform bg-gradient-to-br ${gradiente} flex flex-col justify-between`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80">{label}</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80 flex items-center gap-1">{label}<BotaoInfo titulo={label} info={info} className="relative z-10 !text-white/70 hover:!text-white" /></p>
         <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
           <Icon className="h-3.5 w-3.5 text-white" />
         </div>
@@ -329,7 +331,7 @@ function CardTotalAberto({ total, pecas, servicos, geral }) {
   return (
     <div className="h-full rounded-2xl p-4 shadow-lg bg-gradient-to-br from-violet-600 to-purple-800 flex flex-col justify-between">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80">Total Aberto</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80 flex items-center gap-1">Total Aberto<BotaoInfo titulo="Total Aberto" info={INFO.total} className="!text-white/70 hover:!text-white" /></p>
         <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
           <BarChart2 className="h-3.5 w-3.5 text-white" />
         </div>
@@ -361,7 +363,7 @@ function CardRecusasPct({ recusas, total, meta = null }) {
   return (
     <div className="h-full rounded-2xl p-4 shadow-lg bg-white border border-slate-200 flex flex-col justify-between">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-slate-500">Recusas de garantia</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-slate-500 flex items-center gap-1">Recusas de garantia<BotaoInfo titulo="Recusas de garantia" info={INFO.recusasPct} /></p>
         <div className="w-7 h-7 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
           <XCircle className="h-3.5 w-3.5 text-rose-600" />
         </div>
@@ -402,7 +404,7 @@ function CardTempoAberto({ media, qtd, meta }) {
   return (
     <div className="h-full rounded-2xl p-4 shadow-lg bg-white border border-slate-200 flex flex-col justify-between">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-slate-500">Tempo de garantia em aberto</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-slate-500 flex items-center gap-1">Tempo de garantia em aberto<BotaoInfo titulo="Tempo de garantia em aberto" info={INFO.tempo} /></p>
         <div className="w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center shrink-0">
           <Clock className="h-3.5 w-3.5 text-violet-600" />
         </div>
@@ -953,6 +955,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
             <StatTileGradient
               icon={grp.icone}
               label={grp.card}
+              info={INFO[grp.key]}
               value={fmtMoeda(totalCard(grp).valor)}
               sub={`Qtde O.S. ${totalCard(grp).qtd}`}
               gradiente={grp.gradiente}
@@ -994,7 +997,8 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
               const maior = Math.max(1, ...gr.barras.map(b => b.valor)) // escala própria de cada gráfico
               const pctTxt = (v) => (total.valor ? `${((v / total.valor) * 100).toFixed(1).replace('.', ',')}%` : '0,0%')
               return (
-                <div key={gr.card} className={`bg-white rounded-lg border border-slate-200 border-t-4 ${gr.cor} shadow-sm p-5`}>
+                <div key={gr.card} className={`bg-white rounded-lg border border-slate-200 border-t-4 ${gr.cor} shadow-sm p-5 relative`}>
+                  <BotaoInfo titulo={gr.card} info={{ digitacao: INFO.grafDigitacao, andamento: INFO.grafAndamento, recusada: INFO.grafRecusada }[gr.filtro]} className="absolute top-4 right-4" />
                   <button type="button" onClick={() => toggleFiltroGrupo(gr.filtro)} className="w-full text-left" title="Clique para filtrar o painel por este card">
                     <p className="text-xs font-bold uppercase text-slate-900">{gr.card}</p>
                     <p className="mt-1 text-base font-bold text-slate-900">{fmtMoeda(total.valor)}</p>
@@ -1030,13 +1034,13 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
       {/* GRÁFICOS DE PIZZA — POR VALOR / POR QUANTIDADE (nível categoria, participação no total) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">OS por Empresa — por Valor</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">OS por Empresa — por Valor<BotaoInfo titulo="OS por Empresa — por Valor" info={INFO.empresa} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Participação de cada empresa no valor total das garantias em aberto.</p>
           <DonutChart data={porEmpresaValorDonut} onSlice={toggleFiltroEmpresa} filtroAtivo={filtroEmpresa} />
         </div>
 
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">OS por Tipo de Garantia — por Quantidade</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">OS por Tipo de Garantia — por Quantidade<BotaoInfo titulo="OS por Tipo de Garantia — por Quantidade" info={INFO.tipo} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Participação de cada tipo na quantidade total de OS.</p>
           <DonutChart
             data={porTipoQtdDonut}
@@ -1049,7 +1053,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
 
       {/* CLUSTER MAP: OS EM ABERTO — dias × valor, antes das tabelas */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-        <p className="text-xs font-bold text-slate-900 mb-1">Ordens de Serviço em Aberto — Concentração por Dias e Valor</p>
+        <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Ordens de Serviço em Aberto — Concentração por Dias e Valor<BotaoInfo titulo="Ordens de Serviço em Aberto — Concentração por Dias e Valor" info={INFO.bolhas} /></p>
         <p className="text-[11px] text-slate-500 mb-2">Cada bolha cruza uma faixa de dias desde a abertura da OS (eixo horizontal) com uma faixa de valor em R$ (eixo vertical) — o tamanho mostra quantas OS caem ali, revelando onde a concentração está.</p>
         <div className="flex items-center gap-4 mb-4">
           <span className="flex items-center gap-1.5 text-[10px] text-slate-500"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: '#0ca30c' }} /> No prazo <em className="italic">(até 14d e até R$ 30k)</em></span>
@@ -1079,7 +1083,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
       {/* TABELA PIVOT — Status x Mês/Ano (nível categoria) */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
         <div className="p-5 pb-0">
-          <p className="text-xs font-bold text-slate-900 mb-1">Status das Garantias</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Status das Garantias<BotaoInfo titulo="Status das Garantias" info={INFO.status} /></p>
           <p className="text-[11px] text-slate-500 mb-1">Quantidade e valor de garantias por status geral, mês a mês.</p>
         </div>
         {meses.length === 0 ? (
@@ -1294,7 +1298,7 @@ export default function GarantiasAbertoDashboard({ onLastModified }) {
       {/* TABELA DE DETALHAMENTO — última ponta da narrativa, uma linha por OS */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
         <div className="p-5 pb-0">
-          <p className="text-xs font-bold text-slate-900 mb-1">Ordens de Serviço</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Ordens de Serviço<BotaoInfo titulo="Ordens de Serviço" info={INFO.tabela} /></p>
           <p className="text-[11px] text-slate-500 mb-1">Detalhamento das garantias em aberto, conforme os filtros ativos acima.</p>
         </div>
         {linhasOrdenadas.length === 0 ? (

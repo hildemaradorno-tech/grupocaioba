@@ -733,6 +733,13 @@ export const ACOES_POR_MENU = [
       { value: 'regras_cores', label: 'Regras de cores dos indicadores (engrenagem — Eficiência, Eficácia e Produtividade mês a mês)' },
     ],
   },
+  // BI › Geral › Indicadores de RH — itens da engrenagem (sem flag = só leitura; admin sempre pode).
+  {
+    menuPath: 'bi/indicadores-rh',
+    acoes: [
+      { value: 'editar_metas',       label: 'Editar Metas do Turnover (engrenagem — usadas também nas Matrizes DAF e Honda)' },
+    ],
+  },
   // BI Planos de Manutenção — botões do topo, da engrenagem e das abas (sem flag = negado; admin sempre pode).
   {
     menuPath: 'bi/planos-manutencao',
@@ -798,6 +805,13 @@ export const ACOES_POR_MENU = [
     acoes: [
       { value: 'editar', label: 'Incluir / Editar' },
       { value: 'excluir', label: 'Excluir' },
+    ],
+  },
+  {
+    // Bloco 1 - Corporativo (23/12/2026): números do DRE Gerencial; o peso de cada indicador é editável.
+    menuPath: 'kpi/bloco1-corporativo',
+    acoes: [
+      { value: 'editar', label: 'Editar Peso' },
     ],
   },
   {

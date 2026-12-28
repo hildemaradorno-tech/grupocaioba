@@ -14,6 +14,8 @@ import { useAuth } from '../../context/AuthContext'
 import TempoNaOficina from '../garantias-daf/TempoNaOficina'
 import TempoOficinaRegrasModal from '../garantias-daf/TempoOficinaRegrasModal'
 import CoresIndicadoresModal, { CORES_PADRAO } from './CoresIndicadoresModal'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_POSSIB, INFO_EVOLUCAO } from './possibilidadesInfo'
 
 const fmtMoeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 // Sem centavos (tabela de Faturamento/Lucro da Evolução)
@@ -39,7 +41,7 @@ function PctMargem({ valor, tipo }) {
 }
 
 // ── Tacômetro (SVG puro) — zonas de status fixas + marcações de escala + ponteiro afilado. ──
-function Gauge2({ label, value, tipo = 'mrg_pecas' }) {
+function Gauge2({ label, value, tipo = 'mrg_pecas', info }) {
   const faixas = useFaixasCor(tipo)
   const v = Math.max(0, Math.min(100, value))
   const cx = 90, cy = 92, r = 60
@@ -66,7 +68,7 @@ function Gauge2({ label, value, tipo = 'mrg_pecas' }) {
 
   return (
     <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-2.5 flex flex-col items-center">
-      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500 text-center leading-tight mb-1 min-h-[20px]">{label}</p>
+      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500 text-center leading-tight mb-1 min-h-[20px]">{label} <BotaoInfo titulo={label} info={info} className="align-middle" /></p>
       <svg viewBox="0 0 180 116" className="w-full max-w-[130px]">
         {tAm > 0 && <path d={arco(0, tAm)} stroke="#d03b3b" strokeWidth="11" fill="none" />}
         {tVe > tAm && <path d={arco(tAm, tVe)} stroke="#fab219" strokeWidth="11" fill="none" />}
@@ -99,7 +101,7 @@ function Gauge2({ label, value, tipo = 'mrg_pecas' }) {
 }
 
 // ── Gauge de margem — arco de progresso (sem ponteiro), preenche conforme o valor. ──
-function GaugeProgresso({ label, value, tipo = 'realizado' }) {
+function GaugeProgresso({ label, value, tipo = 'realizado', info }) {
   const faixas = useFaixasCor(tipo)
   const v = Math.max(0, Math.min(100, value))
   const cx = 90, cy = 82, r = 58
@@ -118,7 +120,7 @@ function GaugeProgresso({ label, value, tipo = 'realizado' }) {
 
   return (
     <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-2.5 flex flex-col items-center">
-      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500 text-center leading-tight mb-1 min-h-[20px]">{label}</p>
+      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500 text-center leading-tight mb-1 min-h-[20px]">{label} <BotaoInfo titulo={label} info={info} className="align-middle" /></p>
       <svg viewBox="0 0 180 100" className="w-full max-w-[130px]">
         <path d={arco(0, 1)} stroke="#e2e8f0" strokeWidth="14" fill="none" strokeLinecap="round" />
         {v > 0 && <path d={arco(0, v / 100)} stroke={cor} strokeWidth="14" fill="none" strokeLinecap="round" />}
@@ -552,7 +554,7 @@ function EvolucaoVendas({ meses, indicador, depto, departamentosOpcoes, carregan
       {/* Gráfico (o "Tipo de Venda" é o seletor de visualização na linha das abas) */}
       <div className="flex-1 min-w-0 bg-white rounded-lg border border-slate-200 shadow-sm p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-slate-800">{ind.label}{ind.soOficina ? ' — Oficina' : depto ? ` — ${departamentosOpcoes.find(d => d.id === depto)?.nome || ''}` : ''}</p>
+          <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">{ind.label}{ind.soOficina ? ' — Oficina' : depto ? ` — ${departamentosOpcoes.find(d => d.id === depto)?.nome || ''}` : ''}<BotaoInfo titulo={ind.label} info={INFO_EVOLUCAO[ind.key]} /></p>
           {temMeta && (
             <div className="flex items-center gap-3 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#1a4d8f]" />Realizado</span>
@@ -1670,6 +1672,8 @@ export default function BiPossibilidades() {
     : ehOficina ? linhasDepartamento.filter(d => d.deptId === DEPTO_OFICINA)
     : linhasDepartamento
   const totalTabela = ehBalcao ? totalBalcao : ehOficina ? totalOficina : totalGeral
+  // Textos do ⓘ da aba (a aba Margem usa os mesmos indicadores da Total)
+  const infoAba = ehBalcao ? INFO_POSSIB.balcao : usarProdutivo ? INFO_POSSIB.produtivo : ehOficina ? INFO_POSSIB.oficina : INFO_POSSIB.total
   const colunasTabela = ehBalcao ? COLUNAS_BALCAO
     : usarProdutivo ? COLUNAS_FATURAMENTO.filter(c => !['Margem Peças', '% Mrg Peças', 'Margem Serv', '% Mrg Serv'].includes(c))
     : COLUNAS_FATURAMENTO
@@ -1885,15 +1889,15 @@ export default function BiPossibilidades() {
           <>
             {/* Indicadores de margem (mesma conta do % Mrg da tabela: margem ÷ Real) */}
             <LinhaGauges>
-              <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Balcão" value={pctMrgPecasBalcao} />
-              <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Oficina" value={pctMrgPecasOficina} />
-              <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Pós Vendas" value={pctMrgPecas} />
-              <Gauge2 tipo="mrg_serv" label="% Margem Venda Serviços" value={pctMrgServ} />
+              <Gauge2 tipo="mrg_pecas" info={infoAba.mrgBalcao} label="% Margem Peças Balcão" value={pctMrgPecasBalcao} />
+              <Gauge2 tipo="mrg_pecas" info={infoAba.mrgOficina} label="% Margem Peças Oficina" value={pctMrgPecasOficina} />
+              <Gauge2 tipo="mrg_pecas" info={infoAba.mrgPecas} label="% Margem Peças Pós Vendas" value={pctMrgPecas} />
+              <Gauge2 tipo="mrg_serv" info={infoAba.mrgServ} label="% Margem de Serviços" value={pctMrgServ} />
             </LinhaGauges>
 
             {/* MARGEM DE VENDA — departamentos (expansíveis) › setores, e o Total */}
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
-              <p className="text-xs font-bold text-slate-900 p-4 pb-0">Margem de Venda</p>
+              <p className="text-xs font-bold text-slate-900 p-4 pb-0 flex items-center gap-1">Margem de Venda<BotaoInfo titulo="Margem de Venda" info={INFO_POSSIB.margem.tabela} /></p>
               <table className="w-full text-left border-collapse mt-3" style={{ minWidth: '980px' }}>
                 <thead>
                   <tr className="bg-slate-800 border-b border-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
@@ -1978,29 +1982,29 @@ export default function BiPossibilidades() {
           {/* GAUGES — Acumulado/Possibilidades (barra de progresso) + Margem (tacômetro), todos na mesma linha */}
           {ehOficina ? (
           <LinhaGauges>
-            <GaugeProgresso label="Realizado Peças Acum %" value={pctOf(totalOficina.realPecas, totalOficina.metaPecas)} />
-            <GaugeProgresso label="Realizado Serv. Acum %" value={pctOf(totalOficina.realServicos, totalOficina.metaServicos)} />
-            <GaugeProgresso label="Realizado Total Acum %" value={pctOf(totalOficina.realTotal, totalOficina.metaTotal)} />
-            <GaugeProgresso tipo="possib" label="Possibilidades %" value={pctOf(projecaoOficina, totalOficina.metaMesTotal)} />
-            <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Oficina" value={pctMrgPecasOficina} />
-            <Gauge2 tipo="mrg_serv" label="% Margem Venda Serviços - Oficina" value={pctMrgServOficina} />
+            <GaugeProgresso info={infoAba.pecas} label="Realizado Peças Acum %" value={pctOf(totalOficina.realPecas, totalOficina.metaPecas)} />
+            <GaugeProgresso info={infoAba.serv} label="Realizado Serv. Acum %" value={pctOf(totalOficina.realServicos, totalOficina.metaServicos)} />
+            <GaugeProgresso info={infoAba.total} label="Realizado Total Acum %" value={pctOf(totalOficina.realTotal, totalOficina.metaTotal)} />
+            <GaugeProgresso tipo="possib" info={infoAba.possib} label="Possibilidades %" value={pctOf(projecaoOficina, totalOficina.metaMesTotal)} />
+            <Gauge2 tipo="mrg_pecas" info={infoAba.mrgOficina} label="% Margem Peças Oficina" value={pctMrgPecasOficina} />
+            <Gauge2 tipo="mrg_serv" info={infoAba.mrgServ} label="% Margem de Serviços" value={pctMrgServOficina} />
           </LinhaGauges>
           ) : ehBalcao ? (
           <LinhaGauges>
-            <GaugeProgresso label="Realizado Balcão Acum %" value={gaugeBalcao} />
-            <GaugeProgresso tipo="possib" label="Possibilidades %" value={gaugePossibilidadesBalcao} />
-            <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Balcão" value={pctMrgPecasBalcao} />
+            <GaugeProgresso info={infoAba.pecas} label="Realizado Balcão Acum %" value={gaugeBalcao} />
+            <GaugeProgresso tipo="possib" info={infoAba.possib} label="Possibilidades %" value={gaugePossibilidadesBalcao} />
+            <Gauge2 tipo="mrg_pecas" info={infoAba.mrgBalcao} label="% Margem Peças Balcão" value={pctMrgPecasBalcao} />
           </LinhaGauges>
           ) : (
           <LinhaGauges>
-            <GaugeProgresso label="Realizado Peças Acum %" value={gaugePecas} />
-            <GaugeProgresso label="Realizado Serv. Acum %" value={gaugeServicos} />
-            <GaugeProgresso label="Realizado Total Acum %" value={gaugeTotal} />
-            <GaugeProgresso tipo="possib" label="Possibilidades %" value={gaugePossibilidades} />
-            <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Balcão" value={pctMrgPecasBalcao} />
-            <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Oficina" value={pctMrgPecasOficina} />
-            <Gauge2 tipo="mrg_pecas" label="% Margem Venda Peças - Pós Vendas" value={pctMrgPecas} />
-            <Gauge2 tipo="mrg_serv" label="% Margem Venda Serviços" value={pctMrgServ} />
+            <GaugeProgresso info={infoAba.pecas} label="Realizado Peças Acum %" value={gaugePecas} />
+            <GaugeProgresso info={infoAba.serv} label="Realizado Serv. Acum %" value={gaugeServicos} />
+            <GaugeProgresso info={infoAba.total} label="Realizado Total Acum %" value={gaugeTotal} />
+            <GaugeProgresso tipo="possib" info={infoAba.possib} label="Possibilidades %" value={gaugePossibilidades} />
+            <Gauge2 tipo="mrg_pecas" info={infoAba.mrgBalcao} label="% Margem Peças Balcão" value={pctMrgPecasBalcao} />
+            <Gauge2 tipo="mrg_pecas" info={infoAba.mrgOficina} label="% Margem Peças Oficina" value={pctMrgPecasOficina} />
+            <Gauge2 tipo="mrg_pecas" info={infoAba.mrgPecas} label="% Margem Peças Pós Vendas" value={pctMrgPecas} />
+            <Gauge2 tipo="mrg_serv" info={infoAba.mrgServ} label="% Margem de Serviços" value={pctMrgServ} />
           </LinhaGauges>
           )}
 
@@ -2034,7 +2038,7 @@ export default function BiPossibilidades() {
                       <Icone className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1">{label}<BotaoInfo titulo={label} info={infoAba[['ticketTotal', 'ticketPecas', 'ticketServicos', 'pass'][i]]} /></div>
                       <div className="text-[10px] text-slate-400">Meta: <span className="font-semibold text-slate-500">{metas[i]}</span></div>
                       <div className={`text-base font-bold leading-tight ${texto}`}>{valor}</div>
                     </div>
@@ -2047,7 +2051,7 @@ export default function BiPossibilidades() {
           {/* TABELA DE FATURAMENTO */}
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
             <div className="flex items-center justify-between gap-3 p-4 pb-0">
-              <p className="text-xs font-bold text-slate-900">Tabela de Faturamentos</p>
+              <p className="text-xs font-bold text-slate-900 flex items-center gap-1">Tabela de Faturamentos<BotaoInfo titulo="Tabela de Faturamentos" info={infoAba.tabela} /></p>
               {ehBalcao && (
                 <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-md p-px w-fit">
                   {[{ key: 'vendedor', label: 'Por Vendedor' }, { key: 'natureza', label: 'Por Natureza' }].map(t => (

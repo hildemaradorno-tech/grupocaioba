@@ -49,10 +49,10 @@ export const fmtMoeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: '
 export const fmtData = (s) => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR') : '—'
 
 // Ordena por numero_codigo (ex: "#01", "#02"...) numericamente, não como texto.
+// Aceita subitens do relatório da auditoria (ex: "#21.1", "#21.2" ficam entre #21 e #22).
 export function compararPorCodigo(a, b) {
-  const numA = parseInt(String(a.numero_codigo || '').replace(/\D/g, ''), 10) || 0
-  const numB = parseInt(String(b.numero_codigo || '').replace(/\D/g, ''), 10) || 0
-  return numA - numB
+  const num = (x) => parseFloat(String(x.numero_codigo || '').replace(/[^\d.]/g, '')) || 0
+  return num(a) - num(b)
 }
 
 // Valor Corrigido é um campo da própria divergência (não soma de ações — uma

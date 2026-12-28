@@ -26,6 +26,7 @@ const ehTrucks = (empresa) => /TRUCKS/i.test(semAcento(empresa))
 const ehMotos = (empresa) => /MOTOS/i.test(semAcento(empresa))
 const FILTRO_GRUPO = { trucks: ehTrucks, motos: ehMotos }
 const QUARTERS = { q1: [1, 2, 3], q2: [4, 5, 6], q3: [7, 8, 9], q4: [10, 11, 12] }
+import { intervaloSel } from './kpiMesesSel.js'
 const iso = (ano, mes, dia) => `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
 
 async function fetchTudo(montarQuery) {
@@ -100,7 +101,7 @@ function linhasMecanicosAno(ano, grupo = 'trucks') {
     const fora = new Set((mt?.excluidos || []).map(semAcento))
     return linhas.filter(r => ehDoGrupo(r.empresa) && !fora.has(semAcento(r.pessoa)) && !NAO_PESSOA.test(r.pessoa || ''))
       .map(r => ({ ...r, data: String(r.data).slice(0, 10), pessoaNorm: semAcento(r.pessoa), empresaNorm: semAcento(r.empresa) }))
-  }, { rotulo: 'horas dos mecânicos' })
+  }, { rotulo: 'horas dos mecânicos', porPeriodo: false })
 }
 
 function periodosMatriz(ano) {
@@ -110,6 +111,9 @@ function periodosMatriz(ano) {
   for (const [k, s] of Object.entries(semanasDoAno(ano))) periodos[k] = [iso(ano, s.mes, s.inicio), iso(ano, s.mes, s.fim)]
   for (const [q, ms] of Object.entries(QUARTERS)) periodos[q] = [iso(ano, ms[0], 1), iso(ano, ms[2], ult(ms[2]))]
   periodos.fy = [iso(ano, 1, 1), iso(ano, 12, 31)]
+  // "Total selecionado" (27/12/2026): meses seguidos, como um trimestre.
+  const sel = intervaloSel()
+  if (sel) periodos.sel = [iso(ano, sel[0], 1), iso(ano, sel[1], ult(sel[1]))]
   return periodos
 }
 
@@ -228,6 +232,8 @@ async function calcular(ano, incluirHoje = false, grupoEmp = 'trucks') {
   for (const [k, s] of Object.entries(semanasDoAno(ano))) periodos[k] = { ini: iso(ano, s.mes, s.inicio), fim: iso(ano, s.mes, s.fim), meses: [s.mes] }
   for (const [q, ms] of Object.entries(QUARTERS)) periodos[q] = { ini: iso(ano, ms[0], 1), fim: iso(ano, ms[2], ultimoDia(ms[2])), meses: ms.filter(m => m <= mesLimite) }
   periodos.fy = { ini: iso(ano, 1, 1), fim: iso(ano, 12, 31), meses: Array.from({ length: mesLimite }, (_, i) => i + 1) }
+  const sel = intervaloSel() // "Total selecionado" (meses seguidos), como um trimestre
+  if (sel) periodos.sel = { ini: iso(ano, sel[0], 1), fim: iso(ano, sel[1], ultimoDia(sel[1])), meses: Array.from({ length: sel[1] - sel[0] + 1 }, (_, i) => sel[0] + i).filter(m => m <= mesLimite) }
 
   const porConsultor = {} // nome → { realizado: { p: % }, metaHoras: { p: h } }
   const grupo = { realizado: {}, metaHoras: {} }

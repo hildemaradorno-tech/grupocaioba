@@ -148,13 +148,23 @@ export function getWeekData(row, sKey) {
   }
 }
 
+// "Total selecionado" (27/12/2026, pedido do usuário): coluna 'sel' = soma exata (calculada no backend, parâmetro
+// meses=11,12) dos meses marcados na visão Mensal. Os meses ficam guardados aqui para o peso e o backend.
+let _mesesSel = []
+export const definirMesesSelecionados = (lista) => { _mesesSel = Array.isArray(lista) ? lista : [] }
+export const mesesSelecionados = () => _mesesSel
+// Parâmetro meses= dos pedidos ao backend ('11,12'); undefined sem a coluna "Total selecionado".
+export const paramMesesSel = () => (_mesesSel.length ? _mesesSel.map(m => Number(m.slice(1))).join(',') : undefined)
+
 export function getPeriodData(row, period) {
+  if (period === 'sel') return row.sel || { meta: null, realizado: null }
   if (period === 'fy' || period.startsWith('q')) return row[period]
   if (period.startsWith('m')) return getMonthData(row, period)
   return getWeekData(row, period)
 }
 
 export function getPeriodLabel(period, year) {
+  if (period === 'sel') return 'Total selecionado'
   if (T_LABELS[period]) return T_LABELS[period]
   if (M_LABELS[period]) return M_LABELS[period]
   if (period.startsWith('s')) {

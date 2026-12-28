@@ -80,9 +80,61 @@ export default function ExportarExcelModal({ modelo = 'orcamentaria', empresaIds
     ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: cab.length - 1 } }) }
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, comOrcado ? 'DRE Orçamentária' : 'DRE Gerencial')
+    XLSX.utils.book_append_sheet(wb, abaEbitda(XLSX, fatos, comOrcado, r2), 'EBIT, EBITDA e LAIR')
     XLSX.utils.book_append_sheet(wb, abaAbsorcao(XLSX, fatos, comOrcado, r2), 'Absorção Pós-Vendas')
     const per = de === ate ? de : `${de}_a_${ate}`
     XLSX.writeFile(wb, `${comOrcado ? 'DRE Orcamentaria' : 'DRE Gerencial'} - ${per}.xlsx`, { compression: true })
+  }
+
+  // Aba "EBIT e EBITDA" (26/12/2026) — mesma conta das linhas da tela: EBIT = linhas da DRE até o grupo 13;
+  // EBITDA = EBIT + depreciações e amortizações (contas com DEPRECIA…/AMORTIZA… na descrição, dentro do EBIT).
+  // Por empresa × mês, total do período por empresa e, com mais de uma empresa, o consolidado.
+  // LAIR (26/12/2026) = EBIT + ( - ) Receitas e Despesas Financeiras (grupo 14) + ( - ) Não Operacionais (grupo 15) — linhas até o grupo 17.
+  const abaEbitda = (XLSX, fatos, comOrcado, r2) => {
+    const medidas = comOrcado ? ['O', 'R'] : ['R']
+    const semAc = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    const acc = new Map() // empresa|mes → { O:{ebit,dep,fin,nop}, R:{...} }
+    const novo = () => ({ O: { ebit: 0, dep: 0, fin: 0, nop: 0 }, R: { ebit: 0, dep: 0, fin: 0, nop: 0 } })
+    for (const f of fatos) {
+      if (f.mes < de || f.mes > ate || !medidas.includes(f.t) || f.dre?.tipo !== 'A' || f.dre.codigo_grupo > 17) continue
+      const g = f.dre.codigo_grupo
+      const ehDep = g <= 11 && /DEPRECIA|AMORTIZA/.test(semAc((f.conta || f.vinc)?.descricao))
+      for (const k of [f.empresa_id + '|' + f.mes, f.empresa_id + '|TOTAL', '__todas|' + f.mes, '__todas|TOTAL']) {
+        if (!acc.has(k)) acc.set(k, novo())
+        const a = acc.get(k)[f.t]
+        if (g <= 13) a.ebit += f.valor
+        else if (g === 14) a.fin += f.valor
+        else a.nop += f.valor // 15 e 16 (até o LAIR)
+        if (ehDep) a.dep -= f.valor // soma de volta (despesa vem negativa)
+      }
+    }
+    const empresasIds = [...new Set([...acc.keys()].map(k => k.split('|')[0]).filter(e => e !== '__todas'))]
+      .sort((a, b) => nomeEmpresa(a).localeCompare(nomeEmpresa(b), 'pt-BR'))
+    const meses = listarMeses(de, ate)
+    const blocos = [...empresasIds, ...(empresasIds.length > 1 ? ['__todas'] : [])]
+    const cab = ['Empresa', 'Ano', 'Mês', ...medidas.flatMap(t => {
+      const n = t === 'O' ? 'Orçado' : 'Realizado'
+      return [`EBIT (${n})`, `(+) Depreciações e Amortizações (${n})`, `EBITDA (${n})`,
+        `Receitas e Despesas Financeiras (${n})`, `Receitas e Despesas Não Operacionais (${n})`, `LAIR (${n})`]
+    })]
+    const aoa = [cab]
+    for (const e of blocos) {
+      const nome = e === '__todas' ? 'CONSOLIDADO' : nomeEmpresa(e)
+      for (const k of [...meses, 'TOTAL']) {
+        const a = acc.get(e + '|' + k)
+        if (!a && k !== 'TOTAL') continue
+        const v = a || novo()
+        aoa.push([nome, k === 'TOTAL' ? '' : Number(k.slice(0, 4)), k === 'TOTAL' ? 'Total do período' : MESES[Number(k.slice(5, 7)) - 1],
+          ...medidas.flatMap(t => [r2(v[t].ebit), r2(v[t].dep), r2(v[t].ebit + v[t].dep), r2(v[t].fin), r2(v[t].nop), r2(v[t].ebit + v[t].fin + v[t].nop)])])
+      }
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa)
+    for (let r = 1; r < aoa.length; r++) for (let c = 3; c < cab.length; c++) {
+      const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel) cel.z = '#,##0.00;[Red]-#,##0.00'
+    }
+    ws['!cols'] = [30, 6, 16, ...medidas.flatMap(() => [18, 30, 18, 28, 32, 18])].map(w => ({ wch: w }))
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: cab.length - 1 } }) }
+    return ws
   }
 
   // Aba "Absorção Pós-Vendas" (22/12/2026) — mesma conta da linha % ABSORÇÃO DO PÓS-VENDAS da tela:
@@ -237,7 +289,7 @@ export default function ExportarExcelModal({ modelo = 'orcamentaria', empresaIds
             Empresas: as selecionadas no topo da DRE.{' '}
             {cfg.pdf
               ? 'O PDF traz todas as seções da aba Análise de Resultado; os "últimos 3 meses" são os 3 últimos do período escolhido.'
-              : 'Uma linha por empresa, mês, centro de resultado e conta analítica, com Cód. Grupo DRE, Linha da DRE, Conta Sintética e Conta Analítica. A aba "Absorção Pós-Vendas" traz a % de absorção por empresa e mês.'}
+              : 'Uma linha por empresa, mês, centro de resultado e conta analítica, com Cód. Grupo DRE, Linha da DRE, Conta Sintética e Conta Analítica. As abas "EBIT, EBITDA e LAIR" e "Absorção Pós-Vendas" trazem esses resultados por empresa e mês.'}
           </p>
           {info && <p className="text-[11px] text-slate-600 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {info}</p>}
           {erro && <p className="text-[11px] text-red-600">{erro}</p>}

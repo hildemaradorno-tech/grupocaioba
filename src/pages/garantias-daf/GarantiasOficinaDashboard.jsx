@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo, Fragment } from 'react'
 import { Loader2, Wrench, AlertTriangle, XCircle, Clock, CheckCircle2 } from 'lucide-react'
 import { apiService } from '../../services/api'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_OFICINA as INFO } from './garantiasInfo'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import { carregarRegrasMes, regraDoMes, textoFaixaDias } from './regrasGarantiasMes'
 import { useEncerramentoMecanico, comMecanico, resumoMecanico, fmtEncerramento } from './encerramentoMecanico'
@@ -16,11 +18,11 @@ const COR_OUTROS = '#898781'
 
 // Cartão KPI em degradê — nível "empresa/total" da narrativa (o primeiro que o gestor vê).
 // rodapeRows: linhas clicáveis abaixo da quantidade (ex.: filtrar só estas O.S.)
-function StatTileGradient({ icon: Icon, label, value, sub, gradiente, rodapeRows }) {
+function StatTileGradient({ icon: Icon, label, value, sub, gradiente, rodapeRows, info }) {
   return (
     <div className={`h-full relative overflow-hidden rounded-2xl p-4 shadow-lg bg-gradient-to-br ${gradiente} flex flex-col justify-between gap-3`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80">{label}</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80 flex items-center gap-1">{label}<BotaoInfo titulo={label} info={info} className="!text-white/70 hover:!text-white" /></p>
         <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
           <Icon className="h-3.5 w-3.5 text-white" />
         </div>
@@ -551,6 +553,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
         <StatTileGradient
           icon={Wrench}
           label="Total na Oficina"
+          info={INFO.total}
           value={fmtMoeda(oficinaStats.valorTotal)}
           sub={`Qtde O.S. ${oficinaStats.total}`}
           gradiente="from-violet-600 to-purple-800"
@@ -558,6 +561,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
         <StatTileGradient
           icon={oficinaStats.mais14 > 0 ? AlertTriangle : CheckCircle2}
           label={`Mais de ${oficinaStats.oficinaTexto}`}
+          info={INFO.mais}
           value={fmtMoeda(oficinaStats.valorMais14)}
           sub={`Qtde O.S. ${oficinaStats.mais14}`}
           gradiente={oficinaStats.mais14 > 0 ? 'from-orange-500 to-red-600' : 'from-teal-500 to-emerald-700'}
@@ -565,6 +569,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
         <StatTileGradient
           icon={Clock}
           label="Tempo Médio na Oficina"
+          info={INFO.tempo}
           value={`${oficinaStats.tempoMedio}d`}
           sub="desde a criação da OS"
           gradiente="from-blue-600 to-indigo-800"
@@ -572,6 +577,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
         <StatTileGradient
           icon={mecanicoStats.qtd > 0 ? AlertTriangle : CheckCircle2}
           label="Encerradas pelo mecânico"
+          info={INFO.mecanico}
           value={mecanico.estado === 'ok' ? fmtMoeda(mecanicoStats.valor) : mecanico.estado === 'erro' ? 'Sem leitura' : 'Lendo...'}
           sub={mecanico.estado === 'ok' ? `Qtde O.S. ${mecanicoStats.qtd}` : 'Cartão Tarefa (ROF036)'}
           gradiente={mecanicoStats.qtd > 0 ? 'from-red-600 to-rose-800' : 'from-teal-500 to-emerald-700'}
@@ -584,13 +590,13 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
       {/* GRÁFICOS DE PIZZA — POR VALOR (nível categoria, participação no total) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">OS por Empresa — por Valor</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">OS por Empresa — por Valor<BotaoInfo titulo="OS por Empresa — por Valor" info={INFO.empresa} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Participação de cada empresa no valor total em disputa.</p>
           <DonutChart data={oficinaPorEmpresaValor} onSlice={toggleFiltroEmpresaOficina} filtroAtivo={filtroEmpresaOficina} />
         </div>
 
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">OS por Tipo de Garantia — por Quantidade</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">OS por Tipo de Garantia — por Quantidade<BotaoInfo titulo="OS por Tipo de Garantia — por Quantidade" info={INFO.tipoQtd} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Participação de cada tipo na quantidade total de OS.</p>
           <DonutChart
             data={oficinaPorTipoQtd}
@@ -604,7 +610,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
       {/* GRÁFICOS: POR TIPO DE OS — valor ao lado de quantidade — nível categoria */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">OS por Tipo de Garantia — por Valor</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">OS por Tipo de Garantia — por Valor<BotaoInfo titulo="OS por Tipo de Garantia — por Valor" info={INFO.tipoValor} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Onde o valor em disputa na oficina se concentra hoje.</p>
           <div className="space-y-3">
             {oficinaPorTipoPorValor.map((item, i) => {
@@ -634,7 +640,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
         </div>
 
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">OS por Tipo de Garantia — por Quantidade</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">OS por Tipo de Garantia — por Quantidade<BotaoInfo titulo="OS por Tipo de Garantia — por Quantidade" info={INFO.tipoQtd} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Onde a demanda da oficina se concentra hoje.</p>
           <div className="space-y-3">
             {oficinaPorTipo.map((item, i) => {
@@ -666,7 +672,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
 
       {/* CLUSTER MAP: OS EM ABERTO — dias × valor, antes do detalhe por OS */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-        <p className="text-xs font-bold text-slate-900 mb-1">Ordens de Serviço em Aberto — Concentração por Dias e Valor</p>
+        <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Ordens de Serviço em Aberto — Concentração por Dias e Valor<BotaoInfo titulo="Ordens de Serviço em Aberto — Concentração por Dias e Valor" info={INFO.bolhas} /></p>
         <p className="text-[11px] text-slate-500 mb-2">Cada bolha cruza uma faixa de dias em aberto (eixo horizontal) com uma faixa de valor em R$ (eixo vertical) — o tamanho mostra quantas OS caem ali, revelando onde a concentração está.</p>
         <div className="flex items-center gap-4 mb-4">
           <span className="flex items-center gap-1.5 text-[10px] text-slate-500"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: '#0ca30c' }} /> No prazo <em className="italic">(até 14d e até R$ 30k)</em></span>
@@ -679,7 +685,7 @@ export default function GarantiasOficinaDashboard({ onLastModified }) {
       {/* TABELA: ORDENS DE SERVIÇO — última ponta da narrativa, uma linha por OS */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
         <div className="p-5 pb-0">
-          <p className="text-xs font-bold text-slate-900 mb-1">Ordens de Serviço</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Ordens de Serviço<BotaoInfo titulo="Ordens de Serviço" info={INFO.tabela} /></p>
           <p className="text-[11px] text-slate-500 mb-1">Detalhamento das OS de garantia na oficina, conforme os filtros ativos acima.</p>
         </div>
         {linhasDetalheOficina.length === 0 ? (

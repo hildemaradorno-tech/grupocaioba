@@ -68,7 +68,7 @@ router.post('/contratos/importar', requireAcao('bi/planos-manutencao', 'importar
 // data/hora da última alteração (só lista as pastas, não baixa nada). Engrenagem › Fonte de dados.
 const FONTES = [
   { relatorio: 'REL_VEICULOSVENDIDOSPORPERIODO_REPORT', uso: 'Veículos vendidos',
-    pasta: '/Banco de Dados - DAF - Veículos', casa: n => n.toUpperCase().startsWith('REL_VEICULOSVENDIDOSPORPERIODO_REPORT') },
+    pasta: '/Banco de Dados - DAF - Veículos/Vendas', casa: n => n.toUpperCase().startsWith('REL_VEICULOSVENDIDOSPORPERIODO_REPORT') },
   { relatorio: 'PLANO DE MANUTENÇÃO CRM - RPA <ano>', uso: 'Contratos de Plano de Manutenção',
     pasta: '/Banco de Dados - DAF - Pós-Vendas/CRM DMS DAF', casa: n => /\.xlsx?$/i.test(n) && n.normalize('NFC').toLowerCase().includes('plano de manutenção crm - rpa'.normalize('NFC')) },
   { relatorio: 'ROF017_FATURAMENTOPOROS', uso: 'Faturamento das O.S. de Plano de Manutenção',

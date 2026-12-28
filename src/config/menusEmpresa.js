@@ -22,6 +22,7 @@ export const MENUS_EMPRESA = [
   { chave: 'truckpag',                  label: 'TruckPag',                              rotas: ['truckpag', 'bi/truckpag'] },
   { chave: 'pecas',                     label: 'Gestor de Peças — Trucks',              rotas: ['pecas'] },
   { chave: 'pecas-motos',               label: 'Gestor de Peças — Motos',               rotas: ['pecas-motos'] },
+  { chave: 'bi/indicadores-rh',         label: 'BI › Indicadores de RH',                rotas: ['bi/indicadores-rh'] },
 ]
 
 // Menu da Matriz Empresa a que pertence um endereço (ex.: '/frota/km' → 'frota'); null = nenhum.

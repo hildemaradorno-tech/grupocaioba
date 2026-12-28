@@ -115,7 +115,7 @@ const cacheEmpresas = new Map()
 // Matriz Empresa (16/12/2026): chaves de menu iguais às de src/config/menusEmpresa.js.
 export const CHAVES_MENU_EMPRESA = new Set(['bi/agendamento-servicos', 'bi/planos-manutencao', 'pos-vendas/possibilidades',
   'pos-vendas/produtividade', 'garantias-daf', 'auditoria-os-aberto', 'honda/contas-a-receber', 'kpi/matriz', 'metas', 'ferias',
-  'frota', 'armazenamento-veiculos', 'gestao', 'truckpag', 'pecas', 'pecas-motos'])
+  'frota', 'armazenamento-veiculos', 'gestao', 'truckpag', 'pecas', 'pecas-motos', 'bi/indicadores-rh'])
 
 // Menu da requisição: o frontend manda X-Menu-Empresa com o menu da tela aberta. Só vale se for um
 // dos menus que a rota atende (`permitidas`); senão fica o primeiro deles (nunca escolhido pelo cliente).

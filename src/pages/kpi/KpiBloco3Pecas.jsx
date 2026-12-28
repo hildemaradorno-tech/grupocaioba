@@ -1,15 +1,18 @@
 ﻿import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { sinalOrientacao } from '../../utils/kpiNomes'
 import { Package, X, ChevronDown } from 'lucide-react'
 import { MOCK_BLOCO3_PECAS } from '../../data/kpiMockData'
 import PeriodSelector, { usePeriodSelector, PeriodLegend, MODES_COM_SEMANAL } from '../../components/kpi/PeriodSelector'
-import { getPeriodData, getPeriodLabel } from '../../utils/kpiPeriods'
+import { getPeriodData, getPeriodLabel, paramMesesSel } from '../../utils/kpiPeriods'
+import SeloSemIntegracao, { semIntegracao, semIntegracaoPorUltimo } from '../../components/kpi/SemIntegracao'
 import { useKpiData } from '../../hooks/useKpiData'
-import { fetchBloco3Pecas, salvarPeso, fetchVendedoresBalcao } from '../../services/kpiService'
+import { fetchBloco3Pecas, salvarPesos, fetchVendedoresBalcao } from '../../services/kpiService'
 import { useKpiYear } from '../../context/KpiYearContext'
 import { useAuth } from '../../context/AuthContext'
 import { useExpandirQuadro } from '../../components/kpi/useExpandirQuadro'
-import PesoInput, { TotalPeso } from '../../components/kpi/PesoInput'
+import { TotalPeso } from '../../components/kpi/PesoInput'
+import { pesoDoPeriodo, totalPesoPeriodo, fmtPesoPct, TituloPeso, PesosMesModal } from '../../components/kpi/PesosMes'
 import { useEmpresasDaf, usePessoasDaEmpresa, quadroNaEmpresa } from '../../components/kpi/EmpresasDafSelector'
 
 const BLOCO_PESOS = 'bloco3-pecas'
@@ -34,8 +37,10 @@ const COR_SUBHEADER = {
 }
 
 function calcAtingimento(orientacao, meta, realizado) {
-  if (realizado === null || meta === null || meta === 0) return null
-  return orientacao === '<' ? meta / realizado : realizado / meta
+  if (realizado === null || realizado === undefined || meta === null || meta === undefined || meta === 0) return null
+  // "Quanto menor, melhor" com realizado zero: 100% (não ∞%), como no Bloco 3 - Serviços (27/12/2026).
+  if (orientacao === '<') return realizado <= 0 ? 1 : meta / realizado
+  return realizado / meta
 }
 
 function pct(val) {
@@ -161,12 +166,16 @@ function VendedorSelector({ vendedores, selecionado, onSelecionar, onLimpar }) {
   )
 }
 
-function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, vendedorSelector, somenteLeitura = false }) {
+function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPesos, vendedorSelector, somenteLeitura = false }) {
   const headerCls  = COR_HEADER[quadro.cor]    ?? COR_HEADER.blue
   const subheadCls = COR_SUBHEADER[quadro.cor] ?? COR_SUBHEADER.blue
 
-  // Peso de cada indicador deve somar 100% dentro do quadro do gerente.
-  const totalPeso = Math.round(quadro.kpis.reduce((s, k) => s + (k.pesoObj ?? 0), 0) * 100)
+  // Peso mês a mês (26/12/2026): só leitura dentro de cada período; cadastro na engrenagem ao lado de "Peso".
+  const [pesosAberto, setPesosAberto] = useState(false)
+  const abrirPesos = !somenteLeitura && onSalvarPesos ? () => setPesosAberto(true) : null
+  const linhasPesos = useMemo(() => semIntegracaoPorUltimo(quadro.kpis).map(k => ({
+    chave: String(k.id), tituloGerente: quadro.tituloGerente, kpiId: k.id, nome: k.indicador, pesos: k.pesos,
+  })), [quadro])
 
   const ex = useExpandirQuadro(quadro.tituloGerente)
 
@@ -186,10 +195,8 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, v
             <tr className={`border-b ${subheadCls}`}>
               <th className="text-center px-3 py-2.5 font-medium text-slate-500 w-8">#</th>
               <th className="text-left px-4 py-2.5 font-medium text-slate-600 sticky left-0 bg-inherit min-w-[240px]">Indicador (KPI)</th>
-              <th className="text-center px-2 py-2.5 font-medium text-slate-500">Or.</th>
-              <th className="text-center px-3 py-2.5 font-medium text-slate-500">Peso</th>
               {activePeriods.map(p => (
-                <th key={p} colSpan={4} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
+                <th key={p} colSpan={5} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
                   {p === mesTotalKey ? 'Total' : getPeriodLabel(p, year)}
                 </th>
               ))}
@@ -199,42 +206,37 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, v
               <th className="px-4 py-1 sticky left-0 bg-inherit">
                 {vendedorSelector}
               </th>
-              <th />
-              <th className="px-2 py-1" />
               {activePeriods.map(p => (
                 <React.Fragment key={p}>
                   <th className="px-2 py-1.5 text-slate-400 font-medium border-l border-slate-200">Meta</th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">Real.</th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">% Ating.</th>
+                  <th className="px-2 py-1.5 text-slate-400 font-medium"><TituloPeso onAbrir={abrirPesos} /></th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">Contrib.</th>
                 </React.Fragment>
               ))}
             </tr>
           </thead>
           <tbody>
-            {quadro.kpis.map(row => (
+            {semIntegracaoPorUltimo(quadro.kpis).map(row => (
               <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                 <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{row.id}</td>
-                <td className="px-4 py-2.5 font-medium text-slate-700 sticky left-0 bg-white">{row.indicador}</td>
-                <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>
-                <td className="px-3 py-2.5 text-center text-slate-500">
-                  {somenteLeitura
-                    ? (row.pesoObj != null ? `${Math.round(row.pesoObj * 100)}%` : '—')
-                    : <PesoInput value={row.pesoObj} maxPermitido={100 - (totalPeso - Math.round((row.pesoObj ?? 0) * 100))} onSave={peso => onSalvarPeso(quadro.tituloGerente, row.id, peso)} />}
-                </td>
+                <td className="px-4 py-2.5 font-medium text-slate-700 sticky left-0 bg-white">{row.indicador}{semIntegracao(row) && <SeloSemIntegracao />}</td>
                 {activePeriods.map(p => {
                   const d       = getPeriodData(row, p)
                   const ating   = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                  const contrib = (ating !== null && row.pesoObj != null) ? ating * row.pesoObj : null
+                  const peso    = pesoDoPeriodo(row, p, year)
+                  const contrib = (ating !== null && peso != null) ? ating * peso : null
                   return (
                     <React.Fragment key={p}>
-                      <td className="px-2 py-2.5 text-center text-slate-600 border-l border-slate-100">{fmtNum(d.meta, row.metrica)}</td>
+                      <td className="px-2 py-2.5 text-center text-slate-600 border-l border-slate-100">{d.meta != null && <span className="mr-1 font-bold text-slate-500">{sinalOrientacao(row.orientacao)}</span>}{fmtNum(d.meta, row.metrica)}</td>
                       <td className="px-2 py-2.5 text-center text-slate-600">{fmtNum(d.realizado, row.metrica)}</td>
                       <td className="px-2 py-2.5 text-center">
                         <span className={`inline-block px-1.5 py-0.5 rounded-full text-[10px] ${badgeClass(ating)}`}>
                           {pctAting(ating)}
                         </span>
                       </td>
+                      <td className="px-2 py-2.5 text-center text-slate-500">{fmtPesoPct(peso)}</td>
                       <td className="px-2 py-2.5 text-center text-slate-500">{pct(contrib)}</td>
                     </React.Fragment>
                   )
@@ -246,18 +248,18 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, v
             <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-700">
               <td className="text-center px-3 py-2" />
               <td className="px-4 py-2 sticky left-0 bg-slate-50">Total</td>
-              <td className="text-center px-2 py-2" />
-              <td className="text-center px-3 py-2"><TotalPeso total={totalPeso} /></td>
               {activePeriods.map(p => {
                 const contribs = quadro.kpis.map(row => {
                   const d = getPeriodData(row, p)
                   const a = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                  return (a !== null && row.pesoObj != null) ? a * row.pesoObj : null
+                  const peso = pesoDoPeriodo(row, p, year)
+                  return (a !== null && peso != null) ? a * peso : null
                 }).filter(v => v !== null)
                 const total = contribs.length ? contribs.reduce((s, v) => s + v, 0) : null
                 return (
                   <React.Fragment key={p}>
                     <td colSpan={3} className="border-l border-slate-200" />
+                    <td className="px-2 py-2 text-center"><TotalPeso total={totalPesoPeriodo(quadro.kpis, p, year)} /></td>
                     <td className="px-2 py-2 text-center">{pct(total)}</td>
                   </React.Fragment>
                 )
@@ -267,6 +269,8 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, v
         </table>
       </div>
     </div>
+    <PesosMesModal aberto={pesosAberto} onFechar={() => setPesosAberto(false)} titulo={quadro.tituloGerente} bloco={BLOCO_PESOS}
+      linhas={linhasPesos} year={year} onSalvar={(ano, linhas) => onSalvarPesos(quadro.tituloGerente, ano, linhas)} />
     </>
   )
 }
@@ -301,23 +305,34 @@ export default function KpiBloco3Pecas({ periodState: periodoMatriz = null }) {
   useEffect(() => {
     if (vendedorSelecionado && vendedoresDaEmpresa.filtrando && !listaVendedores.includes(vendedorSelecionado)) setVendedorSelecionado(null)
   }) // eslint-disable-line react-hooks/exhaustive-deps
-  const { data: quadros } = useKpiData(fetchBloco3Pecas, MOCK_BLOCO3_PECAS, { year, vendedor: vendedorSelecionado || undefined, empresas })
+  const { data: quadros } = useKpiData(fetchBloco3Pecas, MOCK_BLOCO3_PECAS, { year, vendedor: vendedorSelecionado || undefined, empresas, meses: paramMesesSel() })
 
   // Overlay otimista: aplicado por cima do que veio do backend assim que o usuário
   // salva um peso, sem precisar esperar o próximo fetch pra refletir na tela.
   const [pesosOverride, setPesosOverride] = useState({})
 
-  const handleSalvarPeso = async (tituloGerente, kpiId, peso) => {
-    const key = `${tituloGerente}|${kpiId}`
-    await salvarPeso({ bloco: BLOCO_PESOS, tituloGerente, kpiId, peso })
-    setPesosOverride(prev => ({ ...prev, [key]: peso }))
+  // Engrenagem dos pesos (26/12/2026): grava o ano escolhido; se for o da tela, aplica na hora.
+  const handleSalvarPesos = async (tituloGerente, ano, linhas) => {
+    await salvarPesos({ bloco: BLOCO_PESOS, ano, linhas })
+    if (ano !== year) return
+    setPesosOverride(prev => {
+      const next = { ...prev }
+      for (const l of linhas) {
+        const key = `${tituloGerente}|${l.kpiId}`
+        const base = { ...(next[key] ?? quadros.find(q => q.tituloGerente === tituloGerente)?.kpis.find(k => k.id === l.kpiId)?.pesos ?? {}) }
+        const m = `m${String(l.mes).padStart(2, '0')}`
+        if (l.peso === null) delete base[m]; else base[m] = l.peso
+        next[key] = base
+      }
+      return next
+    })
   }
 
   const quadrosComPeso = quadros.map(quadro => ({
     ...quadro,
     kpis: quadro.kpis.map(kpi => {
       const key = `${quadro.tituloGerente}|${kpi.id}`
-      return key in pesosOverride ? { ...kpi, pesoObj: pesosOverride[key] } : kpi
+      return key in pesosOverride ? { ...kpi, pesos: pesosOverride[key] } : kpi
     }),
   }))
 
@@ -343,7 +358,7 @@ export default function KpiBloco3Pecas({ periodState: periodoMatriz = null }) {
             activePeriods={activePeriods}
             mesTotalKey={periodState.mesTotalKey}
             year={year}
-            onSalvarPeso={handleSalvarPeso}
+            onSalvarPesos={handleSalvarPesos}
             somenteLeitura={!canEdit}
             vendedorSelector={quadro.tituloGerente === QUADRO_VENDEDOR && (
               <VendedorSelector

@@ -88,6 +88,144 @@ function MemoriaAbsorcao({ no, medidas, meses, rotuloCentro, onClose }) {
   )
 }
 
+// Calculadora da linha ( = ) RESULTADO OPERACIONAL (EBITDA): EBIT + cada conta de depreciação/amortização.
+function MemoriaEbitda({ no, medidas, meses, onClose }) {
+  const [k, setK] = useState('TOTAL')
+  const m = no.memoria
+  const rotK = (x) => x === 'TOTAL' ? 'Total do período' : `${MESES[Number(x.slice(5, 7)) - 1]}/${x.slice(0, 4)}`
+  const TD = 'px-3 py-1.5 text-right whitespace-nowrap'
+  const somaDep = (t) => m.contas.reduce((s, c) => s + (c.v[t]?.[k] || 0), 0)
+  return (
+    <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
+      <div className="bg-white rounded-xl border border-slate-200 w-[680px] max-w-[96vw] max-h-[90vh] shadow-2xl overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-amber-100 rounded-lg"><Calculator className="h-5 w-5 text-amber-600" /></div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Memória de cálculo — EBITDA</h2>
+              <p className="text-[11px] text-slate-500">EBIT + depreciações e amortizações que estão dentro do EBIT</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-4 space-y-3 overflow-auto">
+          <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+            Período
+            <select value={k} onChange={e => setK(e.target.value)} className="text-xs px-2 py-1 rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+              <option value="TOTAL">Total do período</option>
+              {meses.map(x => <option key={x} value={x}>{rotK(x)}</option>)}
+            </select>
+          </label>
+          <table className="w-full text-[11px] border-collapse">
+            <thead>
+              <tr className="bg-slate-700 text-white">
+                <th className="px-3 py-1.5 text-left font-semibold">Item</th>
+                {medidas.map(t => <th key={t} className="px-3 py-1.5 text-right font-semibold">{NOME_MEDIDA[t]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-slate-200 font-semibold">
+                <td className="px-3 py-1.5">(A) {m.rotuloEbit}</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(m.ebit[t]?.[k] || 0)}</td>)}
+              </tr>
+              <tr className="bg-slate-50"><td colSpan={1 + medidas.length} className="px-3 py-1 font-bold text-slate-700">(+) Depreciações e amortizações somadas de volta</td></tr>
+              {m.contas.length === 0 && <tr><td colSpan={1 + medidas.length} className="px-3 py-1.5 text-slate-400">Nenhuma conta de depreciação ou amortização no período.</td></tr>}
+              {m.contas.map(c => (
+                <tr key={c.key} className="border-b border-slate-100">
+                  <td className="px-3 py-1.5 pl-6 text-slate-700">{c.rotulo.replace(/^\(\+\)\s*/, '')}</td>
+                  {medidas.map(t => <td key={t} className={TD}>{fmtR(c.v[t]?.[k] || 0)}</td>)}
+                </tr>
+              ))}
+              <tr className="border-b border-slate-200 font-semibold">
+                <td className="px-3 py-1.5">(B) = Total de depreciações e amortizações</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(somaDep(t))}</td>)}
+              </tr>
+              <tr className="bg-amber-50 font-bold text-slate-900">
+                <td className="px-3 py-1.5">EBITDA = A + B</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(no.v[t]?.[k] || 0)}</td>)}
+              </tr>
+            </tbody>
+          </table>
+          <p className="text-[10px] text-slate-500 leading-snug">
+            Entram as contas com "Depreciação" ou "Amortização" na descrição que estão nos custos e despesas operacionais (dentro do EBIT).
+            A amortização de ágio de investimentos fica fora, por estar abaixo do EBIT. Segue as empresas e os filtros escolhidos na tela.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Calculadora da linha ( = ) RESULTADO ANTES DO IR E CSLL (LAIR): EBIT + receitas/despesas financeiras e não operacionais.
+function MemoriaLair({ no, medidas, meses, onClose }) {
+  const [k, setK] = useState('TOTAL')
+  const m = no.memoria
+  const rotK = (x) => x === 'TOTAL' ? 'Total do período' : `${MESES[Number(x.slice(5, 7)) - 1]}/${x.slice(0, 4)}`
+  const TD = 'px-3 py-1.5 text-right whitespace-nowrap'
+  const letras = 'BCDEFGH'
+  return (
+    <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
+      <div className="bg-white rounded-xl border border-slate-200 w-[720px] max-w-[96vw] max-h-[90vh] shadow-2xl overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-amber-100 rounded-lg"><Calculator className="h-5 w-5 text-amber-600" /></div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Memória de cálculo — LAIR</h2>
+              <p className="text-[11px] text-slate-500">Resultado antes do IR e CSLL = EBIT + resultado financeiro + resultado não operacional</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-4 space-y-3 overflow-auto">
+          <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+            Período
+            <select value={k} onChange={e => setK(e.target.value)} className="text-xs px-2 py-1 rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+              <option value="TOTAL">Total do período</option>
+              {meses.map(x => <option key={x} value={x}>{rotK(x)}</option>)}
+            </select>
+          </label>
+          <table className="w-full text-[11px] border-collapse">
+            <thead>
+              <tr className="bg-slate-700 text-white">
+                <th className="px-3 py-1.5 text-left font-semibold">Item</th>
+                {medidas.map(t => <th key={t} className="px-3 py-1.5 text-right font-semibold">{NOME_MEDIDA[t]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-slate-200 font-semibold">
+                <td className="px-3 py-1.5">(A) {m.ebit.rotulo}</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(m.ebit.v[t]?.[k] || 0)}</td>)}
+              </tr>
+              {m.itens.map((it, i) => (
+                <React.Fragment key={it.key}>
+                  <tr className="border-b border-slate-200 font-semibold">
+                    <td className="px-3 py-1.5">({letras[i]}) {it.rotulo}</td>
+                    {medidas.map(t => <td key={t} className={TD}>{fmtR(it.v[t]?.[k] || 0)}</td>)}
+                  </tr>
+                  {it.filhos.filter(f => medidas.some(t => Math.round((f.v[t]?.[k] || 0) * 100))).map(f => (
+                    <tr key={f.key} className="border-b border-slate-100 text-slate-600">
+                      <td className="px-3 py-1 pl-8">{f.rotulo}</td>
+                      {medidas.map(t => <td key={t} className={`${TD} py-1`}>{fmtR(f.v[t]?.[k] || 0)}</td>)}
+                    </tr>
+                  ))}
+                </React.Fragment>
+              ))}
+              <tr className="bg-amber-50 font-bold text-slate-900">
+                <td className="px-3 py-1.5">LAIR = A{m.itens.map((_, i) => ` + ${letras[i]}`).join('')}</td>
+                {medidas.map(t => <td key={t} className={TD}>{fmtR(no.v[t]?.[k] || 0)}</td>)}
+              </tr>
+            </tbody>
+          </table>
+          <p className="text-[10px] text-slate-500 leading-snug">
+            Valores negativos são despesas; positivos, receitas. Abaixo de cada linha aparecem as contas (ou centros) que a compõem no período.
+            Segue as empresas e os filtros escolhidos na tela.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function MatrizDre({ titulo, matriz, medidas, analise, onDetalhe, rotuloCentro }) {
   const [memoria, setMemoria] = useState(null) // nó com memória de cálculo aberto na calculadora
   const [abertos, setAbertos] = useState(() => new Set())
@@ -191,7 +329,11 @@ export default function MatrizDre({ titulo, matriz, medidas, analise, onDetalhe,
           </tbody>
         </table>
       </div>
-      {memoria && <MemoriaAbsorcao no={memoria} medidas={medidas} meses={matriz.meses} rotuloCentro={rotuloCentro} onClose={() => setMemoria(null)} />}
+      {memoria && (memoria.memoria.tipo === 'ebitda'
+        ? <MemoriaEbitda no={memoria} medidas={medidas} meses={matriz.meses} onClose={() => setMemoria(null)} />
+        : memoria.memoria.tipo === 'lair'
+        ? <MemoriaLair no={memoria} medidas={medidas} meses={matriz.meses} onClose={() => setMemoria(null)} />
+        : <MemoriaAbsorcao no={memoria} medidas={medidas} meses={matriz.meses} rotuloCentro={rotuloCentro} onClose={() => setMemoria(null)} />)}
     </div>
   )
 }

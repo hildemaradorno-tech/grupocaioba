@@ -7,18 +7,35 @@ const NOMES = {
   // Bloco 2 - Departamental (os nomes lá já estavam sem "Bruta")
   'Margem Serviços': 'Margem Venda de Serviços',
   'Margem Peças Oficina': 'Margem Venda de Peças Oficina',
+  // Garantias em quantidade (23/12/2026): Bloco 2 e Bloco 3 (Gerentes e Setor Garantia).
+  'Garantias com Digitação Atrasada': 'Garantias com Digitação Atrasada (quant.)',
+  'Garantias Recusadas (fora do prazo)': 'Garantias Recusadas (fora do prazo) (quant.)',
+  'Garantias a Receber Vencidas': 'Garantias a Receber Vencidas (quant.)',
+  // Tempos do Bloco 2 (23/12/2026): "Tempo médio" e "(dias)" no nome.
+  'Tempo veículo oficina': 'Tempo médio veículo oficina (dias)',
+  'Tempo veículo funilaria': 'Tempo médio veículo funilaria (dias)',
+  'Tempo de garantia em aberto': 'Tempo médio de garantia em aberto (dias)',
 }
 // Por quadro, só na Matriz DAF (o mesmo nome em outros quadros, ou na Honda, não muda).
 const NOMES_DO_QUADRO_DAF = {
   'CHEFE DE OFICINA': {
-    'Faturamento Total Oficina (Equipe)': 'Faturamento Total Oficina (Equipe Oficina Mecânica)',
-    'Eficácia da Oficina': 'Eficácia da Oficina (Equipe Oficina Mecânica)',
+    'Faturamento Total Oficina (Equipe)': 'Faturamento Total Oficina (Mecânica)',
+    'Eficácia da Oficina': 'Eficácia da Oficina (Mecânica)',
   },
   'MECÂNICO': {
     'Faturamento Total Oficina (Serviços)': 'Faturamento Individual Oficina (Serviços)',
     'Eficácia %': 'Eficácia % (Individual)',
+    'Eficiência %': 'Eficiência % (Individual)',
   },
+}
+// Só na Matriz Honda (27/12/2026, pedido do usuário): indicadores que vêm do DRE Gerencial com o nome da linha da DRE.
+const NOMES_HONDA = {
+  'Absorção de PV': '% ABSORÇÃO DO PÓS-VENDAS',
 }
 // matriz: 'daf' (padrão) | 'honda'
 export const nomeIndicador = (n, quadro = null, matriz = 'daf') =>
-  (matriz === 'daf' && NOMES_DO_QUADRO_DAF[quadro]?.[n]) || NOMES[n] || n
+  (matriz === 'daf' && NOMES_DO_QUADRO_DAF[quadro]?.[n]) || (matriz === 'honda' && NOMES_HONDA[n]) || NOMES[n] || n
+
+// Sinal da meta (23/12/2026, pedido do usuário): sem a coluna "Or." nas Matrizes, o sinal vai dentro da célula da Meta,
+// como ≥ (maior ou igual) / ≤ (menor ou igual) — igual à meta já atinge 100%.
+export const sinalOrientacao = (o) => (o === '<' ? '≤' : o === '>' ? '≥' : o)

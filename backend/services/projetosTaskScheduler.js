@@ -7,6 +7,8 @@
  *   - No dia do início (data_inicio)               — "Tarefa começa hoje", pode desligar (09/12/2026)
  *   - toda segunda-feira: lista das tarefas em atraso, um e-mail por responsável (10/12/2026)
  *   - cópia para responsável(is) do projeto e/ou e-mails fixos
+ *   - 23/12/2026: tudo isso vai AGRUPADO — um único e-mail por pessoa por dia (responsável e cópias),
+ *     com seções Em atraso / Vencem hoje / Vencem em breve / Começam hoje (+ lista semanal na segunda)
  * Roda uma vez por dia no horário configurado (fuso Campo Grande) — ver projetosEmailConfig.js.
  *
  * Dedup via proj_tarefa_notificacoes (UNIQUE tarefa_id+tipo+data_ref):
@@ -112,12 +114,13 @@ async function emailPorNome(supabase, nome, cache) {
   return email
 }
 
-export async function verificarTarefas(config, hoje) {
+export async function verificarTarefas(config, hoje, { semanais = [] } = {}) {
   const supabase = getSupabaseAdmin()
   if (!supabase) return
 
   const inicioAtivo = config.tarefa_inicio_ativo !== false
-  if (!config.tarefa_antes_ativo && !config.tarefa_no_dia_ativo && !config.tarefa_atraso_ativo && !inicioAtivo) return
+  const algumAviso = config.tarefa_antes_ativo || config.tarefa_no_dia_ativo || config.tarefa_atraso_ativo || inicioAtivo
+  if (!algumAviso && !semanais.length) return
 
   // Tarefas não concluídas com data_fim definida, ou que começam hoje
   const { data: tarefas, error } = await supabase
@@ -126,14 +129,14 @@ export async function verificarTarefas(config, hoje) {
     .not('status_kanban', 'in', '("concluido","cancelado")')
     .or(`data_fim.not.is.null,data_inicio.eq.${hoje}`)
 
-  if (error || !tarefas?.length) return
+  if (error) return
 
   const copiaFixa = listaEmails(config.tarefa_copia_emails)
   const cacheEmails = new Map()
 
   // uma tarefa pode ter dois avisos no mesmo dia (ex.: começa e termina hoje) — vai um e-mail para cada
   const envios = []
-  for (const t of tarefas) {
+  for (const t of (algumAviso ? tarefas || [] : [])) {
     if (inicioAtivo && t.data_inicio === hoje) envios.push({ t, aviso: descreverAviso('inicio', 0, t), dataRef: t.data_inicio })
     if (!t.data_fim) continue
     const dias = diasAte(hoje, t.data_fim)
@@ -142,6 +145,18 @@ export async function verificarTarefas(config, hoje) {
     if (config.tarefa_no_dia_ativo && dias === 0)                                    aviso = descreverAviso('no_dia', 0, t)
     if (config.tarefa_atraso_ativo && dias === -Number(config.tarefa_atraso_dias)) aviso = descreverAviso('apos', -dias, t)
     if (aviso) envios.push({ t, aviso, dataRef: t.data_fim })
+  }
+
+  // 23/12/2026: os avisos do dia são AGRUPADOS — cada pessoa recebe um único e-mail com tudo
+  // (responsável e cópias), em vez de um e-mail por tarefa. Na segunda-feira a lista semanal de
+  // atrasadas entra no mesmo e-mail (semanais = grupos de enviarAvisosAgora({ retornarGrupos })).
+  const porPessoa = new Map()
+  const pessoa = (email, nome) => {
+    const k = email.toLowerCase()
+    if (!porPessoa.has(k)) porPessoa.set(k, { email, nome: null, minhas: [], copia: [], semanal: [], semanalCopia: [] })
+    const p = porPessoa.get(k)
+    if (nome && !p.nome) p.nome = nome
+    return p
   }
 
   for (const { t, aviso, dataRef } of envios) {
@@ -184,19 +199,118 @@ export async function verificarTarefas(config, hoje) {
     // sem repetir e sem copiar quem já é o destinatário
     const cc = [...new Set(copias.map(e => e.toLowerCase()))].filter(e => e !== (emailResp || '').toLowerCase())
 
-    const to = emailResp || cc.shift()
-    if (!to) continue
-
-    await enviarEmail({
-      to, cc,
-      subject: aviso.assunto,
-      html: htmlNotificacao({ aviso, tarefa: t, projeto, deliberacoes }),
-    }).catch(err =>
-      console.error(`[Projetos] Erro ao enviar e-mail para "${to}" (tarefa "${t.nome}"):`, err.message)
-    )
-
-    console.log(`[Projetos] Notificação "${aviso.chave}" enviada → ${to}${cc.length ? ` (cc ${cc.length})` : ''} (tarefa: ${t.nome})`)
+    const item = { t, aviso, projeto, deliberacoes }
+    if (emailResp) pessoa(emailResp, t.responsavel_nome).minhas.push(item)
+    for (const e of cc) pessoa(e).copia.push(item)
   }
+
+  // lista semanal (segunda-feira): própria + cópias, por responsável
+  for (const g of semanais) {
+    pessoa(g.email, g.nome).semanal.push(...g.atrasadas)
+    for (const e of g.copias) if (e !== g.email.toLowerCase()) pessoa(e).semanalCopia.push(...g.atrasadas.map(t => ({ ...t, _resp: g.nome })))
+  }
+
+  for (const p of porPessoa.values()) {
+    // a tarefa que já veio como aviso de atraso hoje não se repete na lista semanal
+    const jaAvisadas = new Set([...p.minhas, ...p.copia].map(i => i.t.id))
+    p.semanal = p.semanal.filter(t => !jaAvisadas.has(t.id))
+    p.semanalCopia = p.semanalCopia.filter(t => !jaAvisadas.has(t.id))
+    const avisos = [...p.minhas, ...p.copia]
+    const totalSemanal = p.semanal.length + p.semanalCopia.length
+    if (!avisos.length && !totalSemanal) continue
+
+    let subject, html
+    if (avisos.length === 1 && !totalSemanal) {
+      // um aviso só: mesmo e-mail de antes
+      const i = avisos[0]
+      subject = i.aviso.assunto
+      html = htmlNotificacao({ aviso: i.aviso, tarefa: i.t, projeto: i.projeto, deliberacoes: i.deliberacoes })
+    } else {
+      subject = assuntoResumo(avisos, totalSemanal, hoje)
+      html = htmlResumoDia({ ...p, hoje })
+    }
+    try {
+      await enviarEmail({ to: p.email, subject, html })
+      console.log(`[Projetos] Avisos do dia → ${p.email}: ${avisos.length} aviso(s)${totalSemanal ? ` + ${totalSemanal} na lista semanal` : ''}`)
+    } catch (err) {
+      console.error(`[Projetos] Erro ao enviar avisos do dia para "${p.email}":`, err.message)
+    }
+  }
+}
+
+// grupo do aviso (ordem e título das seções do e-mail único)
+const GRUPOS_AVISO = [
+  { id: 'atraso', titulo: '🔴 Em atraso', cor: '#ef4444', teste: c => c.endsWith('_apos') },
+  { id: 'hoje', titulo: '🔔 Vencem hoje', cor: '#3b82f6', teste: c => c === 'no_dia' },
+  { id: 'antes', titulo: '⚠️ Vencem em breve', cor: '#f59e0b', teste: c => c.endsWith('_antes') },
+  { id: 'inicio', titulo: '▶️ Começam hoje', cor: '#0d9488', teste: c => c === 'inicio' },
+]
+
+function assuntoResumo(avisos, totalSemanal, hoje) {
+  const partes = []
+  const rot = { atraso: 'em atraso', hoje: 'vence(m) hoje', antes: 'vence(m) em breve', inicio: 'começa(m) hoje' }
+  for (const g of GRUPOS_AVISO) {
+    const n = avisos.filter(i => g.teste(i.aviso.chave)).length
+    if (n) partes.push(`${n} ${rot[g.id]}`)
+  }
+  if (totalSemanal) partes.push(`${totalSemanal} na lista semanal de atrasadas`)
+  return `[Projetos] Avisos de tarefas ${fmtData(hoje).slice(0, 5)}: ${partes.join(', ')}`
+}
+
+function cartaoAviso({ t, aviso, projeto, deliberacoes }) {
+  const link = `${FRONTEND_URL}/projetos/detalhe/${t.projeto_id}?tarefa=${t.id}`
+  return `
+    <div style="border:1px solid #e2e8f0;border-left:4px solid ${aviso.cor};border-radius:6px;padding:12px 16px;margin:0 0 10px">
+      <p style="margin:0 0 6px;font-size:13px;color:${aviso.cor};font-weight:700">${aviso.titulo}</p>
+      <p style="margin:0 0 4px;font-size:15px"><a href="${link}" style="color:#1e293b;font-weight:600">${textoPlano(t.nome)}</a></p>
+      <p style="margin:0;font-size:13px;color:#475569">
+        <strong>Projeto:</strong> ${projeto?.nome || '—'} &nbsp;·&nbsp; <strong>Responsável:</strong> ${t.responsavel_nome || '—'}<br>
+        <strong>Início:</strong> ${fmtData(t.data_inicio)} &nbsp;·&nbsp; <strong>Término:</strong> ${fmtData(t.data_fim)} &nbsp;·&nbsp; <strong>Status:</strong> ${t.status_kanban || '—'}${t.etapa ? ` &nbsp;·&nbsp; <strong>Etapa:</strong> ${t.etapa}ª` : ''}
+      </p>
+      ${deliberacoes?.length ? `<div style="margin-top:10px">${htmlDeliberacoes(deliberacoes)}</div>` : ''}
+    </div>`
+}
+
+function secoesAvisos(itens) {
+  return GRUPOS_AVISO.map(g => {
+    const doGrupo = itens.filter(i => g.teste(i.aviso.chave))
+    if (!doGrupo.length) return ''
+    return `<h4 style="margin:16px 0 8px;font-size:14px;color:${g.cor}">${g.titulo} (${doGrupo.length})</h4>${doGrupo.map(cartaoAviso).join('')}`
+  }).join('')
+}
+
+function tabelaSemanal(tarefas, hoje, comResp) {
+  const th = 'padding:6px 8px;text-align:left'
+  const td = 'padding:6px 8px;border-bottom:1px solid #e2e8f0'
+  return `
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr style="background:#f1f5f9"><th style="${th}">Projeto</th><th style="${th}">Tarefa</th>${comResp ? `<th style="${th}">Responsável</th>` : ''}<th style="${th}">Término</th><th style="${th}">Atraso</th></tr>
+      ${[...tarefas].sort((a, b) => a.data_fim.localeCompare(b.data_fim)).map(t => `<tr>
+        <td style="${td}">${t.proj_projetos?.nome || '—'}</td>
+        <td style="${td}"><a href="${FRONTEND_URL}/projetos/detalhe/${t.projeto_id}?tarefa=${t.id}" style="color:#1e293b">${textoPlano(t.nome)}</a></td>
+        ${comResp ? `<td style="${td}">${t._resp || t.responsavel_nome || '—'}</td>` : ''}
+        <td style="${td};white-space:nowrap">${fmtData(t.data_fim)}</td>
+        <td style="${td};white-space:nowrap;color:#dc2626;font-weight:600">${diasAte(t.data_fim, hoje)} dia(s)</td>
+      </tr>`).join('')}
+    </table>`
+}
+
+function htmlResumoDia({ nome, hoje, minhas, copia, semanal, semanalCopia }) {
+  const bloco = (titulo, conteudo) => `<h3 style="margin:22px 0 4px;font-size:16px;border-bottom:2px solid #e2e8f0;padding-bottom:4px">${titulo}</h3>${conteudo}`
+  return `
+    <div style="font-family:sans-serif;max-width:700px;margin:0 auto;color:#1e293b">
+      <div style="background:#1e293b;color:#fff;padding:16px 24px;border-radius:8px 8px 0 0">
+        <h2 style="margin:0;font-size:18px">Avisos de tarefas — ${fmtData(hoje)}</h2>
+      </div>
+      <div style="background:#fff;border:1px solid #e2e8f0;border-top:none;padding:20px 24px;border-radius:0 0 8px 8px">
+        <p style="margin:0">Olá${nome ? `, <strong>${nome}</strong>` : ''}. Estes são os avisos de hoje, todos em um único e-mail:</p>
+        ${minhas.length ? bloco('Suas tarefas', secoesAvisos(minhas)) : ''}
+        ${semanal.length ? bloco(`Suas tarefas em atraso — lista semanal (${semanal.length})`, tabelaSemanal(semanal, hoje, false)) : ''}
+        ${copia.length ? bloco('Tarefas que você acompanha', secoesAvisos(copia)) : ''}
+        ${semanalCopia.length ? bloco(`Tarefas em atraso que você acompanha — lista semanal (${semanalCopia.length})`, tabelaSemanal(semanalCopia, hoje, true)) : ''}
+        <p style="margin:20px 0 0"><a href="${FRONTEND_URL}/projetos/lista-tarefas" style="display:inline-block;background:#1e293b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Abrir a Lista de Tarefas</a></p>
+      </div>
+    </div>`
 }
 
 /**
@@ -206,7 +320,7 @@ export async function verificarTarefas(config, hoje) {
  * simular=true só devolve o resumo (quem vai receber), sem enviar.
  * semanal=true (rotina de segunda-feira): só as EM ATRASO, sem quem já recebeu hoje o aviso individual de todas elas.
  */
-export async function enviarAvisosAgora({ simular = false, usuarioEmail = null, semanal = false } = {}) {
+export async function enviarAvisosAgora({ simular = false, usuarioEmail = null, semanal = false, retornarGrupos = false } = {}) {
   const supabase = getSupabaseAdmin()
   if (!supabase) throw new Error('Supabase não configurado no backend.')
   const config = await lerConfigEmails(supabase)
@@ -254,6 +368,8 @@ export async function enviarAvisosAgora({ simular = false, usuarioEmail = null, 
     sem_email: [...semEmail.entries()].map(([nome, qtd]) => ({ nome, tarefas: qtd })),
   }
   if (simular) return resumo
+  // rotina diária de segunda: devolve os grupos para entrarem no e-mail único do dia (verificarTarefas)
+  if (retornarGrupos) return grupos.filter(g => g.atrasadas.length).map(g => ({ email: g.email, nome: g.nome, atrasadas: g.atrasadas, copias: [...g.copias] }))
 
   const linhaTarefa = (t, cor) => {
     const atraso = diasAte(t.data_fim, hoje)
@@ -317,9 +433,10 @@ export function iniciarSchedulerProjetosTarefas() {
     try {
       const r = await reservarExecucaoDoDia(supabase, 'ultima_exec_tarefas')
       if (r) await registrar('projetos-tarefas', async () => {
-        await verificarTarefas(r.config, r.hoje)
+        // segunda-feira: a lista semanal de atrasadas vai no MESMO e-mail dos avisos do dia (um e-mail por pessoa)
         const segunda = new Date(r.hoje + 'T12:00:00Z').getUTCDay() === 1
-        if (segunda && r.config.tarefa_atraso_semanal_ativo) await enviarAvisosAgora({ semanal: true })
+        const semanais = segunda && r.config.tarefa_atraso_semanal_ativo ? await enviarAvisosAgora({ semanal: true, retornarGrupos: true }) : []
+        await verificarTarefas(r.config, r.hoje, { semanais })
       })
     } catch (err) {
       console.error('[Projetos] Erro no scheduler de tarefas:', err.message)

@@ -65,6 +65,7 @@ function buildUrl(endpoint, params = {}) {
   if (params.dataInicio) qs.set('dataInicio', params.dataInicio)
   if (params.dataFim) qs.set('dataFim', params.dataFim)
   if (params.incluirHoje) qs.set('incluirHoje', '1') // Matriz: período em andamento até agora (padrão: até ontem)
+  if (params.meses) qs.set('meses', params.meses) // "Total selecionado" (coluna 'sel'): meses marcados, ex.: '11,12'
   const q = qs.toString()
   return `${BASE}/${endpoint}${q ? `?${q}` : ''}`
 }
@@ -106,6 +107,8 @@ export async function fetchBloco1(p)        { return tryFetch('bloco1',         
 export async function fetchBloco2(p)        { return tryFetch('bloco2',           MOCK_BLOCO2,            p) }
 // Bloco 2 - Departamental › Pós-Vendas: { indicadores: { nome: { período: { meta, realizado } } } }
 export async function fetchBloco2PosVenda(p){ return tryFetch('bloco2-pos-venda', null, p) }
+// Bloco 1 - Corporativo (23/12/2026): indicadores do DRE Gerencial — { indicadores: { nome: { período: { meta, realizado } } } }
+export async function fetchBloco1Dre(p)     { return tryFetch('bloco1-dre', null, p) }
 export async function fetchBloco3PosVenda(p){ return tryFetch('bloco3-pos-venda', MOCK_BLOCO3_POS_VENDA,  p) }
 export async function fetchBloco3Pecas(p)   { return tryFetch('bloco3-pecas',     MOCK_BLOCO3_PECAS,      p) }
 export async function fetchBloco3Servicos(p){ return tryFetch('bloco3-servicos',  MOCK_BLOCO3_SERVICOS,   p) }
@@ -201,8 +204,9 @@ export async function fetchPessoasPorEmpresa(year) {
 
 // ── Matriz de KPIs - Honda (22/12/2026) ───────────────────────────────────────
 // empresas: 'CAMPO GRANDE,BARRETOS' (vazio = as duas). Sem cache local: a tela recarrega ao trocar o filtro.
-export async function fetchHondaBloco3Servicos({ year, empresas, consultor, mecanico, incluirHoje, grupo } = {}) {
+export async function fetchHondaBloco3Servicos({ year, empresas, consultor, mecanico, incluirHoje, grupo, meses } = {}) {
   const qs = new URLSearchParams({ year: String(year) })
+  if (meses) qs.set('meses', meses) // "Total selecionado"
   if (grupo) qs.set('grupo', grupo)
   if (empresas) qs.set('empresas', empresas)
   if (consultor) qs.set('consultor', consultor)
@@ -299,26 +303,26 @@ export async function salvarMetaManual({ bloco, tituloGerente, kpiId, ano, mes, 
 
 // ── Pesos dos indicadores (coluna "Peso") ─────────────────────────────────────
 
-// Pesos gravados de um bloco: { 'tituloGerente|kpiId': peso }. Usado pelo Bloco 2 - Departamental.
-export async function fetchPesos(bloco) {
+// Pesos mês a mês por ano (26/12/2026): { 'tituloGerente|kpiId': { m01: peso, …, m12: peso } } (fração 0-1).
+export async function fetchPesos(bloco, ano = new Date().getFullYear()) {
   try {
-    const res = await fetchWithTimeout(`${BASE}/pesos?bloco=${encodeURIComponent(bloco)}`, 30_000)
+    const res = await fetchWithTimeout(`${BASE}/pesos?bloco=${encodeURIComponent(bloco)}&ano=${ano}`, 30_000)
     return res || {}
   } catch {
     return {}
   }
 }
 
-export async function salvarPeso({ bloco, tituloGerente, kpiId, peso }) {
+// Grava a grade da engrenagem: linhas = [{ tituloGerente, kpiId, mes, peso }] (peso null apaga o mês).
+export async function salvarPesos({ bloco, ano, linhas, usuario = null }) {
   const res = await fetch(`${BASE}/pesos`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bloco, tituloGerente, kpiId, peso }),
+    body: JSON.stringify({ bloco, ano, linhas, usuario }),
   })
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(body.message || `HTTP ${res.status}`)
-  // Quadros guardados na tela (Matriz e Campanha) ficaram com o peso antigo: sem isto, voltar para a
-  // aba mostrava o valor de antes da gravação até um F5. A próxima abertura busca de novo.
+  // Quadros guardados na tela (Matriz e Campanha) ficaram com o peso antigo: a próxima abertura busca de novo.
   _cache.clear()
   return body
 }

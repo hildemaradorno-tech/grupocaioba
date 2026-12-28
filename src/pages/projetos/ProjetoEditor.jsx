@@ -8,7 +8,7 @@ import { clearProjetosCache } from '../../services/projetosCache'
 import { projLookups as _lookups } from '../../services/projLookups'
 import TarefaFormModal from './TarefaFormModal'
 import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './DeliberacaoConclusao'
-import EditorTextoRico, { TextoFormatado } from './textoFormatado'
+import EditorTextoRico, { TextoFormatado, renderNome } from './textoFormatado'
 import AprovacaoComentario from './AprovacaoComentario'
 import { perguntarAvisoStatus, perguntarAvisoDeliberacao, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import { confirmar } from '../../components/AvisoGlobal'
@@ -371,7 +371,7 @@ export default function ProjetoEditor() {
       await apiService.updateTarefa(t.id, { status_kanban: 'em_andamento' })
       setTarefas(prev => prev.map(x => x.id === t.id ? { ...x, status_kanban: 'em_andamento' } : x))
     } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))); return }
-    await perguntarAvisoStatus(t.id, t.status_kanban, 'em_andamento')
+    await perguntarAvisoStatus(t.id, t.status_kanban, 'em_andamento', t.nome)
   }
 
   const handleConcluirTarefa = async () => {
@@ -906,7 +906,7 @@ export default function ProjetoEditor() {
                                   : <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-50 text-slate-300 group-hover:bg-indigo-50 group-hover:text-indigo-400 transition-colors border border-slate-200 text-base">+</span>}
                               </button>
                             )}
-                            <p className="text-sm font-semibold text-slate-800 leading-snug">{t.nome}</p>
+                            <p className="text-sm font-semibold text-slate-800 leading-snug">{renderNome(t.nome)}</p>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-slate-500">
                             {t.sistema_nome && (
@@ -1200,7 +1200,7 @@ export default function ProjetoEditor() {
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-800">Concluir Tarefa</p>
-                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{modalConcluir.tarefa.nome}</p>
+                <p className="text-xs text-slate-500 mt-0.5 whitespace-normal break-words">{renderNome(modalConcluir.tarefa.nome)}</p>
               </div>
             </div>
             <div className="p-4 space-y-3">

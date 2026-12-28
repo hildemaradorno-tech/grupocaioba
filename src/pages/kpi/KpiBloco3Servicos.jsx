@@ -1,21 +1,23 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { nomeIndicador } from '../../utils/kpiNomes'
-import { useResponsavelQuadro } from '../../components/kpi/useResponsavelQuadro'
+import { useResponsavelQuadro, exigeEmpresaParaResponsavel } from '../../components/kpi/useResponsavelQuadro'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
 import { createPortal } from 'react-dom'
 import { Wrench, X, ChevronDown, Pencil } from 'lucide-react'
 import { MOCK_BLOCO3_SERVICOS } from '../../data/kpiMockData'
 import PeriodSelector, { usePeriodSelector, PeriodLegend, MODES_COM_SEMANAL } from '../../components/kpi/PeriodSelector'
-import { getPeriodData, getPeriodLabel, M_PERIODS, M_LABELS } from '../../utils/kpiPeriods'
+import { getPeriodData, getPeriodLabel, M_PERIODS, M_LABELS, paramMesesSel } from '../../utils/kpiPeriods'
 import { useKpiData } from '../../hooks/useKpiData'
-import { fetchBloco3Servicos, salvarPeso, salvarMetaManual, fetchConsultoresServicos, fetchMecanicos } from '../../services/kpiService'
+import { fetchBloco3Servicos, salvarPesos, salvarMetaManual, fetchConsultoresServicos, fetchMecanicos } from '../../services/kpiService'
 import { useKpiYear } from '../../context/KpiYearContext'
 import { useAuth } from '../../context/AuthContext'
 import { PosVendaQuadros, CASA_DO_GERENTE } from './KpiBloco3PosVenda'
 import { useExpandirQuadro } from '../../components/kpi/useExpandirQuadro'
 import OrigemIndicador from '../../components/kpi/OrigemIndicador'
+import SeloSemIntegracao, { semIntegracao, semIntegracaoPorUltimo } from '../../components/kpi/SemIntegracao'
 import AvisoCarregando from '../../components/kpi/AvisoCarregando'
-import PesoInput, { TotalPeso } from '../../components/kpi/PesoInput'
+import { TotalPeso } from '../../components/kpi/PesoInput'
+import { pesoDoPeriodo, totalPesoPeriodo, fmtPesoPct, TituloPeso, PesosMesModal } from '../../components/kpi/PesosMes'
 import { useEmpresasDaf, usePessoasDaEmpresa, quadroNaEmpresa, rotulo as rotuloEmpresa } from '../../components/kpi/EmpresasDafSelector'
 
 const BLOCO_PESOS = 'bloco3-servicos'
@@ -214,7 +216,7 @@ const metaDeOutraTela = (tituloGerente, indicador) => (tituloGerente === 'CONSUL
   || (tituloGerente === 'CHEFE DE OFICINA' && ['Eficácia da Oficina', 'Eficácia %'].includes(indicador))
   || (tituloGerente === 'MECÂNICO SÊNIOR LÍDER' && indicador === 'Eficácia da Oficina')
   // Matriz Honda › GERENTE PÓS-VENDAS (22/12/2026): Eficácia e Produtividade com meta das Regras de Cores, sem lápis (como a DAF).
-  || (tituloGerente === 'GERENTE PÓS-VENDAS' && ['Eficácia da Oficina', 'Produtividade da Oficina'].includes(indicador))
+  || (['GERENTE PÓS-VENDAS', 'SUPERVISOR PÓS-VENDAS'].includes(tituloGerente) && ['Eficácia da Oficina', 'Produtividade da Oficina'].includes(indicador))
   || (tituloGerente === 'MECÂNICO' && ['Eficácia da Oficina', 'Eficácia %', 'Produtividade da Oficina', 'Eficiência %'].includes(indicador))
 
 
@@ -339,18 +341,22 @@ function PreencherMesesButton({ onAplicar, metrica = '%' }) {
 
 // ocultarValores: quadro com seletor de funcionário (Consultor/Mecânico) sem ninguém selecionado —
 // os valores só aparecem depois de escolher o nome.
-export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, onSalvarMetaManual, onSalvarMetasVarios, somenteLeitura = false, pessoaSelector, empresaLink = null, ocultarValores = false, msgOcultar = 'Selecione um funcionário para ver os valores', icon: Icon, orNaMeta = false, matriz = 'daf', casasResponsavel = null }) {
+export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPesos, blocoPesos = BLOCO_PESOS, onSalvarMetaManual, onSalvarMetasVarios, somenteLeitura = false, pessoaSelector, empresaLink = null, ocultarValores = false, msgOcultar = 'Selecione um funcionário para ver os valores', icon: Icon, orNaMeta = true, matriz = 'daf', casasResponsavel = null }) {
   // Nome do responsável ao lado do cargo (quadros sem seletor de funcionário). DAF: empresas do cabeçalho; Honda: as dela.
   const dafResp = useEmpresasDaf()
-  const responsavel = useResponsavelQuadro(quadro.tituloGerente, matriz, casasResponsavel ?? dafResp.efetivas)
-  // orNaMeta (22/12/2026, só a Matriz Honda): sem a coluna "Or."; o sinal (> ou <) vai dentro da célula da Meta
+  const responsavel = useResponsavelQuadro(quadro.tituloGerente, matriz, casasResponsavel ?? dafResp.efetivas, casasResponsavel ? casasResponsavel.length === 0 : dafResp.todas)
+  // orNaMeta (padrão desde 23/12/2026 em todas as Matrizes): sem a coluna "Or."; o sinal (> ou <) vai dentro da célula da Meta
   // como ≥ / ≤ (ex.: "≥ R$ 734.154" — igual à meta já atinge 100%). A DAF não passa a prop e continua com a coluna.
   const sinalMeta = (row, meta) => (orNaMeta && meta != null ? <span className="mr-1 font-bold text-slate-500">{row.orientacao === '<' ? '≤' : row.orientacao === '>' ? '≥' : row.orientacao}</span> : null)
   const headerCls  = COR_HEADER[quadro.cor]    ?? COR_HEADER.blue
   const subheadCls = COR_SUBHEADER[quadro.cor] ?? COR_SUBHEADER.blue
 
-  // Peso de cada indicador deve somar 100% dentro do quadro.
-  const totalPeso = Math.round(quadro.kpis.reduce((s, k) => s + (k.pesoObj ?? 0), 0) * 100)
+  // Peso mês a mês (26/12/2026): só leitura dentro de cada período; cadastro na engrenagem ao lado de "Peso".
+  const [pesosAberto, setPesosAberto] = useState(false)
+  const abrirPesos = !somenteLeitura && onSalvarPesos ? () => setPesosAberto(true) : null
+  const linhasPesos = useMemo(() => semIntegracaoPorUltimo(quadro.kpis).map(k => ({
+    chave: String(k.id), tituloGerente: quadro.tituloGerente, kpiId: k.id, nome: nomeIndicador(k.indicador, quadro.tituloGerente, matriz), pesos: k.pesos,
+  })), [quadro, matriz])
 
   const ex = useExpandirQuadro(quadro.tituloGerente)
 
@@ -372,9 +378,8 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
               <th className="text-center px-3 py-2.5 font-medium text-slate-500 w-8">#</th>
               <th className="text-left px-4 py-2.5 font-medium text-slate-600 sticky left-0 bg-inherit min-w-[240px]">Indicador (KPI)</th>
               {!orNaMeta && <th className="text-center px-2 py-2.5 font-medium text-slate-500">Or.</th>}
-              <th className="text-center px-3 py-2.5 font-medium text-slate-500">Peso</th>
               {activePeriods.map(p => (
-                <th key={p} colSpan={4} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
+                <th key={p} colSpan={5} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
                   {p === mesTotalKey ? 'Total' : getPeriodLabel(p, year)}
                 </th>
               ))}
@@ -386,37 +391,36 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
                 {ocultarValores && msgOcultar && <span className="block mt-0.5 text-[10px] font-normal text-amber-600">{msgOcultar}</span>}
               </th>
               {!orNaMeta && <th />}
-              <th className="px-2 py-1" />
               {activePeriods.map(p => (
                 <React.Fragment key={p}>
                   <th className="px-2 py-1.5 text-slate-400 font-medium border-l border-slate-200">Meta</th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">Real.</th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">% Ating.</th>
+                  <th className="px-2 py-1.5 text-slate-400 font-medium"><TituloPeso onAbrir={abrirPesos} /></th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">Contrib.</th>
                 </React.Fragment>
               ))}
             </tr>
           </thead>
           <tbody>
-            {quadro.kpis.map((row, pos) => (
+            {semIntegracaoPorUltimo(quadro.kpis).map((row, pos) => (
               <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                 {/* Posição na lista (o id fica interno: pesos e metas gravados por ele). */}
                 <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{pos + 1}</td>
                 <td className="px-4 py-2.5 font-medium text-slate-700 sticky left-0 bg-white">
                   {nomeIndicador(row.indicador, quadro.tituloGerente, matriz)}
                   <OrigemIndicador indicador={row.indicador} quadro={quadro.tituloGerente} empresa={empresaLink} />
+                  {semIntegracao(row) && <SeloSemIntegracao />}
                   {!somenteLeitura && INDICADORES_META_MANUAL.has(row.indicador) && !metaDeOutraTela(quadro.tituloGerente, row.indicador) && (
                     <PreencherMesesButton metrica={row.metrica} onAplicar={(meses, valor) => onSalvarMetasVarios(quadro.tituloGerente, row.id, meses, valor)} />
                   )}
                 </td>
                 {!orNaMeta && <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>}
-                <td className="px-3 py-2.5 text-center text-slate-500">
-                  {somenteLeitura ? (row.pesoObj ? `${Math.round(row.pesoObj * 100)}%` : '—') : <PesoInput value={row.pesoObj} maxPermitido={100 - (totalPeso - Math.round((row.pesoObj ?? 0) * 100))} onSave={peso => onSalvarPeso(quadro.tituloGerente, row.id, peso)} />}
-                </td>
                 {activePeriods.map(p => {
                   const d       = getPeriodData(row, p)
                   const ating   = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                  const contrib = (ating !== null && row.pesoObj != null) ? ating * row.pesoObj : null
+                  const peso    = pesoDoPeriodo(row, p, year)
+                  const contrib = (ating !== null && peso != null) ? ating * peso : null
                   // Meta digitada (Eficácia, garantias…): só leitura na tabela — preenche pelo lápis
                   // "Preencher meses" ao lado do indicador.
                   // Sem funcionário escolhido, a meta digitada continua aparecendo — menos a Produtividade da
@@ -431,6 +435,7 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
                         </td>
                         <td className="px-2 py-2.5 text-center text-slate-300">—</td>
                         <td className="px-2 py-2.5 text-center text-slate-300">—</td>
+                        <td className="px-2 py-2.5 text-center text-slate-500">{fmtPesoPct(peso)}</td>
                         <td className="px-2 py-2.5 text-center text-slate-300">—</td>
                       </React.Fragment>
                     )
@@ -446,6 +451,7 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
                           {pctAting(ating)}
                         </span>
                       </td>
+                      <td className="px-2 py-2.5 text-center text-slate-500">{fmtPesoPct(peso)}</td>
                       <td className="px-2 py-2.5 text-center text-slate-500">{pct(contrib)}</td>
                     </React.Fragment>
                   )
@@ -458,17 +464,18 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
               <td className="text-center px-3 py-2" />
               <td className="px-4 py-2 sticky left-0 bg-slate-50">Total</td>
               {!orNaMeta && <td className="text-center px-2 py-2" />}
-              <td className="text-center px-3 py-2"><TotalPeso total={totalPeso} /></td>
               {activePeriods.map(p => {
                 const contribs = quadro.kpis.map(row => {
                   const d = getPeriodData(row, p)
                   const a = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                  return (a !== null && row.pesoObj != null) ? a * row.pesoObj : null
+                  const peso = pesoDoPeriodo(row, p, year)
+                  return (a !== null && peso != null) ? a * peso : null
                 }).filter(v => v !== null)
                 const total = contribs.length ? contribs.reduce((s, v) => s + v, 0) : null
                 return (
                   <React.Fragment key={p}>
                     <td colSpan={3} className="border-l border-slate-200" />
+                    <td className="px-2 py-2 text-center"><TotalPeso total={totalPesoPeriodo(quadro.kpis, p, year)} /></td>
                     <td className="px-2 py-2 text-center">{ocultarValores ? '—' : pct(total)}</td>
                   </React.Fragment>
                 )
@@ -478,6 +485,8 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
         </table>
       </div>
     </div>
+    <PesosMesModal aberto={pesosAberto} onFechar={() => setPesosAberto(false)} titulo={quadro.tituloGerente} bloco={blocoPesos}
+      linhas={linhasPesos} year={year} onSalvar={(ano, linhas) => onSalvarPesos(quadro.tituloGerente, ano, linhas)} />
     </>
   )
 }
@@ -488,11 +497,20 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
 const _listasPessoas = new Map() // fetchLista → Map(`ano|empresa` → lista)
 const listasDe = (fn) => (_listasPessoas.get(fn) || _listasPessoas.set(fn, new Map()).get(fn))
 
-function usePessoaFiltro(fetchLista, year, empresa) {
+// Funcionário vindo do link da aba Resultados (27/12/2026): { consultor, mecanico } — usado uma vez, ao montar o
+// seletor (só nesta aba do navegador).
+let _pessoaDoLink = {}
+export function definirPessoaDoLink(p) { _pessoaDoLink = { ...(p || {}) } }
+function usePessoaFiltro(fetchLista, year, empresa, tipo = null) {
   const chave = `${year}|${empresa || ''}`
   const guardadas = listasDe(fetchLista)
   const [lista, setLista] = useState(() => guardadas.get(chave) || [])
-  const [aplicado, setAplicado] = useState(null)
+  const [aplicado, setAplicado] = useState(() => {
+    const v = tipo ? _pessoaDoLink[tipo] || null : null
+    if (v) delete _pessoaDoLink[tipo]
+    return v
+  })
+  const primeiraEmpresa = useRef(true)
   useEffect(() => {
     let ativo = true
     if (guardadas.has(chave)) setLista(guardadas.get(chave))
@@ -504,7 +522,10 @@ function usePessoaFiltro(fetchLista, year, empresa) {
     return () => { ativo = false }
   }, [fetchLista, chave]) // eslint-disable-line react-hooks/exhaustive-deps
   // Troca de empresa: a pessoa selecionada pode não existir mais na lista nova.
-  useEffect(() => { setAplicado(null) }, [empresa])
+  useEffect(() => {
+    if (primeiraEmpresa.current) { primeiraEmpresa.current = false; return } // ao montar não limpa (pessoa do link)
+    setAplicado(null)
+  }, [empresa])
   return { lista, aplicado, setAplicado }
 }
 
@@ -537,8 +558,8 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
     && (!seletorMatriz || quadroNaEmpresa(t, daf.efetivas))
   const temPessoas = visivel(QUADRO_CONSULTOR) || visivel(QUADRO_MECANICO)
 
-  const consultorFiltro = usePessoaFiltro(temPessoas ? fetchConsultoresServicos : SEM_LISTA, year)
-  const mecanicoFiltro  = usePessoaFiltro(temPessoas ? fetchMecanicos : SEM_LISTA, year)
+  const consultorFiltro = usePessoaFiltro(temPessoas ? fetchConsultoresServicos : SEM_LISTA, year, undefined, 'consultor')
+  const mecanicoFiltro  = usePessoaFiltro(temPessoas ? fetchMecanicos : SEM_LISTA, year, undefined, 'mecanico')
   // Empresa marcada no cabeçalho da Matriz (23/11/2026): os seletores de Consultor/Mecânico listam só as pessoas
   // dessas empresas; quem estava escolhido e não é delas sai da seleção.
   const consultoresDaEmpresa = usePessoasDaEmpresa(year, 'consultores', seletorMatriz && temPessoas)
@@ -570,6 +591,7 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
   // atualizado = false: os quadros na tela ainda são do filtro anterior (resposta nova a caminho).
   const { data: quadros, atualizado } = useKpiData(fetchBloco3Servicos, MOCK_BLOCO3_SERVICOS, {
     year,
+    meses: paramMesesSel(), // "Total selecionado" (conta exata no backend)
     incluirHoje: incluirHoje || undefined,
     consultor: consultorFiltro.aplicado || undefined,
     mecanico: mecanicoFiltro.aplicado || undefined,
@@ -591,10 +613,21 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
   // salva um peso, sem precisar esperar o próximo fetch pra refletir na tela.
   const [pesosOverride, setPesosOverride] = useState({})
 
-  const handleSalvarPeso = async (tituloGerente, kpiId, peso) => {
-    const key = `${tituloGerente}|${kpiId}`
-    await salvarPeso({ bloco: BLOCO_PESOS, tituloGerente, kpiId, peso })
-    setPesosOverride(prev => ({ ...prev, [key]: peso }))
+  // Engrenagem dos pesos (26/12/2026): grava o ano escolhido; se for o da tela, aplica na hora.
+  const handleSalvarPesos = async (tituloGerente, ano, linhas) => {
+    await salvarPesos({ bloco: BLOCO_PESOS, ano, linhas })
+    if (ano !== year) return
+    setPesosOverride(prev => {
+      const next = { ...prev }
+      for (const l of linhas) {
+        const key = `${tituloGerente}|${l.kpiId}`
+        const base = { ...(next[key] ?? quadros.find(q => q.tituloGerente === tituloGerente || NOME_NOVO_QUADRO[q.tituloGerente] === tituloGerente)?.kpis.find(k => k.id === l.kpiId)?.pesos ?? {}) }
+        const m = `m${String(l.mes).padStart(2, '0')}`
+        if (l.peso === null) delete base[m]; else base[m] = l.peso
+        next[key] = base
+      }
+      return next
+    })
   }
 
   // Overlay otimista das metas digitadas manualmente (Eficácia/Produtividade da Oficina),
@@ -623,7 +656,7 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
     ...quadro,
     kpis: quadro.kpis.map(kpi => {
       const key = `${quadro.tituloGerente}|${kpi.id}`
-      let k = key in pesosOverride ? { ...kpi, pesoObj: pesosOverride[key] } : kpi
+      let k = key in pesosOverride ? { ...kpi, pesos: pesosOverride[key] } : kpi
       const prefixo = `${quadro.tituloGerente}|${kpi.id}|`
       for (const [ovKey, valor] of Object.entries(metasOverride)) {
         if (!ovKey.startsWith(prefixo)) continue
@@ -668,7 +701,7 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
               activePeriods={activePeriods}
               mesTotalKey={mesTotalKey}
               year={year}
-              onSalvarPeso={handleSalvarPeso}
+              onSalvarPesos={handleSalvarPesos}
               onSalvarMetaManual={handleSalvarMetaManual}
               onSalvarMetasVarios={handleSalvarMetasVarios}
               somenteLeitura={somenteLeitura}
@@ -677,14 +710,15 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
               ocultarValores={(!!filtro && !filtro.aplicado && !ehSetorTotal) || !atualizado}
               msgOcultar={!atualizado ? 'Carregando…' : null /* o aviso ("Selecione…para ver os valores") vai dentro do seletor */}
               icon={Wrench}
+              orNaMeta // sinal ≥ / ≤ na Meta, sem a coluna "Or." (23/12/2026 — igual à Honda)
               // Empresa escolhida no quadro (Setores): o botão de origem abre a tela já com ela marcada.
               empresaLink={ehFunilaria || ehMecLider ? (ehMecLider ? EMPRESA_MEC_LIDER : EMPRESA_FUNILARIA) : ehChefeOficina && doCabecalho ? (casasChefe.length === 1 ? casasChefe[0] : null) : doCabecalho ? (daf.efetivas.length === 1 ? daf.efetivas[0] : null) : ehPorEmpresa ? filtro?.aplicado : null}
               pessoaSelector={ehMecLider ? (
-                <span className="text-[11px] font-medium text-slate-500">{rotuloEmpresa(EMPRESA_MEC_LIDER)}</span>
+                <span className="text-[11px] font-medium text-slate-500">{EMPRESA_MEC_LIDER /* só a cidade (23/12/2026) */}</span>
               ) : doCabecalho ? (
                 // No lugar do seletor: de quais empresas são os valores (o seletor fica no cabeçalho da Matriz).
                 <span className="text-[11px] font-medium text-slate-500">
-                  {ehFunilaria ? rotuloEmpresa(EMPRESA_FUNILARIA) : ehChefeOficina ? casasChefe.map(rotuloEmpresa).join(' + ') : daf.todas ? 'Todas as empresas' : daf.efetivas.map(rotuloEmpresa).join(' + ')}
+                  {/* Só o nome da cidade (23/12/2026, pedido do usuário) */ehFunilaria ? EMPRESA_FUNILARIA : ehChefeOficina ? casasChefe.join(' + ') : daf.todas ? 'Todas as empresas' : daf.efetivas.join(' + ')}
                 </span>
               ) : filtro && (() => { const seletor = (
                 <PessoaSelector
@@ -727,7 +761,9 @@ const ABAS_SERVICOS = [
   { key: 'gerentes', label: 'Gerentes' },
   { key: 'setores',  label: 'Setores',  quadros: [QUADRO_OFICINA, QUADRO_FUNILARIA, QUADRO_GARANTIA, QUADRO_AGENDAMENTO, QUADRO_PLANOS] },
   // Aba "Individual" (era "Equipe" até 14/11/2026; a key continua 'equipe').
-  { key: 'equipe',   label: 'Individual', quadros: [QUADRO_CONSULTOR, QUADRO_MECANICO, QUADRO_CHEFE_OFICINA, QUADRO_MEC_LIDER] },
+  // CHEFE DE OFICINA e MECÂNICO SÊNIOR LÍDER retirados da Matriz (23/12/2026, pedido do usuário): respondem por setor —
+  // os indicadores estão no SETOR DE MECÂNICA. Os quadros continuam no backend (Campanha Pós-Venda usa).
+  { key: 'equipe',   label: 'Individual', quadros: [QUADRO_CONSULTOR, QUADRO_MECANICO] },
 ]
 
 // Seletor "Indicadores de" (22/12/2026, modelo da Matriz Honda): cada quadro do bloco — todos os gerentes, todos os
@@ -761,6 +797,16 @@ export default function KpiBloco3Servicos({ periodState: periodoMatriz = null })
     return QUADROS_GERENTES[0]
   })
   const setQuadroSel = (v) => { setQuadroEstado(v); try { sessionStorage.setItem(CHAVE_QUADRO, v) } catch { /* sem sessionStorage */ } }
+  // Ao trocar as empresas no cabeçalho (27/12/2026, pedido do usuário), o gerente já vem escolhido: Todas (ou mais de
+  // uma) → Gerente Geral de Pós-Vendas; uma empresa só → o gerente daquela loja. Na abertura vale o lembrado/link.
+  const chaveEmpresas = daf.efetivas.join('|')
+  const primeiraEmpresa = useRef(true)
+  useEffect(() => {
+    if (primeiraEmpresa.current) { primeiraEmpresa.current = false; return }
+    const daLoja = !daf.todas && daf.efetivas.length === 1
+      ? Object.keys(CASA_DO_GERENTE).find(t => CASA_DO_GERENTE[t] === daf.efetivas[0]) : null
+    setQuadroSel(daLoja || QUADROS_GERENTES[0])
+  }, [chaveEmpresas]) // eslint-disable-line react-hooks/exhaustive-deps
   // Quadro que não existe nas empresas marcadas: mostra o primeiro disponível.
   const quadroAtual = todos.includes(quadroSel) ? quadroSel : todos[0]
   const ehGerente = QUADROS_GERENTES.includes(quadroAtual)
@@ -792,6 +838,12 @@ export default function KpiBloco3Servicos({ periodState: periodoMatriz = null })
           </select>
         </label>
         <span ref={setSlotPessoa} className="flex items-center empty:hidden" />
+        {/* Setor Garantia (23/12/2026): o responsável só aparece com uma empresa escolhida — aviso ao lado do seletor. */}
+        {quadroAtual && exigeEmpresaParaResponsavel(quadroAtual) && daf.todas && (
+          <span className="inline-flex items-center rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600">
+            Selecione a empresa no cabeçalho para ver o responsável
+          </span>
+        )}
         <span className="ml-auto"><PeriodLegend /></span>
       </div>
       </div>

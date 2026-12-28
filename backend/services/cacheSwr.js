@@ -9,14 +9,19 @@
  * limparCachesSwr() é chamado no fim de cada Atualização (kpiSyncService) — aí tudo é refeito com os dados novos.
  * Cálculo que falha não fica guardado. Um recálculo por trás de cada vez por chave.
  */
+import { chaveSel } from './kpiMesesSel.js'
+
 const _mapas = new Set()
 
 export function limparCachesSwr() {
   for (const m of _mapas) m.clear()
 }
 
-export function cacheSwr(mapa, chave, calcular, { fresco = 20 * 3600_000, maximo = 36 * 3600_000, rotulo = 'cache' } = {}) {
+// porPeriodo (27/12/2026): o resultado depende do "Total selecionado" do pedido (coluna 'sel') → a chave leva os
+// meses escolhidos. false nos caches de base (linhas lidas das fontes), que valem para qualquer período.
+export function cacheSwr(mapa, chave, calcular, { fresco = 20 * 3600_000, maximo = 36 * 3600_000, rotulo = 'cache', porPeriodo = true } = {}) {
   _mapas.add(mapa)
+  if (porPeriodo) chave = `${chave}${chaveSel()}`
   const hit = mapa.get(chave)
   const idade = hit ? Date.now() - hit.ts : Infinity
   if (hit && (idade < fresco || hit.relendo)) return hit.promessa

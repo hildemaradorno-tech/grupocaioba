@@ -73,18 +73,31 @@ export default function DreGerencial() {
   const empresas = useMemo(() => isAdminEfetivo ? empresasTodas
     : empresasTodas.filter(e => e.empresa_visual || empresasPermitidasEfetivas?.has(e.id)), [empresasTodas, isAdminEfetivo, empresasPermitidasEfetivas])
   const [empresaIds, setEmpresaIds] = useState([]) // vazio = todas
+  // Link da Matriz de KPIs (Bloco 1, 27/12/2026): ?grupo=TRUCKS|MOTOS marca as empresas do grupo (entre as liberadas)
+  // e ?de=AAAA-MM&ate=AAAA-MM abre no período.
+  const linkInicial = useRef(new URLSearchParams(window.location.search))
   // Usuário com uma empresa só ou com empresas de um agrupamento só: já abre com elas selecionadas no seletor.
   const preSelecionou = useRef(false)
   useEffect(() => {
-    if (preSelecionou.current || isAdminEfetivo || empresaIds.length) return
+    const grupo = (linkInicial.current.get('grupo') || '').toUpperCase()
+    if (preSelecionou.current || !grupo) return
+    const reGrupo = grupo === 'TRUCKS' ? /TRUCK|DAF/ : grupo === 'MOTOS' ? /MOTO|HONDA/ : null
+    const doGrupo = reGrupo ? empresas.filter(e => !e.empresa_visual && reGrupo.test(`${e.agrupamento_nome || ''} ${e.marca || ''} ${e.empresa_fantasia || ''}`.toUpperCase())) : []
+    if (!doGrupo.length) return
+    preSelecionou.current = true
+    setEmpresaIds(doGrupo.map(e => e.id))
+  }, [empresas])
+  useEffect(() => {
+    if (preSelecionou.current || isAdminEfetivo || empresaIds.length || linkInicial.current.get('grupo')) return
     const reais = empresas.filter(e => !e.empresa_visual)
     if (!reais.length) return
     preSelecionou.current = true
     if (new Set(reais.map(e => e.agrupamento_nome || '')).size === 1) setEmpresaIds(reais.map(e => e.id))
   }, [empresas, isAdminEfetivo]) // eslint-disable-line react-hooks/exhaustive-deps
   // Abre de janeiro até o mês anterior (em janeiro, o ano todo anterior).
-  const [de, setDe] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-01` })
-  const [ate, setAte] = useState(() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}` })
+  const mesDoLink = (n) => { const v = new URLSearchParams(window.location.search).get(n); return /^\d{4}-\d{2}$/.test(v || '') ? v : null }
+  const [de, setDe] = useState(() => mesDoLink('de') || (() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-01` })())
+  const [ate, setAte] = useState(() => mesDoLink('ate') || (() => { const h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}` })())
   const [centro, setCentro] = useState([]) // lista de cr_visual_id e/ou '__sem'; vazia = todos
   const [analise, setAnalise] = useState('AV')
   const [modoDre, setModoDre] = useState('conta') // abas DRE Gerencial e Orçamento: 'conta' | 'centro' (antigas abas "... Centro Resultado")
@@ -118,8 +131,14 @@ export default function DreGerencial() {
   const idsEfetivos = useMemo(() => empresaIds.length ? empresaIds : empresas.filter(e => !e.empresa_visual).map(e => e.id), [empresaIds, empresas])
 
   // Uma chamada só ao banco (ctb_dre_dados_compacto) + memória por empresas/período: voltar a um filtro já aberto não busca de novo.
+  // Só vale a resposta do último pedido (27/12/2026): ao abrir pelo link da Matriz, a busca de "todas" (mais lenta)
+  // terminava depois da das empresas do link e a tabela ficava com o grupo inteiro, com o seletor nas Trucks.
+  const pedidoAtual = useRef(0)
   const carregar = async (forcar = false) => {
     if (!base || !idsEfetivos.length || de > ate) return
+    // Link com ?grupo=: espera as empresas do grupo serem marcadas antes de buscar.
+    if (linkInicial.current.get('grupo') && !preSelecionou.current && !empresaIds.length) return
+    const n = ++pedidoAtual.current
     const deAH = mesAnterior(de) // um mês antes para o AH do primeiro mês
     const chave = `${[...idsEfetivos].sort().join(',')}|${deAH}|${ate}`
     if (!forcar && CACHE.has(chave)) { setDados(CACHE.get(chave)); setCarregando(false); return }
@@ -129,11 +148,11 @@ export default function DreGerencial() {
       const d = await apiService.getCtbDreDados(idsEfetivos, deAH + '-01', ate + '-01')
       CACHE.set(chave, d)
       if (CACHE.size > 8) CACHE.delete(CACHE.keys().next().value)
-      setDados(d)
+      if (n === pedidoAtual.current) setDados(d)
     } catch (err) {
-      setErro(err.message || String(err))
+      if (n === pedidoAtual.current) setErro(err.message || String(err))
     } finally {
-      setCarregando(false)
+      if (n === pedidoAtual.current) setCarregando(false)
     }
   }
   useEffect(() => { carregar() }, [base, idsEfetivos.join(','), de, ate]) // eslint-disable-line react-hooks/exhaustive-deps

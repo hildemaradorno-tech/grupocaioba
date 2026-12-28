@@ -2,7 +2,7 @@ import React from 'react'
 import {
   T_PERIODS, T_LABELS,
   M_PERIODS, M_LABELS,
-  MONTH_WEEK_RANGES, S_LABELS, 
+  MONTH_WEEK_RANGES, S_LABELS, definirMesesSelecionados,
 } from '../../utils/kpiPeriods'
 
 const VIEW_MODES = ['mensal', 'trimestral']
@@ -114,17 +114,25 @@ export function usePeriodSelector(pageKey, defaultViewMode = 'mensal') {
   const activePeriods = React.useMemo(() => {
     if (viewMode === 'anual')      return ['fy'] // visão Anual: a coluna do ano inteiro
     if (viewMode === 'trimestral') return T_PERIODS.filter(p => visibleT[p])
-    if (viewMode === 'mensal')     return [...M_PERIODS.filter(p => visibleM[p]), ...(visibleM.fy ? ['fy'] : [])]
+    // Mensal: meses marcados + "Total selecionado" (sel, só com 2 ou mais meses) + "Total do Ano" (fy, sempre o ano todo).
+    if (viewMode === 'mensal') {
+      const ms = M_PERIODS.filter(p => visibleM[p])
+      return [...ms, ...(visibleM.sel && ms.length > 1 ? ['sel'] : []), ...(visibleM.fy ? ['fy'] : [])]
+    }
     // Visão semanal: semanas selecionadas + (se o pill Total estiver ligado) a coluna do total do mês.
     return [...(MONTH_WEEK_RANGES[weekMonth] || []).filter(p => visibleS[p]), ...(visibleS.mtd ? [weekMonth] : [])]
   }, [viewMode, visibleT, visibleM, weekMonth, visibleS])
 
+  // Meses do "Total selecionado" (para o peso e o parâmetro meses= do backend).
+  const mesesSel = viewMode === 'mensal' && activePeriods.includes('sel') ? M_PERIODS.filter(p => visibleM[p]) : []
+  definirMesesSelecionados(mesesSel)
+  const toggleExtraM = (k) => setVisibleM(prev => ({ ...prev, [k]: !prev[k] }))
   const toggleT = (p) => setVisibleT(prev => ({ ...prev, [p]: !prev[p] }))
   // Clique normal seleciona só esse mês; Ctrl/Cmd+clique acrescenta ou remove
   // esse mês da seleção atual (multi-seleção).
   const toggleM = (p, multi) => setVisibleM(prev => multi
     ? { ...prev, [p]: !prev[p] }
-    : Object.fromEntries([...M_PERIODS, 'fy'].map(m => [m, m === p])))
+    : { ...Object.fromEntries(M_PERIODS.map(m => [m, m === p])), fy: !!prev.fy, sel: !!prev.sel })
   const toggleS = (p) => setVisibleS(prev => ({ ...prev, [p]: !prev[p] }))
   // Listas da Visão: clique = só esse item; Ctrl/Cmd+clique (multi) = soma/tira da seleção.
   const escolherT = (p, multi) => (multi ? toggleT(p)
@@ -134,17 +142,30 @@ export function usePeriodSelector(pageKey, defaultViewMode = 'mensal') {
 
   const selectAllT = () => setVisibleT(Object.fromEntries(T_PERIODS.map(p => [p, true])))
   const clearAllT  = () => setVisibleT(quarterDefault())
-  const selectAllM = () => setVisibleM(Object.fromEntries([...M_PERIODS, 'fy'].map(p => [p, true])))
-  const clearAllM  = () => setVisibleM(Object.fromEntries([...M_PERIODS, 'fy'].map(p => [p, p === currentMonthKey()])))
+  // Todos / Limpar mexem só nos meses; as caixinhas Total selecionado / Total do Ano ficam como estão.
+  const selectAllM = () => setVisibleM(prev => ({ ...Object.fromEntries(M_PERIODS.map(p => [p, true])), fy: !!prev.fy, sel: !!prev.sel }))
+  const clearAllM  = () => setVisibleM(prev => ({ ...Object.fromEntries(M_PERIODS.map(p => [p, p === currentMonthKey()])), fy: !!prev.fy, sel: !!prev.sel }))
   // "Todos"/"Limpar" da lista de semanas valem também para o "Total do mês" (mtd).
   const selectAllS = () => setVisibleS(prev => ({ ...prev, ...Object.fromEntries([...(MONTH_WEEK_RANGES[weekMonth] || []), 'mtd'].map(p => [p, true])) }))
   const clearAllS  = () => setVisibleS(prev => ({ ...prev, ...Object.fromEntries([...(MONTH_WEEK_RANGES[weekMonth] || []), 'mtd'].map(p => [p, false])) }))
 
+  // Volta ao padrão: visão Mensal só no mês atual (trimestre/semanas do mês atual), sem os totais (27/12/2026 — ao
+  // trocar de bloco na Matriz de KPIs).
+  const resetarMesAtual = () => {
+    setViewMode('mensal')
+    setVisibleM(monthDefault())
+    setVisibleT(quarterDefault())
+    setWeekMonth(currentMonthKey())
+  }
+
   return {
-    viewMode, setViewMode,
+    viewMode, setViewMode, resetarMesAtual,
     visibleT, visibleM, visibleS,
     weekMonth, setWeekMonth,
     activePeriods,
+    // Parâmetro meses= para o backend calcular o "Total selecionado" (undefined sem a coluna).
+    mesesSel, paramMeses: mesesSel.length ? mesesSel.map(m => Number(m.slice(1))).join(',') : undefined,
+    toggleExtraM,
     mesTotalKey: viewMode === 'semanal' && visibleS.mtd ? weekMonth : null,
     toggleT, toggleM, toggleS, escolherT, escolherS,
     selectAllT, clearAllT, selectAllM, clearAllM, selectAllS, clearAllS,
@@ -233,7 +254,8 @@ const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'S
 // marcados: chaves escolhidas (['m10', 'm11']). onEscolher(k, ano): escolhe só esse (e troca o ano, se outro).
 // onAlternar(k) (opcional, Mensal/Trimestral): vários do mesmo ano — cada clique marca/desmarca e a janela fica
 // aberta; clicar num mês de outro ano começa a seleção de novo nele. onTodos/onLimpar: rodapé "Todos" / "Limpar".
-function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null, onTodos = null, onLimpar = null, tipo = 'mes' }) {
+// extras (27/12/2026): caixinhas no rodapé — [{ k, nome, marcado, onAlternar }] (Total selecionado / Total do Ano).
+function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null, onTodos = null, onLimpar = null, tipo = 'mes', extras = null }) {
   const trimestre = tipo === 'trimestre'
   const soAno = tipo === 'ano'
   const nomes = soAno ? [] : trimestre ? ['Q1', 'Q2', 'Q3', 'Q4'] : MESES_CURTOS
@@ -241,7 +263,14 @@ function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null
   const [aberto, setAberto] = React.useState(false)
   const [anoVisto, setAnoVisto] = React.useState(ano)
   const caixa = React.useRef(null)
+  // Perto da borda direita da tela (27/12/2026): a janela abre alinhada pela direita do botão, sem sair da tela.
+  const [pelaDireita, setPelaDireita] = React.useState(false)
   React.useEffect(() => { if (aberto) setAnoVisto(ano) }, [aberto, ano])
+  React.useLayoutEffect(() => {
+    if (!aberto || !caixa.current) return
+    const r = caixa.current.getBoundingClientRect()
+    setPelaDireita(r.left + (tipo === 'ano' ? 160 : 224) > window.innerWidth - 8)
+  }, [aberto, tipo])
   React.useEffect(() => {
     if (!aberto) return undefined
     const fora = (e) => { if (!caixa.current?.contains(e.target)) setAberto(false) }
@@ -276,7 +305,7 @@ function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null
       </button>
       {aberto && (
         <div role="dialog" aria-label={soAno ? 'Escolher ano' : trimestre ? 'Escolher trimestre' : 'Escolher mês'}
-          className={`absolute left-0 top-full mt-1 z-40 rounded-lg border border-slate-200 bg-white shadow-lg p-2 text-xs ${soAno ? 'w-40' : 'w-56'}`}>
+          className={`absolute ${pelaDireita ? 'right-0' : 'left-0'} top-full mt-1 z-40 rounded-lg border border-slate-200 bg-white shadow-lg p-2 text-xs ${soAno ? 'w-40' : 'w-56'}`}>
           {soAno ? (
             // Visão Anual: lista dos anos.
             <div className="grid grid-cols-2 gap-1">
@@ -310,10 +339,21 @@ function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null
                   )
                 })}
               </div>
+              {extras?.length > 0 && (
+                // Mesmo modelo dos botões de mês, em verde-azulado (27/12/2026, pedido do usuário).
+                <div className="mt-2 grid grid-cols-2 gap-1 border-t border-slate-100 pt-2">
+                  {extras.map(x => (
+                    <button key={x.k} type="button" aria-pressed={!!x.marcado} onClick={x.onAlternar}
+                      className={`rounded-md py-1.5 font-medium transition-colors ${x.marcado ? 'bg-teal-600 text-white'
+                        : 'border border-teal-300 text-teal-700 hover:bg-teal-50'}`}>
+                      {x.nome}
+                    </button>
+                  ))}
+                </div>
+              )}
               {onAlternar && (
                 <>
-                  <p className="pt-1.5 text-[10px] text-slate-400">Clique para marcar ou desmarcar (vários)</p>
-                  <div className="mt-1 flex justify-between gap-2 border-t border-slate-100 pt-1.5">
+                  <div className="mt-1.5 flex justify-between gap-2 border-t border-slate-100 pt-1.5">
                     {onTodos && <button type="button" onClick={() => { if (anoVisto !== ano) onEscolher(chave(0), anoVisto); onTodos() }} className="text-blue-600 hover:underline">Todos</button>}
                     {onLimpar && <button type="button" onClick={onLimpar} className="text-slate-500 hover:text-red-600 hover:underline">Limpar</button>}
                     <button type="button" onClick={() => setAberto(false)} className="text-slate-700 font-semibold hover:underline">OK</button>
@@ -339,7 +379,7 @@ export default function PeriodSelector({ state, hideLegend = false, modes = VIEW
     viewMode, setViewMode,
     visibleT, visibleM, visibleS,
     weekMonth, setWeekMonth,
-    toggleM, escolherT, escolherS,
+    toggleM, escolherT, escolherS, toggleExtraM,
     selectAllT, clearAllT, selectAllM, clearAllM, selectAllS, clearAllS,
   } = state
 
@@ -405,7 +445,11 @@ export default function PeriodSelector({ state, hideLegend = false, modes = VIEW
           <CalendarioMes marcados={M_PERIODS.filter(p => visibleM[p])} ano={calendario.ano} anos={calendario.anos}
             onEscolher={(m, a) => { toggleM(m, false); if (a !== calendario.ano) calendario.onAno(a) }}
             onAlternar={(m) => { if (!(visibleM[m] && M_PERIODS.filter(p => visibleM[p]).length === 1)) toggleM(m, true) }}
-            onTodos={selectAllM} onLimpar={clearAllM} />
+            onTodos={selectAllM} onLimpar={clearAllM}
+            extras={[
+              { k: 'sel', nome: 'Total selecionado', marcado: visibleM.sel, onAlternar: () => toggleExtraM('sel') },
+              { k: 'fy', nome: 'Total do Ano', marcado: visibleM.fy, onAlternar: () => toggleExtraM('fy') },
+            ]} />
         ))}
 
         {viewMode === 'mensal' && !calendario && campo('Meses', (

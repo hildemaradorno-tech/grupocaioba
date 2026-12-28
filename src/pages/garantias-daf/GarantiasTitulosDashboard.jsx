@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo, Fragment } from 'react'
 import { Loader2, DollarSign, XCircle, ChevronRight, ChevronDown, ChevronsUpDown, AlertTriangle, CheckCircle2, Clock } from 'lucide-react'
 import { apiService } from '../../services/api'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_TITULOS as INFO } from './garantiasInfo'
 import { EVENTO_TIPOS_TITULO } from './TiposTituloModal'
 import { useEmpresasGarantias } from '../../hooks/useEmpresasGarantias'
 import { useEmpresaDoLink } from '../../hooks/useEmpresaDoLink'
@@ -110,13 +112,14 @@ function DonutChart({ data, onSlice, filtroAtivo, encurtar }) {
 }
 
 // Cartão KPI em degradê — nível "empresa/total" da narrativa (o primeiro que o gestor vê).
-function StatTileGradient({ icon: Icon, label, value, sub, gradiente, onClick, disabled, ativo, esmaecido }) {
+function StatTileGradient({ icon: Icon, label, value, sub, gradiente, onClick, disabled, ativo, esmaecido, info }) {
   return (
+    <div className="relative h-full">
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`h-full text-left relative overflow-hidden rounded-2xl p-4 shadow-lg transition-all bg-gradient-to-br ${gradiente} flex flex-col justify-between gap-3 ${disabled ? 'cursor-default' : 'hover:shadow-xl cursor-pointer'} ${ativo ? 'ring-2 ring-white/70' : ''} ${esmaecido ? 'opacity-50' : ''}`}
+      className={`h-full w-full text-left relative overflow-hidden rounded-2xl p-4 shadow-lg transition-all bg-gradient-to-br ${gradiente} flex flex-col justify-between gap-3 ${disabled ? 'cursor-default' : 'hover:shadow-xl cursor-pointer'} ${ativo ? 'ring-2 ring-white/70' : ''} ${esmaecido ? 'opacity-50' : ''}`}
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-[9px] font-bold uppercase tracking-wide leading-tight text-white/80">{label}</p>
@@ -129,6 +132,8 @@ function StatTileGradient({ icon: Icon, label, value, sub, gradiente, onClick, d
         <p className="text-[11px] font-bold text-white/80 mt-2 pt-1.5 border-t border-white/20">{sub}</p>
       </div>
     </button>
+    <BotaoInfo titulo={label} info={info} className="absolute top-[23px] right-[52px] !text-white/70 hover:!text-white" />
+    </div>
   )
 }
 
@@ -388,6 +393,7 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
         <StatTileGradient
           icon={stats.vencidosQtd > 0 ? AlertTriangle : CheckCircle2}
           label="Vencidos"
+          info={INFO.vencidos}
           value={fmtMoeda(stats.vencidosValor)}
           sub={`Qtde Títulos ${stats.vencidosQtd}`}
           gradiente={stats.vencidosQtd > 0 ? 'from-orange-500 to-red-600' : 'from-slate-700 to-slate-900'}
@@ -399,6 +405,7 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
         <StatTileGradient
           icon={Clock}
           label="Vence Hoje"
+          info={INFO.hoje}
           value={fmtMoeda(stats.venceHojeValor)}
           sub={`Qtde Títulos ${stats.venceHojeQtd}`}
           gradiente="from-yellow-400 to-amber-500"
@@ -410,6 +417,7 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
         <StatTileGradient
           icon={CheckCircle2}
           label="A Vencer"
+          info={INFO.aVencer}
           value={fmtMoeda(stats.aVencerValor)}
           sub={`Qtde Títulos ${stats.aVencerQtd}`}
           gradiente="from-teal-500 to-emerald-700"
@@ -421,6 +429,7 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
         <StatTileGradient
           icon={DollarSign}
           label="Total de Títulos"
+          info={INFO.total}
           value={fmtMoeda(stats.totalSaldo)}
           sub={`Qtde Títulos ${stats.total}`}
           gradiente="from-violet-600 to-purple-800"
@@ -433,12 +442,12 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
       {/* DONUTS: POR EMPRESA / POR TIPO DE TÍTULO — nível categoria, participação no total */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">Títulos por Empresa — por Saldo</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Títulos por Empresa — por Saldo<BotaoInfo titulo="Títulos por Empresa — por Saldo" info={INFO.empresa} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Onde a carteira de recebíveis está concentrada.</p>
           <DonutChart data={porEmpresaDonut} onSlice={toggleFiltroEmpresa} filtroAtivo={filtroEmpresa} />
         </div>
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
-          <p className="text-xs font-bold text-slate-900 mb-1">Títulos por Tipo — por Saldo</p>
+          <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Títulos por Tipo — por Saldo<BotaoInfo titulo="Títulos por Tipo — por Saldo" info={INFO.tipo} /></p>
           <p className="text-[11px] text-slate-500 mb-4">Participação de cada tipo de título no saldo total.</p>
           <DonutChart data={porTipoDonut} onSlice={toggleFiltroTipo} filtroAtivo={filtroTipo} />
         </div>
@@ -448,7 +457,7 @@ export default function GarantiasTitulosDashboard({ onLastModified }) {
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-x-auto custom-scrollbar-light">
         <div className="p-5 pb-0 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-bold text-slate-900 mb-1">Títulos por Situação de Vencimento — por Tipo de Título</p>
+            <p className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1">Títulos por Situação de Vencimento — por Tipo de Título<BotaoInfo titulo="Títulos por Situação de Vencimento — por Tipo de Título" info={INFO.pivot} /></p>
             <p className="text-[11px] text-slate-500 mb-1">Quantidade e valor a vencer por tipo de título, mês a mês.</p>
           </div>
           {anosVencimentoPivot.length > 0 && (

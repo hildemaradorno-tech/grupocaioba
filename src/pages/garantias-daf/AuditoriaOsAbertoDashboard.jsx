@@ -11,6 +11,8 @@ import {
   fmt, fmtDate, primeiroUltimoNome, diasOficina, nomeSeletorEmpresa, empresaDaAuditoria,
   isPendente, isRespondida, STATUS_ENCERRADOS,
 } from './auditoriaOsRegras'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_AUD, INFO_PAINEL } from './auditoriaOsInfo'
 
 // Dashboard da Auditoria O.S. Aberta — recria o painel do Power BI ("Indicadores principais") com os dados
 // das auditorias do sistema (aud_auditorias / aud_auditoria_os). Mesmas regras da visão Controle.
@@ -68,14 +70,14 @@ function Medidor({ pct, corArco = '#dc2626', meta }) {
 }
 
 // meta: percentual (0–100) cadastrado na engrenagem (Metas dos indicadores) ou null
-function CardIndicador({ titulo, rotulo, valor, qtdTxt, cor, medidor, meta }) {
+function CardIndicador({ titulo, rotulo, valor, qtdTxt, cor, medidor, meta, info }) {
   // Meta vem do banco como texto ("5.00") — mostra 5 / 2,5
   const metaTxt = meta != null && meta !== '' ? Number(meta).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : null
   return (
     // sem h-full: o card fica do tamanho dele e a tabela vem logo abaixo (com h-full ele esticava até o fim da coluna)
     <div className="flex flex-col gap-2">
-      <div className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-center text-[11px] font-bold uppercase text-slate-700 leading-tight min-h-[44px] flex items-center justify-center">
-        {titulo}
+      <div className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-center text-[11px] font-bold uppercase text-slate-700 leading-tight min-h-[44px] flex items-center justify-center gap-1.5">
+        {titulo}<BotaoInfo titulo={rotulo} info={info} />
       </div>
       {/* Card colorido + medidor ao lado (fora do card), num quadro branco */}
       <div className="flex items-stretch gap-2">
@@ -102,7 +104,7 @@ function CardIndicador({ titulo, rotulo, valor, qtdTxt, cor, medidor, meta }) {
 // Matriz em vários níveis que abrem (como no Power BI): ex. Situação → Tipo de OS (grupo) → Tipo de OS → O.S.
 // niveis: funções que dão a chave de cada nível; o último nível é a folha (sem seta).
 // onInfo(os): ícone ⓘ na folha (1 O.S.) para abrir os dados dela; reincidentes + onHistorico: selo "R" que abre o histórico
-function TabelaNiveis({ cabecalho, itens, niveis, onInfo, reincidentes, onHistorico }) {
+function TabelaNiveis({ cabecalho, itens, niveis, onInfo, reincidentes, onHistorico, info }) {
   const [abertos, setAbertos] = useState(() => new Set())
   const alternar = (k) => setAbertos(prev => { const n = new Set(prev); n.has(k) ? n.delete(k) : n.add(k); return n })
   if (!itens.length) return <p className="text-[11px] text-slate-400 p-3">Sem dados.</p>
@@ -148,7 +150,7 @@ function TabelaNiveis({ cabecalho, itens, niveis, onInfo, reincidentes, onHistor
     <table className="w-full text-[11px]">
       <thead>
         <tr className="border-b border-slate-200 text-slate-500">
-          <th className="text-left font-semibold p-1.5">{cabecalho}</th>
+          <th className="text-left font-semibold p-1.5"><span className="inline-flex items-center gap-1">{cabecalho}<BotaoInfo titulo={`Tabela por ${cabecalho}`} info={info} /></span></th>
           <th className="text-right font-semibold p-1.5 w-16">Qtde OS</th>
           <th className="text-right font-semibold p-1.5 w-24">Vlr Total</th>
         </tr>
@@ -196,10 +198,10 @@ const PALETA = ['#118dff', '#12239e', '#e66c37', '#6b007b', '#e044a7', '#744ec2'
 const fmtK = (v) => `R$ ${Math.round(Number(v) || 0).toLocaleString('pt-BR')}`
 const nomeConsultor = (r) => r.consultor_nome || '(Sem consultor)'
 
-function CaixaPbi({ titulo, children, className = '' }) {
+function CaixaPbi({ titulo, info, children, className = '' }) {
   return (
     <div className={`rounded-md border border-slate-200 bg-white p-3 ${className}`}>
-      {titulo && <p className="text-[11px] font-bold text-slate-700 uppercase mb-2">{titulo}</p>}
+      {titulo && <p className="text-[11px] font-bold text-slate-700 uppercase mb-2 flex items-center gap-1">{titulo}<BotaoInfo titulo={titulo} info={info} /></p>}
       {children}
     </div>
   )
@@ -215,7 +217,7 @@ const ROTULO_FILTRO = { consultor: 'Consultor', tipo: 'Tipo de OS', situacao: 'S
 // reincidentes: Set das OS que já apareceram em auditorias anteriores da empresa (null = carregando)
 // txt: textos do painel — O.S. Pendentes ({ grupo: 'Pendências', indicador: 'O.S. Pendentes', pct: 'Pendência' }) ou O.S. ≥ 30 Dias
 // meta: percentual (0–100) da engrenagem → Metas dos indicadores (a da aba aberta) ou null
-function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta = null }) {
+function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta = null, info = {} }) {
   const alternarFx = (dim, valor) => setFx(f => ({ ...f, [dim]: f[dim] === valor ? null : valor }))
   const limparFx = () => setFx(FILTROS_PEND_VAZIO)
   // Reincidência de um consultor: liga consultor + reincidência juntos; clicar de novo desliga os dois
@@ -273,12 +275,12 @@ function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta 
       {/* Indicadores lado a lado: total em aberto · total pendentes · % do valor em pendência */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-          <p className="text-[11px] text-slate-500">Total O.S. em Aberto</p>
+          <p className="text-[11px] text-slate-500 flex items-center gap-1">Total O.S. em Aberto<BotaoInfo titulo="Total O.S. em Aberto" info={info.aberto} /></p>
           <p className="text-base font-bold text-slate-900 mt-1">{fmtK(total.valor)}</p>
           <p className="text-[11px] text-slate-600 mt-3 pt-2 border-t border-slate-200">Qtde O.S. em Aberto {total.qtd}</p>
         </div>
         <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-          <p className="text-[11px] text-slate-500">Total {txt.indicador}</p>
+          <p className="text-[11px] text-slate-500 flex items-center gap-1">Total {txt.indicador}<BotaoInfo titulo={`Total ${txt.indicador}`} info={info.total} /></p>
           <p className="text-base font-bold text-slate-900 mt-1">{fmtK(tot.valor)}</p>
           <p className="text-[11px] text-slate-600 mt-3 pt-2 border-t border-slate-200">Qtde {txt.indicador} {tot.qtd}</p>
         </div>
@@ -305,7 +307,7 @@ function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta 
               </svg>
             )
           })()}
-          <p className="text-[11px] text-slate-500 -mt-1">% Vlr {txt.pct}</p>
+          <p className="text-[11px] text-slate-500 -mt-1 flex items-center gap-1">% Vlr {txt.pct}<BotaoInfo titulo={`% Vlr ${txt.pct}`} info={info.pct} /></p>
           {meta != null && meta !== '' && (
             <p className="text-[11px] font-bold text-slate-700">Meta {Number(meta).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</p>
           )}
@@ -315,7 +317,7 @@ function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta 
       {/* Tabela por consultor e, ao lado, a rosca por consultor (lado a lado desde telas médias) */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
         {/* Tabela por consultor — clicar na linha filtra pelo consultor; na reincidência, só as reincidentes */}
-        <CaixaPbi titulo={`Total de ${txt.grupo} por Consultor`} className="md:col-span-7 overflow-x-auto">
+        <CaixaPbi titulo={`Total de ${txt.grupo} por Consultor`} info={info.porConsultor} className="md:col-span-7 overflow-x-auto">
           <table className="w-full text-[10px]">
             <thead>
               <tr className="border-b border-slate-200 text-slate-600">
@@ -365,7 +367,7 @@ function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta 
         </CaixaPbi>
 
         {/* Rosca por consultor — clicar na fatia ou na legenda filtra */}
-        <CaixaPbi titulo={`Total de ${txt.grupo} por Consultor`} className="md:col-span-5">
+        <CaixaPbi titulo={`Total de ${txt.grupo} por Consultor`} info={info.rosca} className="md:col-span-5">
           {donut.length === 0 ? <p className="text-[11px] text-slate-400">Sem pendências.</p> : (
             <div className="flex items-center gap-2">
               <div className="w-40 h-40 shrink-0">
@@ -408,7 +410,7 @@ function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta 
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <CaixaPbi titulo={`Total de ${txt.grupo} por Tipo de OS`}>
+        <CaixaPbi titulo={`Total de ${txt.grupo} por Tipo de OS`} info={info.porTipo}>
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={porTipo} margin={{ top: 18, right: 8, left: 8, bottom: 4 }}>
@@ -428,7 +430,7 @@ function PainelPendentes({ rows, base, reincidentes, fx, setFx, casa, txt, meta 
             </ResponsiveContainer>
           </div>
         </CaixaPbi>
-        <CaixaPbi titulo={`Total de ${txt.grupo} por Situação`}>
+        <CaixaPbi titulo={`Total de ${txt.grupo} por Situação`} info={info.porSituacao}>
           <div style={{ height: Math.max(180, porSituacao.length * 34 + 20) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={porSituacao} layout="vertical" margin={{ top: 4, right: 70, left: 8, bottom: 4 }}>
@@ -961,11 +963,11 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
             </div>
             <div className="rounded-md border border-slate-200 bg-white p-4 text-center">
               <p className="text-base font-bold text-slate-900">{fmt(total.valor)}</p>
-              <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-center gap-1"><Banknote className="h-3 w-3" /> Total O.S. em Aberto</p>
+              <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-center gap-1"><Banknote className="h-3 w-3" /> Total O.S. em Aberto <BotaoInfo titulo="Total O.S. em Aberto" info={INFO_AUD.aberto} /></p>
             </div>
             <div className="rounded-md border border-slate-200 bg-white p-4 text-center">
               <p className="text-base font-bold text-slate-900">{total.qtd}</p>
-              <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-center gap-1"><Hash className="h-3 w-3" /> Qtde O.S. em Aberto</p>
+              <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-center gap-1"><Hash className="h-3 w-3" /> Qtde O.S. em Aberto <BotaoInfo titulo="Qtde O.S. em Aberto" info={INFO_AUD.aberto} /></p>
             </div>
           </div>
 
@@ -976,10 +978,10 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
               <CardIndicador titulo="Total de O.S. em aberto sem que o veículo esteja na oficina" rotulo="Total O.S. pendentes"
                 valor={totSemVeic.qtd ? fmt(totSemVeic.valor) : '- -'} qtdTxt={`Qtde O.S. pendentes = ${totSemVeic.qtd || '--'}`}
                 cor={corIndicador(totSemVeic, metaPendentes)}
-                medidor={pctDoTotal(totSemVeic)} meta={metaPendentes} />
+                medidor={pctDoTotal(totSemVeic)} meta={metaPendentes} info={INFO_AUD.semVeiculo} />
               <div className="rounded-md border border-slate-200 bg-white">
                 {/* Situação → Tipo de OS (grupo do Tipo Interno) → Tipo de OS → O.S. */}
-                <TabelaNiveis cabecalho="Situação" itens={rowsPend.filter(semVeiculo)} onInfo={setModalInfoOs} reincidentes={reincidentes} onHistorico={setModalHistoricoOs}
+                <TabelaNiveis cabecalho="Situação" itens={rowsPend.filter(semVeiculo)} info={INFO_AUD.tabPendentes} onInfo={setModalInfoOs} reincidentes={reincidentes} onHistorico={setModalHistoricoOs}
                   niveis={[
                     r => r.situacao_nome || '(Em branco)',
                     r => r._grupoTipo,
@@ -992,10 +994,10 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
               <CardIndicador titulo="Total de veículos na oficina com O.S. aberta há mais de 30 dias" rotulo="Total O.S. > 30 dias"
                 valor={tot30.qtd ? fmt(tot30.valor) : '- -'} qtdTxt={`Qtde O.S. > 30 dias = ${tot30.qtd || '--'}`}
                 cor={corIndicador(tot30, metaMais30)}
-                medidor={pctDoTotal(tot30)} meta={metaMais30} />
+                medidor={pctDoTotal(tot30)} meta={metaMais30} info={INFO_AUD.mais30} />
               <div className="rounded-md border border-slate-200 bg-white">
                 {/* Mesma tabela do 1º card: Situação → Tipo de OS (grupo) → Tipo de OS → O.S. */}
-                <TabelaNiveis cabecalho="Situação" itens={rowsPend.filter(mais30)} onInfo={setModalInfoOs} reincidentes={reincidentes} onHistorico={setModalHistoricoOs}
+                <TabelaNiveis cabecalho="Situação" itens={rowsPend.filter(mais30)} info={INFO_AUD.tabMais30} onInfo={setModalInfoOs} reincidentes={reincidentes} onHistorico={setModalHistoricoOs}
                   niveis={[
                     r => r.situacao_nome || '(Em branco)',
                     r => r._grupoTipo,
@@ -1010,11 +1012,12 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
 
       {/* O.S. Pendentes: painel de gráficos acima da tabela */}
       {!semSelecao && painelAba && (
-        <PainelPendentes key={aba} rows={rowsPend} base={baseAba} reincidentes={reincidentes} fx={fxPend} setFx={setFxPend} casa={casaPend} txt={painelAba.txt} meta={metaDe(painelAba.campoMeta)} />
+        <PainelPendentes key={aba} rows={rowsPend} base={baseAba} reincidentes={reincidentes} fx={fxPend} setFx={setFxPend} casa={casaPend} txt={painelAba.txt} meta={metaDe(painelAba.campoMeta)} info={INFO_PAINEL[aba]} />
       )}
 
       {!semSelecao && abaAtual?.filtro && (
         <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
+          {INFO_PAINEL[aba] && <p className="text-[11px] font-bold text-slate-700 uppercase px-3 pt-3 pb-2 flex items-center gap-1">Relação das O.S.<BotaoInfo titulo="Relação das O.S." info={INFO_PAINEL[aba].tabela} /></p>}
           <TabelaOs reincidentes={reincidentes} onVerHistorico={setModalHistoricoOs} linhas={(painelAba ? baseAba.filter(r => casaPend(r)) : rows.filter(abaAtual.filtro)).slice().sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0))}
             mostrarEmpresa={mostrarEmpresa} vazio={abaAtual.vazio} />
         </div>

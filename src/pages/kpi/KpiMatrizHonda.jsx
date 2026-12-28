@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Wrench, ChevronDown, Check, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useKpiYear, KPI_YEARS } from '../../context/KpiYearContext'
+import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
 import PeriodSelector, { usePeriodSelector, PeriodLegend, MODES_COM_SEMANAL } from '../../components/kpi/PeriodSelector'
 import AvisoCarregando from '../../components/kpi/AvisoCarregando'
 import { QuadroTable, PessoaSelector } from './KpiBloco3Servicos'
-import { fetchHondaBloco3Servicos, fetchHondaPessoas, salvarPeso, salvarMetaManual, getStatusSincronizacaoHonda, iniciarSincronizacaoHonda } from '../../services/kpiService'
+import { paramMesesSel } from '../../utils/kpiPeriods'
+import { fetchHondaBloco3Servicos, fetchHondaPessoas, salvarPesos, salvarMetaManual, getStatusSincronizacaoHonda, iniciarSincronizacaoHonda } from '../../services/kpiService'
 import logoCaioba from '../../assets/logo-grupo.png'
 
 // Matriz de KPIs - Honda (22/12/2026, pedido do usuário): cópia do Bloco 3 - Serviços da Matriz DAF para a Caiobá
@@ -22,11 +24,18 @@ const EMPRESAS = [
 // calcula só ele. Consultor e Mecânico mostram também o seletor de funcionário.
 const GRUPOS = [
   { key: 'gerente', label: 'Gerente Pós-Vendas', quadro: 'GERENTE PÓS-VENDAS' },
+  // Supervisor Pós-Vendas (23/12/2026): mesmos indicadores do Gerente.
+  { key: 'supervisor', label: 'Supervisor Pós-Vendas', quadro: 'SUPERVISOR PÓS-VENDAS' },
   { key: 'consultor', label: 'Consultor de Serviços', quadro: 'CONSULTOR DE SERVIÇOS', pessoa: 'consultores' },
   { key: 'mecanico', label: 'Mecânico', quadro: 'MECÂNICO', pessoa: 'mecanicos' },
 ]
 
-function SeletorEmpresasHonda({ marcadas, onMudar }) {
+// Seletor de empresas (27/12/2026): mesmo modelo do seletor da Matriz DAF — sem a opção "Todas" (nenhuma marcada =
+// todas), "Limpar (todas)" embaixo; só as empresas liberadas no
+// grupo de acesso do usuário.
+function SeletorEmpresasHonda({ marcadas: marcadasProp, onMudar }) {
+  const { permiteNome } = useEmpresasPermitidas()
+  const liberadas = EMPRESAS.filter(e => permiteNome(e.label))
   const [aberto, setAberto] = useState(false)
   const ref = useRef(null)
   useEffect(() => {
@@ -35,37 +44,51 @@ function SeletorEmpresasHonda({ marcadas, onMudar }) {
     document.addEventListener('mousedown', fora)
     return () => document.removeEventListener('mousedown', fora)
   }, [aberto])
-  const todas = marcadas.length === 0 || marcadas.length === EMPRESAS.length
-  const texto = todas ? 'Todas' : EMPRESAS.find(e => e.key === marcadas[0])?.label
-  const alternar = (k) => {
-    const nova = marcadas.includes(k) ? marcadas.filter(x => x !== k) : [...marcadas, k]
-    onMudar(nova.length === EMPRESAS.length ? [] : nova)
+  const marcadas = marcadasProp.filter(k => liberadas.some(e => e.key === k))
+  const todas = marcadas.length === 0 || marcadas.length === liberadas.length
+  const rotuloDe = (k) => EMPRESAS.find(e => e.key === k)?.label || k
+  const texto = todas ? 'Todas' : marcadas.length === 1 ? rotuloDe(marcadas[0]) : `${marcadas.length} empresas`
+  // Clique simples = só essa empresa (fecha a lista); Ctrl/⌘ + clique = marca/desmarca mais de uma.
+  const clicar = (k, ev) => {
+    if (!(ev.ctrlKey || ev.metaKey)) { onMudar(liberadas.length === 1 ? [] : [k]); setAberto(false); return }
+    const base = todas ? [] : marcadas
+    const nova = base.includes(k) ? base.filter(x => x !== k) : [...base, k]
+    onMudar(nova.length === liberadas.length ? [] : EMPRESAS.map(e => e.key).filter(x => nova.includes(x)))
   }
-  const Opcao = ({ marcado, onClick, negrito, children }) => (
-    <button type="button" role="option" aria-selected={marcado} onClick={onClick}
-      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-slate-50 text-slate-700 ${negrito ? 'font-semibold' : ''}`}>
-      <span className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${marcado ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>
-        {marcado && <Check className="h-2.5 w-2.5 text-white" />}
-      </span>
-      {children}
-    </button>
-  )
+  if (liberadas.length <= 1) return null // só uma empresa liberada: nada a escolher
   return (
     <div ref={ref} className="relative flex flex-col items-start gap-0.5">
       <span className="text-[10px] font-bold text-white uppercase">Empresa</span>
       <button type="button" onClick={() => setAberto(a => !a)} aria-haspopup="listbox" aria-expanded={aberto}
+        title={todas ? 'Todas as empresas Honda' : marcadas.map(rotuloDe).join(', ')}
         className="flex items-center gap-1 bg-white text-slate-700 text-xs font-medium rounded-md px-2 py-1 border border-slate-300 hover:bg-slate-50 focus:outline-none focus:border-blue-400 justify-between">
         <span className="grid text-left">
           <span className="col-start-1 row-start-1 whitespace-nowrap">{texto}</span>
-          {EMPRESAS.map(e => <span key={e.key} aria-hidden="true" className="col-start-1 row-start-1 invisible whitespace-nowrap">{e.label}</span>)}
+          {liberadas.map(e => <span key={e.key} aria-hidden="true" className="col-start-1 row-start-1 invisible whitespace-nowrap">{e.label}</span>)}
         </span>
         <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
       </button>
       {aberto && (
-        <div role="listbox" aria-multiselectable="true" className="absolute right-0 top-full z-30 mt-1 w-max rounded-md border border-slate-200 bg-white py-1 shadow-lg">
-          <Opcao marcado={todas} onClick={() => onMudar([])} negrito>Todas</Opcao>
-          <div className="my-1 border-t border-slate-100" />
-          {EMPRESAS.map(e => <Opcao key={e.key} marcado={!todas && marcadas.includes(e.key)} onClick={() => alternar(e.key)}>{e.label}</Opcao>)}
+        <div role="listbox" aria-multiselectable="true"
+          className="absolute right-0 top-full z-30 mt-1 w-64 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+          {liberadas.map(e => {
+            const marcado = !todas && marcadas.includes(e.key)
+            return (
+              <button key={e.key} type="button" role="option" aria-selected={marcado} onClick={(ev) => clicar(e.key, ev)}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-slate-50 text-slate-700">
+                <span className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${marcado ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>
+                  {marcado && <Check className="h-2.5 w-2.5 text-white" />}
+                </span>
+                {e.label}
+              </button>
+            )
+          })}
+          <div className="mt-1 border-t border-slate-100 px-3 pt-1.5 pb-0.5 flex justify-end">
+            <button type="button" onClick={() => onMudar([])} disabled={todas}
+              className="text-[11px] font-semibold text-blue-700 hover:underline disabled:text-slate-300 disabled:no-underline">
+              Limpar (todas)
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -108,6 +131,13 @@ export default function KpiMatrizHonda() {
   const periodState = usePeriodSelector('kpi-matriz-honda')
   const { activePeriods } = periodState
   const { year, setYear, incluirHoje, setIncluirHoje } = useKpiYear()
+  // Sempre que entra: mês e ano atuais (23/12/2026). As buscas só começam depois disso.
+  const [iniciado, setIniciado] = useState(false)
+  useLayoutEffect(() => {
+    const anoAtual = new Date().getFullYear()
+    if (year !== anoAtual) setYear(anoAtual)
+    setIniciado(true)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [empresas, setEmpresas] = useState([]) // [] = as duas
   const paramEmpresas = empresas.length ? empresas.join(',') : ''
   // Agrupamento escolhido lembrado enquanto a aba do navegador estiver aberta (regra das Matrizes, 22/12/2026).
@@ -126,6 +156,7 @@ export default function KpiMatrizHonda() {
   const [consultor, setConsultor] = useState(null)
   const [mecanico, setMecanico] = useState(null)
   useEffect(() => {
+    if (!iniciado) return undefined
     let vivo = true
     fetchHondaPessoas(year, paramEmpresas).then(p => {
       if (!vivo) return
@@ -134,7 +165,7 @@ export default function KpiMatrizHonda() {
       setMecanico(m => (m && !p.mecanicos.includes(m) ? null : m))
     })
     return () => { vivo = false }
-  }, [year, paramEmpresas, recarga])
+  }, [year, paramEmpresas, recarga, iniciado])
 
   // Atualizar (só Honda): ver recarga declarada acima.
   const sync = useAtualizarHonda(() => setRecarga(r => r + 1))
@@ -157,23 +188,37 @@ export default function KpiMatrizHonda() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
   const pedido = useRef(0)
+  const mesesSel = paramMesesSel() // "Total selecionado" (conta exata no backend)
   useEffect(() => {
+    if (!iniciado) return
     const n = ++pedido.current
     setCarregando(true); setErro(null)
     // Só a pessoa do agrupamento escolhido vai no pedido (o mesmo filtro aproveita o que já está guardado).
-    fetchHondaBloco3Servicos({ year, empresas: paramEmpresas, grupo: grupoKey, incluirHoje,
+    fetchHondaBloco3Servicos({ year, empresas: paramEmpresas, grupo: grupoKey, incluirHoje, meses: mesesSel,
       consultor: grupoKey === 'consultor' ? consultor : null, mecanico: grupoKey === 'mecanico' ? mecanico : null })
       .then(d => { if (n === pedido.current) setQuadros(Array.isArray(d) ? d : []) })
       .catch(e => { if (n === pedido.current) setErro(e.message || String(e)) })
       .finally(() => { if (n === pedido.current) setCarregando(false) })
-  }, [year, paramEmpresas, grupoKey, consultor, mecanico, incluirHoje, recarga])
+  }, [year, paramEmpresas, grupoKey, consultor, mecanico, incluirHoje, recarga, iniciado, mesesSel])
 
   // Peso e meta digitados: aplica na hora por cima do que veio do backend.
   const [pesosOv, setPesosOv] = useState({})
   const [metasOv, setMetasOv] = useState({})
-  const onSalvarPeso = async (tituloGerente, kpiId, peso) => {
-    await salvarPeso({ bloco: BLOCO, tituloGerente, kpiId, peso })
-    setPesosOv(p => ({ ...p, [`${tituloGerente}|${kpiId}`]: peso }))
+  // Engrenagem dos pesos mês a mês (26/12/2026): grava o ano escolhido; se for o da tela, aplica na hora.
+  const onSalvarPesos = async (tituloGerente, ano, linhas) => {
+    await salvarPesos({ bloco: BLOCO, ano, linhas })
+    if (ano !== year) return
+    setPesosOv(p => {
+      const nx = { ...p }
+      for (const l of linhas) {
+        const key = `${tituloGerente}|${l.kpiId}`
+        const base = { ...(nx[key] ?? quadros.find(q => q.tituloGerente === tituloGerente)?.kpis.find(k => k.id === l.kpiId)?.pesos ?? {}) }
+        const m = `m${String(l.mes).padStart(2, '0')}`
+        if (l.peso === null) delete base[m]; else base[m] = l.peso
+        nx[key] = base
+      }
+      return nx
+    })
   }
   const onSalvarMetaManual = async (tituloGerente, kpiId, periodKey, valor) => {
     await salvarMetaManual({ bloco: BLOCO, tituloGerente, kpiId, ano: year, mes: Number(periodKey.slice(1)), valor })
@@ -186,7 +231,7 @@ export default function KpiMatrizHonda() {
   const comOverlay = useMemo(() => quadros.map(q => ({
     ...q,
     kpis: q.kpis.map(k => {
-      let x = `${q.tituloGerente}|${k.id}` in pesosOv ? { ...k, pesoObj: pesosOv[`${q.tituloGerente}|${k.id}`] } : k
+      let x = `${q.tituloGerente}|${k.id}` in pesosOv ? { ...k, pesos: pesosOv[`${q.tituloGerente}|${k.id}`] } : k
       const prefixo = `${q.tituloGerente}|${k.id}|`
       for (const [chave, valor] of Object.entries(metasOv)) {
         if (!chave.startsWith(prefixo)) continue
@@ -304,7 +349,8 @@ export default function KpiMatrizHonda() {
                     activePeriods={activePeriods}
                     mesTotalKey={periodState.mesTotalKey}
                     year={year}
-                    onSalvarPeso={onSalvarPeso}
+                    onSalvarPesos={onSalvarPesos}
+                    blocoPesos={BLOCO}
                     onSalvarMetaManual={onSalvarMetaManual}
                     onSalvarMetasVarios={onSalvarMetasVarios}
                     somenteLeitura={!canEdit}

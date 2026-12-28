@@ -18,6 +18,7 @@
  * (mesma regra Novo/Renovação); meta = meta do mês × dias úteis da semana ÷ dias úteis do mês (seg–sex).
  */
 import { getVeiculosVendidos } from './sharepointVeiculosVendidos.js'
+import { periodosComSel } from './kpiMesesSel.js' // 'Total selecionado' (27/12/2026)
 import { numeroSemanaDoDia, semanasDoAno } from './kpiSemanas.js'
 import { getPotencialRenovacao } from './sharepointPotencialRenovacao.js'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
@@ -117,7 +118,7 @@ export async function getIndicadoresPlanos(ano, meses = null) {
       out[mk(m)] = meses[m] ? meses[m][num] : null
       metas[mk(m)] = meses[m] ? metaQtd(m) : null
     }
-    for (const [q, ms] of Object.entries(QUARTERS)) {
+    for (const [q, ms] of Object.entries(periodosComSel(QUARTERS))) {
       const comDado = ms.filter(m => meses[m])
       out[q] = comDado.length ? somar(comDado, m => meses[m][num]) : null
       metas[q] = comDado.length ? somar(comDado, metaQtd) : null
@@ -165,7 +166,7 @@ export async function getPercentuaisPlanos(ano, meses = null) {
       if (!com.length) { realizado[k] = null; meta[k] = null; return }
       const n = com.reduce((s, m) => s + (Number(meses[m][num]) || 0), 0)
       const d = com.reduce((s, m) => s + (Number(meses[m][den]) || 0), 0)
-      realizado[k] = d ? (n / d) * 100 : null
+      realizado[k] = d ? (n / d) * 100 : 0 // base zero = 0% (pedido do usuário, 23/12/2026; igual ao BI)
       const comMeta = com.filter(m => metaPct(ind, m) != null)
       const dMeta = comMeta.reduce((s, m) => s + (Number(meses[m][den]) || 0), 0)
       meta[k] = comMeta.length === com.length
@@ -173,7 +174,7 @@ export async function getPercentuaisPlanos(ano, meses = null) {
         : null
     }
     for (let m = 1; m <= 12; m++) periodo(mk(m), [m])
-    for (const [q, ms] of Object.entries(QUARTERS)) periodo(q, ms)
+    for (const [q, ms] of Object.entries(periodosComSel(QUARTERS))) periodo(q, ms)
     periodo('fy', Array.from({ length: 12 }, (_, i) => i + 1))
     return { realizado, meta }
   }

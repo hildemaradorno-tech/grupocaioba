@@ -11,6 +11,8 @@ import {
   mesclarRegras, metasAprovadasDaUnidade, semanasMatrizDoMes, contribSemanaMatriz, somarQuadrosMatriz,
 } from '../../utils/campanhaPosVenda'
 import { confirmar } from '../../components/AvisoGlobal'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_PAGAMENTO, INFO_RESULTADO } from './campanhaInfo'
 
 // BI da Campanha de Bônus do Pós-Venda.
 //   Regras   = em reconstrução (vazia). As regras vigentes continuam vindo de REGRAS_PADRAO e de
@@ -1092,8 +1094,8 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
                   <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função / Nome</th>
                   <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 1 - Corporativo</th>
                   <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 2 - Departamental</th>
-                  <th colSpan={colunas.length} className={`${TH} text-center border-l border-slate-200`}>Bloco 3 - Serviços</th>
-                  <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Total a pagar</th>
+                  <th colSpan={colunas.length} className={`${TH} text-center border-l border-slate-200`}>Bloco 3 - Serviços <BotaoInfo className="ml-1 align-middle" titulo="Bloco 3 - Serviços" info={INFO_PAGAMENTO.bloco3} /></th>
+                  <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Total a pagar <BotaoInfo className="align-middle" titulo="Total a pagar" info={INFO_PAGAMENTO.total} /></th>
                 </tr>
                 <tr className="bg-slate-50 border-b border-slate-200">
                   {colunas.map((c) => (
@@ -1598,9 +1600,10 @@ function CabecalhoTabela({ modo, semanas, pesoB3 }) {
           <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função / Nome</th>
           <th colSpan={semanas.length * colsPorSemana(modo)} className={`${TH} text-center border-l border-slate-200`}>
             Bloco 3 - Serviços ({pctTxt(pesoB3)}) — {ehResultado ? 'bônus por semana' : completo ? 'contribuição e bônus por semana' : 'contribuição por semana'}
+            <BotaoInfo className="ml-1 align-middle" titulo={ehResultado ? 'Bônus por semana' : 'Contribuição por semana'} info={ehResultado ? INFO_RESULTADO.bonus : INFO_RESULTADO.contribuicao} />
           </th>
-          <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Total mês</th>
-          {completo && <th rowSpan={3} className={`${TH} text-right align-bottom border-l border-b border-slate-200`} title="Soma do bônus das semanas (ou bônus do mês, na apuração mensal)">Bônus mês</th>}
+          <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Total mês <BotaoInfo className="align-middle" titulo="Total mês" info={INFO_RESULTADO.total} /></th>
+          {completo && <th rowSpan={3} className={`${TH} text-right align-bottom border-l border-b border-slate-200`} title="Soma do bônus das semanas (ou bônus do mês, na apuração mensal)"><span>Bônus mês</span> <BotaoInfo className="align-middle" titulo="Bônus da semana e do mês" info={INFO_RESULTADO.bonus} /></th>}
           <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-center align-bottom border-l border-b border-slate-200`}>Situação bônus</th>
         </tr>
         <tr className={`bg-slate-50 ${ehResultado ? 'border-b border-slate-200' : ''}`}>

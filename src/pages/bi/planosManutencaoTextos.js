@@ -2,7 +2,7 @@
 // (BiPlanosManutencao.jsx) e o conteúdo do Manual operacional (BiPlanosManutencaoManual.jsx).
 // Ao mudar uma regra do BI, atualizar aqui também.
 
-// Textos do botão ⓘ de cada card/indicador do Resumo (objetivo, fonte, cálculo, filtros).
+// INFO_RESUMO: texto completo de cada card/indicador do Resumo, usado no manual. O botão ⓘ usa a versão curta (INFO_BI).
 const ARQ_VENDAS = 'REL_VEICULOSVENDIDOSPORPERIODO_REPORT'
 const ARQ_OS = 'ROF017_FATURAMENTOPOROS (só O.S. tipo P04)'
 const ARQ_CONTRATOS = 'PLANO DE MANUTENÇÃO CRM - RPA <ano>'
@@ -111,10 +111,10 @@ export const INFO_RESUMO = {
   },
   semRenovacao: {
     objetivo: 'Mostrar os contratos vencidos no mês anterior ao filtro que não foram renovados: oportunidade de renovação em aberto.',
-    fonte: ARQ_CONTRATOS,
-    calculo: 'Dos Contratos a serem renovados do mês anterior, os que não foram renovados: sem O.S. P04 do chassi nem novo contrato depois do fim. São os mesmos da aba Oportunidades com Tipo Renovação e Realizado = Não.',
+    fonte: `${ARQ_CONTRATOS}\n${ARQ_OS}`,
+    calculo: 'Dos Contratos a serem renovados do mês anterior, os que não foram renovados: sem O.S. P04 do chassi nem novo contrato depois do fim. Se o novo contrato foi cancelado, o contrato continua sem renovação. São os mesmos da aba Oportunidades com Tipo Renovação e Realizado = Não.',
     filtros: `${FILTRO_RENOV}\n${REGRAS_CRM}`,
-    colunas: `${COL_CONTRATOS}\n${COL_CRM}`,
+    colunas: `${COL_CONTRATOS}\n${COL_CRM}\n${COL_OS}`,
   },
   totalOportunidades: {
     objetivo: 'Mostrar o total de oportunidades de contrato: veículos vendidos (contrato novo) e contratos vencidos (renovação).',
@@ -140,24 +140,128 @@ export const INFO_RESUMO = {
   gaugeNovos: {
     objetivo: 'Comparar os contratos novos criados no mês com os veículos vendidos no mês anterior.',
     fonte: `${ARQ_VENDAS}\n${ARQ_CONTRATOS}`,
-    calculo: 'Contratos novos ÷ Veículos vendidos (por chassi) mês anterior × 100.',
+    calculo: 'Contratos novos ÷ Veículos vendidos (por chassi) mês anterior × 100. Sem veículos vendidos no mês anterior = 0%.',
     filtros: `${FILTRO_VENDAS}\n${REGRAS_CRM}`,
     colunas: `${COL_VENDAS}\n${COL_CRM}`,
   },
   gaugeRenovados: {
     objetivo: 'Comparar os contratos de renovação criados no mês com os contratos que venceram no mês anterior.',
     fonte: ARQ_CONTRATOS,
-    calculo: 'Contratos renovados ÷ Contratos a serem renovados do mês anterior × 100.',
+    calculo: 'Contratos renovados ÷ Contratos a serem renovados do mês anterior × 100. Sem contratos a serem renovados no mês anterior = 0%.',
     filtros: `${REGRAS_CRM}\n${FILTRO_RENOV}`,
     colunas: `${COL_CRM}\n${COL_CONTRATOS}`,
   },
   gaugePotencial: {
     objetivo: 'Medir o aproveitamento geral das duas oportunidades: vendas (contrato novo) e contratos vencendo (renovação).',
     fonte: `${ARQ_VENDAS}\n${ARQ_CONTRATOS}`,
-    calculo: '(Contratos novos + Contratos renovados) ÷ (Veículos vendidos (por chassi) mês anterior + Contratos a serem renovados do mês anterior) × 100.',
+    calculo: '(Contratos novos + Contratos renovados) ÷ (Veículos vendidos (por chassi) mês anterior + Contratos a serem renovados do mês anterior) × 100. Sem oportunidades no mês anterior = 0%.',
     filtros: FILTRO_POTENCIAL,
     colunas: `${COL_VENDAS}\n${COL_CRM}\n${COL_CONTRATOS}`,
   },
+}
+
+// ── Botão ⓘ do BI (24/12/2026, pedido do usuário) ───────────────────────────────────────────────────────────
+// Versão curta dos textos acima, no formato de components/ConteudoInfo.jsx: fórmula, fonte, base de cálculo (colunas) e
+// o que entra/não entra. Indicadores, totais e tabelas dizem só de quais cards vêm os valores. O detalhe fica no manual:
+// mudou uma regra, mude aqui e em INFO_RESUMO.
+const BI_VENDAS = [
+  'REL_VEICULOSVENDIDOSPORPERIODO_REPORT',
+  '• Veiculo_Chassi — chassi do veículo vendido',
+  '• NotaFiscal_DataEmissao — data da venda',
+  '• NotaFiscal_GrupoMovimento — venda ou devolução',
+  '• NotaFiscal_DataCancelamento — data em que a nota foi cancelada',
+  '• VeiculoMarca_Descricao — marca do veículo',
+  '• NotaFiscal_EmpresaNom — empresa que vendeu',
+].join('\n')
+const BI_CRM = 'PLANO DE MANUTENÇÃO CRM - RPA <ano>'
+const BI_CRIADOS = [
+  BI_CRM,
+  '• Chassi — final do chassi do veículo (8 caracteres)',
+  '• Contrato — número do contrato',
+  '• Data de Criação — data em que o contrato foi criado no CRM',
+  '• Início Contrato — data em que o contrato começa',
+].join('\n')
+const BI_VENCIDOS = [
+  BI_CRM,
+  '• Chassi — final do chassi do veículo (8 caracteres)',
+  '• Contrato — número do contrato',
+  '• Início Contrato — data em que o contrato começa',
+  '• Fim Contrato — data em que o contrato termina',
+  '• Razão do Status — status do contrato',
+].join('\n')
+const FORA_VENDAS = ['Veículos de outras marcas (só DAF)', 'Notas de venda canceladas', 'Veículos vendidos e devolvidos']
+const FORA_VENCIDOS = ['Contratos cancelados ou com status diferente de Expirado']
+const DENTRO_EMPRESAS = 'Contratos de todas as empresas: o seletor Empresas não filtra, porque o relatório não traz a empresa'
+const DENTRO_CRM = ['Contratos de todos os status, inclusive cancelados', DENTRO_EMPRESAS]
+export const INFO_BI = {
+  vendidos: {
+    formula: 'Veículos vendidos = chassis DAF vendidos no mês anterior ao do filtro − devolvidos',
+    fonte: ARQ_VENDAS, colunas: BI_VENDAS,
+    filtros: { fora: FORA_VENDAS, dentro: ['Veículos novos e usados'] },
+  },
+  novos: {
+    formula: 'Contratos novos = contratos criados no mês do filtro que são o primeiro do veículo',
+    fonte: ARQ_CONTRATOS, colunas: BI_CRIADOS,
+    filtros: { fora: ['Contratos de veículo que já teve contrato antes (contam como renovados)'], dentro: DENTRO_CRM },
+  },
+  semContrato: {
+    formula: 'Sem contrato = veículos vendidos no mês anterior que não têm contrato criado a partir da data da venda',
+    fonte: `${ARQ_VENDAS}\n${ARQ_CONTRATOS}`,
+    colunas: `${BI_VENDAS}\n${BI_CRM}\n• Chassi — final do chassi do veículo (8 caracteres)\n• Data de Criação — data em que o contrato foi criado no CRM`,
+    filtros: { fora: FORA_VENDAS, dentro: ['Veículos novos e usados'] },
+  },
+  aRenovar: {
+    formula: 'Contratos a serem renovados = contratos expirados que terminaram no mês anterior ao do filtro',
+    fonte: ARQ_CONTRATOS, colunas: BI_VENCIDOS,
+    filtros: { fora: FORA_VENCIDOS, dentro: ['Contratos expirados por prazo ou por KM', DENTRO_EMPRESAS] },
+  },
+  renovados: {
+    formula: 'Contratos renovados = contratos criados no mês do filtro de veículos que já tiveram contrato antes',
+    fonte: ARQ_CONTRATOS, colunas: BI_CRIADOS,
+    filtros: { fora: ['Primeiro contrato do veículo (conta como novo)'], dentro: DENTRO_CRM },
+  },
+  semRenovacao: {
+    formula: 'Sem contrato renovado = contratos a serem renovados do mês anterior que não tiveram novo contrato nem O.S. P04 depois do fim',
+    fonte: `${ARQ_CONTRATOS}\n${ARQ_OS}`,
+    colunas: `${BI_VENCIDOS}\nROF017_FATURAMENTOPOROS\n• TipoOS_Sigla — tipo da O.S. (P04 = Plano de Manutenção)\n• Veiculo_Chassi — chassi do veículo\n• OS_DataCriacao — data em que a O.S. foi aberta`,
+    filtros: { fora: FORA_VENCIDOS, dentro: ['Contratos em que o novo contrato foi cancelado (continuam sem renovação)', DENTRO_EMPRESAS] },
+  },
+  totalOportunidades: {
+    formula: 'Oportunidades = Veículos vendidos + Contratos a serem renovados',
+    cards: [['Veículos vendidos (por chassi) mês anterior'], ['Contratos a serem renovados do mês anterior']],
+  },
+  totalRealizados: {
+    formula: 'Contratos realizados = Contratos novos + Contratos renovados',
+    cards: [['Contratos novos'], ['Contratos renovados']],
+  },
+  totalNaoRealizados: {
+    formula: 'Contratos não realizados = Sem contrato + Sem contrato renovado',
+    cards: [['Sem contrato'], ['Sem contrato renovado']],
+  },
+  gaugeNovos: {
+    formula: 'Contratos novos (%) = Contratos novos ÷ Veículos vendidos no mês anterior × 100',
+    cards: [['Contratos novos'], ['Veículos vendidos (por chassi) mês anterior']],
+  },
+  gaugeRenovados: {
+    formula: 'Contratos renovados (%) = Contratos renovados ÷ Contratos a serem renovados × 100',
+    cards: [['Contratos renovados'], ['Contratos a serem renovados do mês anterior']],
+  },
+  gaugePotencial: {
+    formula: 'Potencial de contratos (%) = Contratos realizados ÷ Oportunidades × 100',
+    cards: [['Contratos realizados'], ['Oportunidades']],
+  },
+  // Tabelas das abas (a de Ordens de Serviço não alimenta card: mostra a fonte).
+  tabContratos: { cards: [['Contratos novos', 'linhas com Situação Novo'], ['Contratos renovados', 'linhas com Situação Renovação']] },
+  tabOportunidades: {
+    cards: [
+      ['Veículos vendidos (por chassi) mês anterior', 'linhas do tipo Novo'],
+      ['Contratos a serem renovados do mês anterior', 'linhas do tipo Renovação'],
+      ['Sem contrato', 'tipo Novo com Realizado = Não'],
+      ['Sem contrato renovado', 'tipo Renovação com Realizado = Não'],
+    ],
+  },
+  tabVendidos: { cards: [['Veículos vendidos (por chassi) mês anterior', 'um veículo por linha']] },
+  tabOs: { fonte: 'ROF001_OSAberta_Excel <ano>\nROF017_FATURAMENTOPOROS' },
 }
 
 // ── Manual operacional do BI (botão "Manual" no cabeçalho) ─────────────────────────────────────────────────

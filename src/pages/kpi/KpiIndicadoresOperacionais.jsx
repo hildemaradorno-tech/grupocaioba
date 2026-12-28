@@ -1,20 +1,23 @@
 ﻿import React, { useMemo, useState, useEffect } from 'react'
 import PeriodSelector, { usePeriodSelector, PeriodLegend } from '../../components/kpi/PeriodSelector'
+import { sinalOrientacao } from '../../utils/kpiNomes'
 import { nomeIndicador } from '../../utils/kpiNomes'
 
-import { getPeriodData, getPeriodLabel } from '../../utils/kpiPeriods'
+import { getPeriodData, getPeriodLabel, paramMesesSel } from '../../utils/kpiPeriods'
 import { useKpiData } from '../../hooks/useKpiData'
-import { fetchBloco2, fetchBloco2PosVenda, fetchMetasOperacional, fetchPesos, salvarPeso } from '../../services/kpiService'
+import { fetchBloco2, fetchBloco2PosVenda, fetchMetasOperacional, fetchPesos, salvarPesos } from '../../services/kpiService'
 import { useEmpresasDaf } from '../../components/kpi/EmpresasDafSelector'
 import OrigemIndicador, { QUADRO_BLOCO2_PV } from '../../components/kpi/OrigemIndicador'
+import SeloSemIntegracao, { semIntegracao } from '../../components/kpi/SemIntegracao'
 import { useAuth } from '../../context/AuthContext'
-import PesoInput, { TotalPeso } from '../../components/kpi/PesoInput'
+import { TotalPeso } from '../../components/kpi/PesoInput'
+import { pesoDoPeriodo, totalPesoPeriodo, TituloPeso, PesosMesModal } from '../../components/kpi/PesosMes'
 
 // Pesos digitados na tela (24/11/2026), gravados no Supabase (kpi_pesos) como no Bloco 3 - Serviços.
 // Chave estável pelo nome: titulo_gerente = "Área-aba › Área › Indicador", kpi_id = 0. Sub-indicadores
 // (DMS, Garantia, Clientes, Programa Frota) também têm peso e levam o indicador-pai na chave
 // ("… › Margem Serviços › DMS"). A soma dos pesos de cada aba (Vendas, Pós-Vendas, Peças) vai até 100%.
-const BLOCO_PESOS = 'bloco2-departamental'
+export const BLOCO_PESOS = 'bloco2-departamental'
 const tituloPeso = (r) => `${r.area} › ${r.responsabilidade} › ${r.nivel && r.pai ? `${r.pai} › ` : ''}${r.indicador}`
 import { useKpiYear } from '../../context/KpiYearContext'
 import { useExpandirQuadro } from '../../components/kpi/useExpandirQuadro'
@@ -58,9 +61,12 @@ const ESTRUTURA = [
       // Agendamentos ativos logo depois da Produtividade, em % (Taxa de Agendamento Ativo do BI Agendamento, 24/11/2026).
       ['Total agendamento', '%', '>'], // Taxa de Agendamento da aba Por Data Agendamento (24/11/2026)
       ['Agendamentos ativos', '%', '>'],
+      // Mesmos do Bloco 3 (Setor de Agendamento / Processos e Qualidade), 23/12/2026.
+      ['Taxa de Agendamento (Por Campanhas)', '%', '>'], ['Taxa de No-show (Por Data Agendamento)', '%', '<'],
       // Penetração Plano de Manutenção trocado por Contratos novos e renovados (% do BI Planos), abaixo dos agendamentos (24/11/2026).
       ['Contratos novos', '%', '>'], ['Contratos renovados', '%', '>'],
-      ['NPS Fábrica', 'Pts', '>'], ['NPS interna', 'Pts', '>'],
+      ['NPS Fábrica', 'Pts', '>'], // NPS interna retirado a pedido (23/12/2026)
+      ['Pesquisa de Satisfação da Concessionária', '%', '>'], // 23/12/2026 — sem fonte por enquanto
     ]],
     ['Auditoria', [
       // O.S. sem veículo e O.S. >= 30 dias antes das Auditorias padrão (24/11/2026).
@@ -69,8 +75,12 @@ const ESTRUTURA = [
       ['Tempo veículo oficina', 'Dias', '<'], ['Tempo veículo funilaria', 'Dias', '<'],
       ['Tempo de garantia em aberto', 'Dias', '<', { antigos: ['Garantia em aberto (tempo médio) ou tempo de total OS'] }], // Tempo de garantia em aberto (Garantias DAF)
       ['Recusa de Garantia', '%', '<'], // card Recusas de garantia (Garantias DAF › Com Garantista), 25/11/2026
-      ['Auditoria padrão DOURADOS', '%', '>'], ['Auditoria padrão TRÊS LAGOAS', '%', '>'],
-      ['Auditoria padrão CAMPO GRANDE', '%', '>'], ['Auditoria padrão CHAPADÃO', '%', '>'],
+      // Mesmos do Bloco 3 (Setor Garantia), em quantidade, 23/12/2026.
+      ['Garantias com Digitação Atrasada', 'Unid.', '<'], ['Garantias Recusadas (fora do prazo)', 'Unid.', '<'],
+      ['Garantias a Receber Vencidas', 'Unid.', '<'],
+      // Auditoria Padrão agrupada (23/12/2026, pedido do usuário): uma linha só; para ver uma loja, usa o seletor de
+      // empresa. (Antes: uma linha por loja — DOURADOS, TRÊS LAGOAS, CAMPO GRANDE, CHAPADÃO.)
+      ['Auditoria Padrão', '%', '>'],
     ]],
     ['Dealer Development', [
       ['Absorção de PV', '%', '>'],
@@ -117,14 +127,16 @@ function aplicarEstrutura(rows) {
 
 // Bloco 2 da planilha antiga (SharePoint): sem a planilha, linhas vazias em vez dos dados de demonstração —
 // a etiqueta do cabeçalho deixa de mostrar "Dados demonstrativos (mock)" (24/11/2026).
-async function fetchBloco2SemMock(p) {
+export async function fetchBloco2SemMock(p) {
   const r = await fetchBloco2(p)
   return r?.source === 'mock' ? { data: [], source: 'sharepoint' } : r
 }
 
 function calcAtingimento(orientacao, meta, realizado) {
-  if (realizado === null || meta === null || meta === 0) return null
-  return orientacao === '<' ? meta / realizado : realizado / meta
+  if (realizado === null || realizado === undefined || meta === null || meta === undefined || meta === 0) return null
+  // "Quanto menor, melhor" com realizado zero (ou abaixo): meta atingida = 100% — antes dava ∞% (27/12/2026, igual ao Bloco 3).
+  if (orientacao === '<') return realizado <= 0 ? 1 : meta / realizado
+  return realizado / meta
 }
 
 function pct(val) {
@@ -144,10 +156,47 @@ function fmtPeso(v) {
   return `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 }
 
-// Peso da área = soma dos pesos dos indicadores da área; sem nenhum peso = null.
-function pesoDaArea(linhasArea) {
-  const pesos = linhasArea.map(l => l.row.pesoObj).filter(p => typeof p === 'number')
-  return pesos.length ? pesos.reduce((s, p) => s + p, 0) : null
+// Peso da área no período = soma dos pesos dos indicadores da área; sem nenhum peso = null.
+function pesoDaArea(linhasArea, p, year) {
+  const pesos = linhasArea.map(l => pesoDoPeriodo(l.row, p, year)).filter(x => typeof x === 'number')
+  return pesos.length ? pesos.reduce((s, x) => s + x, 0) : null
+}
+
+// Linhas do Bloco 2 (planilha + metas aprovadas + pesos gravados + cálculo do sistema de Pós-Vendas) — também
+// usadas na aba Resultados (27/12/2026).
+export function montarLinhasBloco2({ rawRows, metasAprovadas, pesosGravados, dadosPv }) {
+  const rows = aplicarEstrutura(rawRows || []).map(r => {
+    const k = `${tituloPeso(r)}|0`
+    return k in (pesosGravados || {}) ? { ...r, pesos: pesosGravados[k] } : r
+  })
+  const metas = metasAprovadas?.faturamentoTotalOficina
+  const indPv = dadosPv?.indicadores || null
+  return rows.map(r => {
+    // Pós-Vendas: meta e realizado calculados no sistema (substituem os da planilha).
+    if (indPv && r.area === 'Pós Venda' && !r.nivel && indPv[r.indicador]) return { ...r, ...indPv[r.indicador] }
+    if (!metas || normTxt(r.indicador) !== normTxt('Faturamento Total Oficina (Peças + Serviços)')) return r
+    const out = { ...r, metaAnual: metas.fy ?? r.metaAnual }
+    for (const key of Object.keys(metas)) out[key] = { ...(r[key] ?? { meta: null, realizado: null }), meta: metas[key] ?? null }
+    return out
+  })
+}
+// Total da aba (área) no período = soma das Contrib. das linhas da área, igual à linha "Total …" da tabela.
+export function totalAreaBloco2(rows, area, p, year) {
+  const contribs = detalheAreaBloco2(rows, area, p, year).map(l => l.contrib).filter(v => v !== null)
+  return contribs.length ? contribs.reduce((x, y) => x + y, 0) : null
+}
+// Linha a linha do Total da área (janela "de onde vem o valor" da aba Resultados, 27/12/2026).
+export function detalheAreaBloco2(rows, area, p, year) {
+  return rows.filter(r => r.area === area).map(r => {
+    const d = getPeriodData(r, p) || {}
+    const a = calcAtingimento(r.orientacao, d.meta ?? null, d.realizado ?? null)
+    const peso = pesoDoPeriodo(r, p, year)
+    return {
+      nome: r.indicador, metrica: r.metrica, orientacao: r.orientacao, nivel: r.nivel || 0,
+      meta: d.meta ?? null, realizado: d.realizado ?? null, ating: a, peso: peso ?? null,
+      contrib: a !== null && peso != null ? a * peso : null,
+    }
+  })
 }
 
 function fmtNum(v, metrica) {
@@ -167,19 +216,31 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
   // Pós-Vendas (24/11/2026): mesmas contas do Bloco 3 (backend /bloco2-pos-venda), com as empresas DAF marcadas na Matriz.
   const { efetivas: empresasMarcadas, todas: todasDaf } = useEmpresasDaf()
   const empresasParam = periodoMatriz && !todasDaf ? empresasMarcadas.join(',') : undefined
-  const { data: dadosPv } = useKpiData(fetchBloco2PosVenda, null, { year, incluirHoje: incluirHoje || undefined, empresas: empresasParam })
+  const { data: dadosPv } = useKpiData(fetchBloco2PosVenda, null, { year, incluirHoje: incluirHoje || undefined, empresas: empresasParam, meses: paramMesesSel() })
   const { hasActionOrDefault } = useAuth()
   const podeEditarPeso = hasActionOrDefault('kpi/bloco2-operacional', 'editar')
+  // Pesos mês a mês do ano (26/12/2026): { 'título|0': { m01: peso, … } }; cadastro na engrenagem ao lado de "Peso".
   const [pesosGravados, setPesosGravados] = useState({})
+  const [pesosAberto, setPesosAberto] = useState(false)
   useEffect(() => {
     let ativo = true
-    fetchPesos(BLOCO_PESOS).then(p => { if (ativo) setPesosGravados(p || {}) })
+    fetchPesos(BLOCO_PESOS, year).then(p => { if (ativo) setPesosGravados(p || {}) })
     return () => { ativo = false }
-  }, [])
-  const handleSalvarPeso = async (row, peso) => {
-    const titulo = tituloPeso(row)
-    await salvarPeso({ bloco: BLOCO_PESOS, tituloGerente: titulo, kpiId: 0, peso })
-    setPesosGravados(prev => ({ ...prev, [`${titulo}|0`]: peso }))
+  }, [year])
+  const handleSalvarPesos = async (ano, linhas) => {
+    await salvarPesos({ bloco: BLOCO_PESOS, ano, linhas })
+    if (ano !== year) return
+    setPesosGravados(prev => {
+      const next = { ...prev }
+      for (const l of linhas) {
+        const key = `${l.tituloGerente}|0`
+        const base = { ...(next[key] ?? {}) }
+        const m = `m${String(l.mes).padStart(2, '0')}`
+        if (l.peso === null) delete base[m]; else base[m] = l.peso
+        next[key] = base
+      }
+      return next
+    })
   }
   const { data: rawRows } = useKpiData(fetchBloco2SemMock, [], { year })
   const [metasAprovadas, setMetasAprovadas] = useState(null)
@@ -189,26 +250,27 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
     return () => { ativo = false }
   }, [year])
 
-  const allRows = useMemo(() => {
-    const rows = aplicarEstrutura(rawRows).map(r => {
-      const k = `${tituloPeso(r)}|0`
-      return k in pesosGravados ? { ...r, pesoObj: pesosGravados[k] || null } : r
-    })
-    const metas = metasAprovadas?.faturamentoTotalOficina
-    const indPv = dadosPv?.indicadores || null
-    return rows.map(r => {
-      // Pós-Vendas: meta e realizado calculados no sistema (substituem os da planilha).
-      if (indPv && r.area === 'Pós Venda' && !r.nivel && indPv[r.indicador]) return { ...r, ...indPv[r.indicador] }
-      if (!metas || normTxt(r.indicador) !== normTxt('Faturamento Total Oficina (Peças + Serviços)')) return r
-      const out = { ...r, metaAnual: metas.fy ?? r.metaAnual }
-      for (const key of Object.keys(metas)) out[key] = { ...(r[key] ?? { meta: null, realizado: null }), meta: metas[key] ?? null }
-      return out
-    })
-  }, [rawRows, metasAprovadas, pesosGravados, dadosPv])
+  const allRows = useMemo(() => montarLinhasBloco2({ rawRows, metasAprovadas, pesosGravados, dadosPv }), [rawRows, metasAprovadas, pesosGravados, dadosPv])
 
   // Linhas achatadas com rowspan de Área e Responsabilidade (células mescladas).
   const blocos = useMemo(() => {
-    const out = allRows.map(r => ({ row: r, areaSpan: 0, respSpan: 0 }))
+    // Sem integração por último (23/12/2026) dentro de cada Responsabilidade; o indicador vai com seus sub-níveis.
+    // Pós-Vendas só depois de carregar o cálculo do sistema (antes, tudo viria vazio).
+    const ordenadas = []
+    for (let a = 0; a < allRows.length;) {
+      let b = a
+      while (b < allRows.length && allRows[b].area === allRows[a].area && allRows[b].responsabilidade === allRows[a].responsabilidade) b++
+      const unidades = []
+      for (const r of allRows.slice(a, b)) {
+        if (r.nivel && unidades.length) unidades[unidades.length - 1].push(r)
+        else unidades.push([r])
+      }
+      const pode = allRows[a].area !== 'Pós Venda' || dadosPv
+      const sem = (u) => pode && u.every(semIntegracao)
+      ordenadas.push(...unidades.filter(u => !sem(u)).flat(), ...unidades.filter(sem).flat())
+      a = b
+    }
+    const out = ordenadas.map(r => ({ row: r, areaSpan: 0, respSpan: 0 }))
     let i = 0
     while (i < out.length) {
       let j = i
@@ -230,10 +292,10 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
       else porArea.push({ area: l.row.area, linhas: [l] })
     }
     return porArea
-  }, [allRows])
+  }, [allRows, dadosPv])
 
   // Sub-abas por área (17/11/2026): Vendas · Pós-Vendas · Peças — uma área por vez, abre em Vendas.
-  const ROTULO_AREA = { 'Pós Venda': 'Pós-Vendas' }
+  const ROTULO_AREA = { 'Pós Venda': 'Serviços' } // aba renomeada (23/12/2026); a área interna continua 'Pós Venda'
   // Sub-aba (área) lembrada enquanto a aba do navegador estiver aberta (22/12/2026): trocar de bloco na Matriz e voltar
   // não leva de volta à primeira área.
   const CHAVE_AREA = 'kpi-matriz-bloco2-area'
@@ -244,9 +306,11 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
   const setAreaAba = (v) => { setAreaAbaEstado(v); try { sessionStorage.setItem(CHAVE_AREA, v) } catch { /* sem sessionStorage */ } }
   const blocoAtual = blocos.find(b => b.area === areaAba) || blocos[0]
   // Botão Expandir do quadro (17/11/2026) — o mesmo do Bloco 3 - Serviços (useExpandirQuadro).
-  // Soma dos pesos da aba (em %, inteiro) — limite de 100% do campo, como no Bloco 3.
-  const pctPeso = (p) => Math.round((p ?? 0) * 100)
-  const totalPesoAba = (blocoAtual?.linhas || []).reduce((s, l) => s + pctPeso(l.row.pesoObj), 0)
+  // Engrenagem: os indicadores da aba (a soma de cada mês fecha 100% na aba, como antes).
+  const linhasPesos = useMemo(() => (blocoAtual?.linhas || []).map(({ row }) => ({
+    chave: tituloPeso(row), tituloGerente: tituloPeso(row), kpiId: 0,
+    grupo: row.responsabilidade, nome: `${row.nivel && row.pai ? `${row.pai} › ` : ''}${nomeIndicador(row.indicador, 'BLOCO2')}`, pesos: row.pesos,
+  })), [blocoAtual])
   const ex = useExpandirQuadro(ROTULO_AREA[blocoAtual?.area] || blocoAtual?.area || 'quadro')
 
   return (
@@ -290,21 +354,20 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
                   <tr className="bg-slate-50 border-b border-slate-200">
                     <th className="text-center px-3 py-2.5 font-medium text-slate-500 sticky left-0 z-10 bg-slate-50 min-w-[150px] w-[150px]">Área</th>
                     <th className="text-left px-4 py-2.5 font-medium text-slate-500 sticky left-[150px] z-10 bg-slate-50 min-w-[220px]">Indicador</th>
-                    <th className="text-center px-2 py-2.5 font-medium text-slate-500">Orientação</th>
-                    <th className="text-center px-2 py-2.5 font-medium text-slate-500">Peso</th>
                     {activePeriods.map(p => (
-                      <th key={p} colSpan={4} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
+                      <th key={p} colSpan={5} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
                         {getPeriodLabel(p, year)}
                       </th>
                     ))}
                   </tr>
                   <tr className="bg-slate-50/60 border-b border-slate-200 text-[10px]">
-                    <th colSpan={4} />
+                    <th colSpan={2} />
                     {activePeriods.map(p => (
                       <React.Fragment key={p}>
                         <th className="px-2 py-1.5 text-slate-400 font-medium border-l border-slate-200">Meta</th>
                         <th className="px-2 py-1.5 text-slate-400 font-medium">Real.</th>
                         <th className="px-2 py-1.5 text-slate-400 font-medium">%Ating.</th>
+                        <th className="px-2 py-1.5 text-slate-400 font-medium"><TituloPeso onAbrir={podeEditarPeso ? () => setPesosAberto(true) : null} /></th>
                         <th className="px-2 py-1.5 text-slate-400 font-medium">Contrib.</th>
                       </React.Fragment>
                     ))}
@@ -326,25 +389,22 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
                         </td>
                       )}
                       <td className={`py-2.5 sticky left-[150px] z-10 bg-white min-w-[220px] ${row.nivel ? 'pl-10 pr-4 text-slate-500' : 'px-4 font-medium text-slate-700'}`}>
-                        {nomeIndicador(row.indicador)}
+                        {nomeIndicador(row.indicador, 'BLOCO2')}
                         {/* Ícone que abre a tela de origem do valor (como no Bloco 3) — só nos calculados do Pós-Vendas. */}
                         {row.area === 'Pós Venda' && !row.nivel && (
                           <OrigemIndicador indicador={row.indicador} quadro={QUADRO_BLOCO2_PV} empresa={empresasMarcadas.length === 1 && empresasParam ? empresasMarcadas[0] : null} />
                         )}
-                      </td>
-                      <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>
-                      <td className="px-2 py-2.5 text-center text-slate-500">
-                        {podeEditarPeso
-                          ? <PesoInput value={row.pesoObj} maxPermitido={100 - (totalPesoAba - pctPeso(row.pesoObj))} onSave={peso => handleSalvarPeso(row, peso)} />
-                          : fmtPeso(row.pesoObj)}
+                        {/* Sem nenhum realizado no ano: aviso (Pós-Vendas só depois de carregar o cálculo do sistema). */}
+                        {(row.area !== 'Pós Venda' || dadosPv) && semIntegracao(row) && <SeloSemIntegracao />}
                       </td>
                       {activePeriods.map(p => {
                         const d = getPeriodData(row, p)
                         const ating = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                        const contrib = ating !== null && typeof row.pesoObj === 'number' ? ating * row.pesoObj : null
+                        const peso = pesoDoPeriodo(row, p, year)
+                        const contrib = ating !== null && peso != null ? ating * peso : null
                         return (
                           <React.Fragment key={p}>
-                            <td className="px-2 py-2.5 text-center text-slate-600 border-l border-slate-100">{fmtNum(d.meta, row.metrica)}</td>
+                            <td className="px-2 py-2.5 text-center text-slate-600 border-l border-slate-100">{d.meta != null && <span className="mr-1 font-bold text-slate-500">{sinalOrientacao(row.orientacao)}</span>}{fmtNum(d.meta, row.metrica)}</td>
                             <td className="px-2 py-2.5 text-center text-slate-600">{fmtNum(d.realizado, row.metrica)}</td>
                             <td className="px-2 py-2.5 text-center">
                               {ating !== null && (
@@ -353,6 +413,7 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
                                 </span>
                               )}
                             </td>
+                            <td className="px-2 py-2.5 text-center text-slate-500">{fmtPeso(peso)}</td>
                             <td className="px-2 py-2.5 text-center text-slate-500">{pct(contrib)}</td>
                           </React.Fragment>
                         )
@@ -364,17 +425,17 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
                     {fimDaArea && (
                       <tr className="border-y-2 border-blue-300 bg-blue-100 font-bold text-blue-900">
                         <td className="px-4 py-2 sticky left-[150px] z-10 bg-blue-100 min-w-[220px]">Total {row.responsabilidade}</td>
-                        <td />
-                        <td className="px-2 py-2 text-center">{fmtPeso(pesoDaArea(linhasArea))}</td>
                         {activePeriods.map(p => {
                           const contribs = linhasArea.map(({ row: r }) => {
                             const d = getPeriodData(r, p)
                             const a = calcAtingimento(r.orientacao, d.meta, d.realizado)
-                            return a !== null && typeof r.pesoObj === 'number' ? a * r.pesoObj : null
+                            const peso = pesoDoPeriodo(r, p, year)
+                            return a !== null && peso != null ? a * peso : null
                           }).filter(v => v !== null)
                           return (
                             <React.Fragment key={p}>
                               <td colSpan={3} className="border-l border-blue-200" />
+                              <td className="px-2 py-2 text-center">{fmtPeso(pesoDaArea(linhasArea, p, year))}</td>
                               <td className="px-2 py-2 text-center">{contribs.length ? pct(contribs.reduce((x, y) => x + y, 0)) : ''}</td>
                             </React.Fragment>
                           )
@@ -388,17 +449,17 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
                   <tr className="bg-blue-700 font-bold text-white border-t-2 border-blue-800">
                     <td className="px-3 py-2 sticky left-0 z-10 bg-blue-700" />
                     <td className="px-4 py-2 sticky left-[150px] z-10 bg-blue-700">Total {ROTULO_AREA[area] || area}</td>
-                    <td />
-                    <td className="px-2 py-2 text-center"><TotalPeso total={totalPesoAba} /></td>
                     {activePeriods.map(p => {
                       const contribs = linhas.map(({ row: r }) => {
                         const d = getPeriodData(r, p)
                         const a = calcAtingimento(r.orientacao, d.meta, d.realizado)
-                        return a !== null && typeof r.pesoObj === 'number' ? a * r.pesoObj : null
+                        const peso = pesoDoPeriodo(r, p, year)
+                        return a !== null && peso != null ? a * peso : null
                       }).filter(v => v !== null)
                       return (
                         <React.Fragment key={p}>
                           <td colSpan={3} className="border-l border-blue-600" />
+                          <td className="px-2 py-2 text-center"><TotalPeso total={totalPesoPeriodo(linhas.map(l => l.row), p, year)} /></td>
                           <td className="px-2 py-2 text-center">{contribs.length ? pct(contribs.reduce((x, y) => x + y, 0)) : ''}</td>
                         </React.Fragment>
                       )
@@ -411,6 +472,8 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
           </React.Fragment>
         ))}
       </div>
+      <PesosMesModal aberto={pesosAberto} onFechar={() => setPesosAberto(false)} titulo={`Bloco 2 - Departamental › ${ROTULO_AREA[blocoAtual?.area] || blocoAtual?.area || ''}`}
+        bloco={BLOCO_PESOS} linhas={linhasPesos} year={year} onSalvar={handleSalvarPesos} />
     </div>
   )
 }

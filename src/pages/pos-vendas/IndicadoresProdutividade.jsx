@@ -1,7 +1,7 @@
 import React, { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowLeftRight, Building2, Calendar, CalendarDays, ChevronDown, ChevronRight, Download, ExternalLink, Gauge, History, Info, RefreshCw, Search, Settings, Target, User, Wrench, X } from 'lucide-react'
+import { ArrowLeftRight, Building2, Calendar, CalendarDays, ChevronDown, ChevronRight, Download, ExternalLink, Gauge, History, RefreshCw, Search, Settings, Target, User, Wrench, X } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../services/supabaseClient'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
@@ -17,6 +17,8 @@ import AplicadasPorTipo from './AplicadasPorTipo'
 import EvolucaoConsultores from './EvolucaoConsultores'
 import { FUNDO_BI, abaBi, botaoBi, seletorBi, opcaoBi, rotuloBi } from './estiloBi'
 import AbaEncerradoFaturado from './AbaEncerradoFaturado'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_CONSULTORES, INFO_TABELA_CONSULTORES, infoEvolucaoMecanicos, infoMecanicos, infoPorBox, infoTabelaMecanicos } from './produtividadeInfo'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 const PERM = 'pos-vendas/produtividade'
@@ -78,30 +80,17 @@ function Bolinha({ cor }) {
   return <span className={`inline-block w-2.5 h-2.5 rounded-full ${c}`} />
 }
 
-// Ícone ⓘ com balão ao passar o mouse: de onde vem o número e a fórmula.
-function InfoFormula({ children, alinhar = 'left' }) {
-  return (
-    <span className="relative group inline-flex align-middle normal-case tracking-normal font-normal">
-      <Info className="h-3.5 w-3.5 text-slate-400 hover:text-sky-600 cursor-help" aria-label="De onde vem" />
-      <span className={`pointer-events-none absolute top-5 ${alinhar === 'right' ? 'right-0' : 'left-0'} z-30 w-80 hidden group-hover:block
-        bg-white border border-slate-200 rounded-md shadow-lg px-3 py-2 text-[11px] text-slate-700 leading-snug`}>
-        {children}
-      </span>
-    </span>
-  )
-}
-
-function Card({ titulo, valor, info, alinhar }) {
+function Card({ titulo, valor, info }) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3">
-      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">{titulo}{info && <InfoFormula alinhar={alinhar}>{info}</InfoFormula>}</p>
+      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">{titulo}{info && <BotaoInfo titulo={titulo} info={info} />}</p>
       <p className="text-base font-bold text-slate-900 tabular-nums mt-1">{valor || '—'}</p>
     </div>
   )
 }
 
 // Velocímetro 0–150% com as faixas do indicador (vermelho / verde / amarelo).
-function Velocimetro({ titulo, valor, id, info, alinhar }) {
+function Velocimetro({ titulo, valor, id, info }) {
   const MAX = 1.5
   const rc = useContext(RegrasCorCtx)
   const [r2, r3] = limitesDe(id, rc[id])
@@ -115,7 +104,7 @@ function Velocimetro({ titulo, valor, id, info, alinhar }) {
   const [px, py] = pt(valor ?? 0, 62)
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3 flex flex-col">
-      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">{titulo}{info && <InfoFormula alinhar={alinhar}>{info}</InfoFormula>}</p>
+      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">{titulo}{info && <BotaoInfo titulo={titulo} info={info} />}</p>
       <svg viewBox="-16 -12 232 132" className="w-full max-w-[270px] mx-auto mt-3" role="img" aria-label={`${titulo}: ${fmtPct(valor)}`}>
         {arco(0, r2, c1)}{arco(r2, r3, c2)}{arco(r3, MAX, c3)}
         {[0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4].map(v => {
@@ -155,12 +144,12 @@ function TooltipCalculo({ active, payload, label, id, vis, semConta }) {
   )
 }
 
-function BarrasPorBox({ titulo, dados, id, vis, info, alinhar }) {
+function BarrasPorBox({ titulo, dados, id, vis, info }) {
   const rc = useContext(RegrasCorCtx)
   const [r2, r3] = limitesDe(id, rc[id])
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3">
-      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1">{titulo}{info && <InfoFormula alinhar={alinhar}>{info}</InfoFormula>}</p>
+      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1">{titulo}{info && <BotaoInfo titulo={titulo} info={info} />}</p>
       <ResponsiveContainer width="100%" height={220}>
         <BarChart data={dados} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
           <XAxis dataKey="box" tick={{ fontSize: 10 }} interval={0} />
@@ -684,32 +673,6 @@ function porBox(linhas, boxDe, vis) {
     .map(([box, ls]) => { const i = indicadores(somar(ls), vis); return { box, ...i, i } })
 }
 
-// Textos do ⓘ da aba Resumo (fonte de cada hora e fórmula de cada indicador, conforme o Tipo de Visualização).
-const FONTE_VEND = {
-  aplic: 'Tempo (TMO) dos serviços lançados na abertura da O.S., contado uma vez por O.S. Trucks: Relatório Geral de O.S. (Dealer.net). Motos: Relatório Geral de O.S. (MicroWork).',
-  enc: 'Tempo vendido dos serviços em que o tempo do mecânico foi encerrado. Trucks: ROF036 Cartão Tarefa (Dealer.net). Motos: apontamentos (MicroWork).',
-  fat: 'Tempo vendido dos serviços com Nota Fiscal emitida. Trucks: ROF042 (Dealer.net). Motos: vendas de serviços (MicroWork).',
-}
-const FONTE_GASTO = {
-  aplic: 'Não existe na visualização Horas Aplicadas — por isso Eficiência e Produtividade ficam em branco nela.',
-  enc: 'Tempo que o mecânico apontou nos serviços encerrados. Trucks: ROF036 Cartão Tarefa (Dealer.net). Motos: apontamentos (MicroWork).',
-  fat: 'Tempo apontado nos serviços com Nota Fiscal emitida. Trucks: ROF042, coluna Hr. Total (Dealer.net). Motos: vendas de serviços (MicroWork).',
-}
-function textosInfo(vis) {
-  const hv = vis === 'aplic' ? 'Horas Aplicadas' : 'Horas Vendidas'
-  const F = (formula, explica) => <><p className="font-bold text-slate-900">{formula}</p><p className="mt-1">{explica}</p></>
-  return {
-    reais: F('Horas Disponíveis Reais', 'Horas disponíveis dos mecânicos já descontadas as ausências. Trucks: ROF096 (Dealer.net). Motos: apontamentos (MicroWork).'),
-    vend: F(hv, FONTE_VEND[vis]),
-    gasto: F('Horas Gastas', FONTE_GASTO[vis]),
-    eficiencia: F(`Eficiência = ${hv} ÷ Horas Gastas`, 'Quanto foi vendido para cada hora que o mecânico trabalhou nos serviços.'),
-    eficacia: F(`Eficácia = ${hv} ÷ Horas Disponíveis Reais`, 'Quanto foi vendido para cada hora que o mecânico esteve disponível.'),
-    produtividade: F('Produtividade = Horas Gastas ÷ Horas Disponíveis Reais', 'Quanto do tempo disponível o mecânico passou trabalhando em serviços.'),
-    produtividadeAplic: F('Produtividade = Horas Aplicadas ÷ Horas Disponíveis Reais', 'Quanto foi aplicado (aberto em O.S.) para cada hora que o mecânico esteve disponível.'),
-  }
-}
-const porBoxInfo = (t) => <>{t}<p className="mt-1 text-slate-500">Por Box: mesma fórmula, somando as horas dos mecânicos de cada Box.</p></>
-
 // Resumo › modo Consultores: mesmos números da aba Consultores (horas da Nota Fiscal Emitida).
 function TooltipConsultor({ active, payload, label }) {
   if (!active || !payload?.length) return null
@@ -732,23 +695,22 @@ function ResumoConsultores({ diarioEsc, metasEsc, reaisTotal }) {
   const meta = linhas.reduce((s, p) => s + p.meta, 0)
   const prod = reaisTotal && fat ? fat / reaisTotal : null
   const dados = linhas.filter(p => p.prod != null).map(p => ({ ...p, rotulo: p.nome.split(' ').slice(0, 2).join(' ') }))
-  const F = (formula, explica) => <><p className="font-bold text-slate-900">{formula}</p><p className="mt-1">{explica}</p></>
   const [r2, r3] = limitesDe('produtividade', rc.produtividade)
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card titulo="Meta Horas" valor={fmtH(meta || null)} info={F('Meta Horas dos consultores', 'Planejamento de Metas (só metas aprovadas): % do consultor × soma das metas dos mecânicos da mesma empresa e setor.')} />
-        <Card titulo="Horas Disponíveis Reais" valor={fmtH(reaisTotal)} info={F('Horas Disponíveis Reais', 'Horas disponíveis reais dos mecânicos das empresas selecionadas. Por consultor: as da empresa dele, divididas pela participação da meta dele na empresa.')} />
-        <Card titulo="Horas Faturadas" valor={fmtH(fat || null)} info={F('Horas Faturadas', 'Tempo vendido dos serviços com Nota Fiscal emitida nas O.S. do consultor. Trucks: ROF042 (Dealer.net). Motos: vendas de serviços (MicroWork).')} />
-        <Card titulo="Vlr. Hora Vendida" valor={fmtR$(fat && vl ? vl / fat : null)} alinhar="right"
-          info={F('Vlr. Hora Vendida = Vlr. Serviços ÷ Horas Faturadas', `Vlr. Serviços do período: ${fmtR$(vl || null) || '—'}.`)} />
+        <Card titulo="Meta Horas" valor={fmtH(meta || null)} info={INFO_CONSULTORES.meta} />
+        <Card titulo="Horas Disponíveis Reais" valor={fmtH(reaisTotal)} info={INFO_CONSULTORES.reais} />
+        <Card titulo="Horas Faturadas" valor={fmtH(fat || null)} info={INFO_CONSULTORES.fat} />
+        <Card titulo="Vlr. Hora Vendida" valor={fmtR$(fat && vl ? vl / fat : null)}
+          info={{ ...INFO_CONSULTORES.vlHora, detalhe: `Vlr. Serviços do período: ${fmtR$(vl || null) || '—'}.` }} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Velocimetro titulo="% Produtividade dos consultores" valor={prod} id="produtividade"
-          info={F('Produtividade = Horas Faturadas ÷ Horas Disponíveis Reais', 'Quanto foi faturado para cada hora disponível dos mecânicos. Cores: regra de Produtividade da engrenagem.')} />
+          info={INFO_CONSULTORES.produtividade} />
         <div className="md:col-span-2 bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3">
           <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2 flex items-center gap-1">Produtividade % por consultor
-            <InfoFormula alinhar="right">{F('Horas Faturadas ÷ Horas Disponíveis Reais', 'Por consultor: Hr. Disp. Reais da empresa dele × (meta dele ÷ soma das metas dos consultores da empresa).')}</InfoFormula>
+            <BotaoInfo titulo="Produtividade % por consultor" info={INFO_CONSULTORES.porConsultor} />
           </p>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={dados} margin={{ top: 20, right: 8, left: 0, bottom: 40 }}>
@@ -771,7 +733,7 @@ function ResumoConsultores({ diarioEsc, metasEsc, reaisTotal }) {
 
 function AbaPrincipais({ total, mecDiario, boxDe, vis, periodo, noEscopo, excluidosMec }) {
   const boxes = useMemo(() => porBox(mecDiario, boxDe, vis), [mecDiario, boxDe, vis])
-  const t = textosInfo(vis)
+  const t = infoMecanicos(vis)
   // Horas Aplicadas (abertura de O.S.) não têm horas gastas: fica só o indicador Aplicadas ÷ Disponíveis Reais
   // (exibido como Produtividade) e sai o card Horas Gastas (pedido do usuário 19/11/2026).
   if (vis === 'aplic') {
@@ -779,12 +741,12 @@ function AbaPrincipais({ total, mecDiario, boxDe, vis, periodo, noEscopo, exclui
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Card titulo="Horas Disponíveis Reais" valor={fmtH(total.reais)} info={t.reais} />
-          <Card titulo="Horas Aplicadas" valor={fmtH(total.vend)} info={t.vend} alinhar="right" />
+          <Card titulo="Horas Aplicadas" valor={fmtH(total.vend)} info={t.vend} />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Em Horas Aplicadas o indicador (Aplicadas ÷ Disponíveis Reais) é chamado de Produtividade (pedido 19/11/2026) */}
           <Velocimetro titulo="Produtividade %" valor={total.eficacia} id="eficacia" info={t.produtividadeAplic} />
-          <BarrasPorBox titulo="Produtividade % por Box" dados={boxes} id="eficacia" vis={vis} info={porBoxInfo(t.produtividadeAplic)} alinhar="right" />
+          <BarrasPorBox titulo="Produtividade % por Box" dados={boxes} id="eficacia" vis={vis} info={infoPorBox(t.produtividadeAplic)} />
         </div>
         {/* Horas aplicadas por tipo de O.S. interno (pedido do usuário 19/11/2026) */}
         <AplicadasPorTipo periodo={periodo} noEscopo={noEscopo} excluidos={excluidosMec} />
@@ -796,17 +758,17 @@ function AbaPrincipais({ total, mecDiario, boxDe, vis, periodo, noEscopo, exclui
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card titulo="Horas Disponíveis Reais" valor={fmtH(total.reais)} info={t.reais} />
         <Card titulo={vis === 'aplic' ? 'Horas Aplicadas' : 'Horas Vendidas'} valor={fmtH(total.vend)} info={t.vend} />
-        <Card titulo="Horas Gastas" valor={fmtH(total.gasto)} info={t.gasto} alinhar="right" />
+        <Card titulo="Horas Gastas" valor={fmtH(total.gasto)} info={t.gasto} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Velocimetro titulo="% Eficiência" valor={total.eficiencia} id="eficiencia" info={t.eficiencia} />
         <Velocimetro titulo="Eficácia %" valor={total.eficacia} id="eficacia" info={t.eficacia} />
-        <Velocimetro titulo="% Produtividade" valor={total.produtividade} id="produtividade" info={t.produtividade} alinhar="right" />
+        <Velocimetro titulo="% Produtividade" valor={total.produtividade} id="produtividade" info={t.produtividade} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <BarrasPorBox titulo="Eficiência % por Box" dados={boxes} id="eficiencia" vis={vis} info={porBoxInfo(t.eficiencia)} />
-        <BarrasPorBox titulo="Eficácia % por Box" dados={boxes} id="eficacia" vis={vis} info={porBoxInfo(t.eficacia)} />
-        <BarrasPorBox titulo="Produtividade % por Box" dados={boxes} id="produtividade" vis={vis} info={porBoxInfo(t.produtividade)} alinhar="right" />
+        <BarrasPorBox titulo="Eficiência % por Box" dados={boxes} id="eficiencia" vis={vis} info={infoPorBox(t.eficiencia)} />
+        <BarrasPorBox titulo="Eficácia % por Box" dados={boxes} id="eficacia" vis={vis} info={infoPorBox(t.eficacia)} />
+        <BarrasPorBox titulo="Produtividade % por Box" dados={boxes} id="produtividade" vis={vis} info={infoPorBox(t.produtividade)} />
       </div>
     </div>
   )
@@ -1045,7 +1007,7 @@ function AbaMecanicos({ mecDiario, infoMecanico, boxDe, vis, periodo, noEscopo, 
         <table className="w-full text-[11px]">
           <thead className="sticky top-0 bg-white">
             <tr className="text-slate-600 border-b border-sky-300">
-              <th className="text-left py-2 pl-2">Box</th>
+              <th className="text-left py-2 pl-2"><span className="inline-flex items-center gap-1">Box <BotaoInfo titulo="Mecânicos por Box" info={infoTabelaMecanicos(vis)} /></span></th>
               <th className="px-2 text-right">Meta Horas</th><th className="px-2 text-right">Hr. Disp.</th><th className="px-2 text-right">Hr. Ausentes</th>
               <th className="px-2 text-right">Hr. Reais</th><th className="px-2 text-right">{vis === 'aplic' ? 'Hr. Aplicadas' : 'Hr. Vendidas'}</th>
               <th className="px-2 text-right">Eficácia %</th><th className="px-1">KPI</th><th className="px-2 text-right">Hr. Gastas</th>
@@ -1400,7 +1362,7 @@ function AbaConsultores({ diarioEsc, metasEsc, pendentesEsc, reaisTotal, periodo
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto max-w-5xl">
         <table className="w-full text-[11px]">
           <thead><tr className="text-slate-600 border-b border-sky-300">
-            <th className="text-left py-2 pl-2">Consultor</th><th className="px-2 text-right">Meta Horas</th><th className="px-2 text-right">Hr. Disp. Reais</th>
+            <th className="text-left py-2 pl-2"><span className="inline-flex items-center gap-1">Consultor <BotaoInfo titulo="Consultores" info={INFO_TABELA_CONSULTORES} /></span></th><th className="px-2 text-right">Meta Horas</th><th className="px-2 text-right">Hr. Disp. Reais</th>
             <th className="px-2 text-right">Hr. Faturadas</th><th className="px-2 text-right">Produtividade %</th><th className="px-1"></th>
             <th className="px-2 text-right" title="Valor de serviços das notas fiscais emitidas das O.S. do consultor">Vlr. Serviços</th>
             <th className="px-2 text-right" title="Vlr. Serviços ÷ Hr. Faturadas">Vlr. Hora Vendida</th></tr></thead>
@@ -1514,6 +1476,8 @@ function AbaDia({ mecDiario, boxDe, vis, slot, slot2 }) {
         return <>{slot ? createPortal(filtros, slot) : filtros}{slot2 ? createPortal(produtivo, slot2) : produtivo}</>
       })()}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
+        <p className="text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">{INDICADORES.find(i => i.id === ind)?.label} por dia
+          <BotaoInfo titulo={`${INDICADORES.find(i => i.id === ind)?.label} por dia`} info={infoEvolucaoMecanicos(ind, vis, 'dia')} /></p>
         <ResponsiveContainer width="100%" height={380}>
           <AreaChart data={dados} margin={{ top: 24, right: 16, left: 0, bottom: 30 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -1585,6 +1549,8 @@ function AbaMensal({ mensalEsc, metasEsc, boxDe, vis, slot, slot2 }) {
         return <>{slot ? createPortal(filtros, slot) : filtros}{slot2 ? createPortal(produtivo, slot2) : produtivo}</>
       })()}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
+        <p className="text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">{INDICADORES.find(i => i.id === ind)?.label} por mês
+          <BotaoInfo titulo={`${INDICADORES.find(i => i.id === ind)?.label} por mês`} info={infoEvolucaoMecanicos(ind, vis, 'mês')} /></p>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={colunas.map(c => ({ rotulo: c.rotulo, valor: c.ind[ind], i: c.ind }))} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
             <XAxis dataKey="rotulo" tick={{ fontSize: 10 }} interval={0} />
@@ -1599,7 +1565,7 @@ function AbaMensal({ mensalEsc, metasEsc, boxDe, vis, slot, slot2 }) {
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
         <table className="text-[11px] min-w-full">
           <thead><tr className="text-slate-600 border-b border-sky-300">
-            <th className="text-left py-2 pl-2 sticky left-0 bg-white"></th>
+            <th className="text-left py-2 pl-2 sticky left-0 bg-white"><BotaoInfo titulo="Mecânicos por mês" info={infoTabelaMecanicos(vis, true)} /></th>
             {colunas.map(c => <th key={c.mes} className="px-3 text-right whitespace-nowrap">{c.rotulo}</th>)}
             <th className="px-3 text-right">Total</th></tr></thead>
           <tbody>

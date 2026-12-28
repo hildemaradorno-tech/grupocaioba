@@ -1,16 +1,18 @@
-﻿import React, { useState, useEffect, useRef } from 'react'
+﻿import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { nomeIndicador } from '../../utils/kpiNomes'
 import { Wrench, Pencil } from 'lucide-react'
 import OrigemIndicador from '../../components/kpi/OrigemIndicador'
+import SeloSemIntegracao, { semIntegracao, semIntegracaoPorUltimo } from '../../components/kpi/SemIntegracao'
 import { useKpiYear } from '../../context/KpiYearContext'
 import { MOCK_BLOCO3_POS_VENDA } from '../../data/kpiMockData'
-import { getPeriodData, getPeriodLabel, M_PERIODS, M_LABELS } from '../../utils/kpiPeriods'
+import { getPeriodData, getPeriodLabel, M_PERIODS, M_LABELS, paramMesesSel } from '../../utils/kpiPeriods'
 import { useKpiData } from '../../hooks/useKpiData'
-import { fetchBloco3PosVenda, salvarPeso, salvarMetaManual } from '../../services/kpiService'
+import { fetchBloco3PosVenda, salvarPesos, salvarMetaManual } from '../../services/kpiService'
 import { useExpandirQuadro } from '../../components/kpi/useExpandirQuadro'
 import AvisoCarregando from '../../components/kpi/AvisoCarregando'
-import PesoInput, { TotalPeso } from '../../components/kpi/PesoInput'
+import { TotalPeso } from '../../components/kpi/PesoInput'
+import { pesoDoPeriodo, totalPesoPeriodo, fmtPesoPct, TituloPeso, PesosMesModal } from '../../components/kpi/PesosMes'
 import { useEmpresasDaf } from '../../components/kpi/EmpresasDafSelector'
 import { useResponsavelQuadro } from '../../components/kpi/useResponsavelQuadro'
 
@@ -202,18 +204,24 @@ function PreencherMesesButton({ onAplicar, metrica = '%' }) {
 }
 
 // seletor: elemento opcional na linha abaixo do título das colunas (ex.: empresa do GERENTE DE PROCESSOS E QUALIDADE).
-function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, onSalvarMetaManual, onSalvarMetasVarios, somenteLeitura = false, seletor = null }) {
+function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPesos, onSalvarMetaManual, onSalvarMetasVarios, somenteLeitura = false, seletor = null }) {
   const headerCls   = COR_HEADER[quadro.cor]   ?? COR_HEADER.blue
   const subheadCls  = COR_SUBHEADER[quadro.cor] ?? COR_SUBHEADER.blue
-  const colSpanBase = 4
+  // Sem a coluna "Or." (23/12/2026, pedido do usuário): o sinal ≥ / ≤ vai dentro da célula da Meta.
+  const colSpanBase = 3
+  const sinalMeta = (row, meta) => (meta != null ? <span className="mr-1 font-bold text-slate-500">{row.orientacao === '<' ? '≤' : row.orientacao === '>' ? '≥' : row.orientacao}</span> : null)
 
-  // Peso de cada indicador deve somar 100% dentro do quadro do gerente.
-  const totalPeso = Math.round(quadro.kpis.reduce((s, k) => s + (k.pesoObj ?? 0), 0) * 100)
+  // Peso mês a mês (26/12/2026): só leitura dentro de cada período; cadastro na engrenagem ao lado de "Peso".
+  const [pesosAberto, setPesosAberto] = useState(false)
+  const abrirPesos = !somenteLeitura && onSalvarPesos ? () => setPesosAberto(true) : null
+  const linhasPesos = useMemo(() => semIntegracaoPorUltimo(quadro.kpis).map(k => ({
+    chave: String(k.id), tituloGerente: quadro.tituloGerente, kpiId: k.id, nome: nomeIndicador(k.indicador), pesos: k.pesos,
+  })), [quadro])
 
   const ex = useExpandirQuadro(quadro.tituloGerente)
   // Nome do gerente (cadastro de Funcionários) ao lado do cargo — 22/12/2026.
   const dafResp = useEmpresasDaf()
-  const responsavel = useResponsavelQuadro(quadro.tituloGerente, 'daf', dafResp.efetivas)
+  const responsavel = useResponsavelQuadro(quadro.tituloGerente, 'daf', dafResp.efetivas, dafResp.todas)
 
   return (
     <>
@@ -233,10 +241,8 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
             <tr className={`border-b ${subheadCls}`}>
               <th className="text-center px-3 py-2.5 font-medium text-slate-500 w-8">#</th>
               <th className="text-left px-4 py-2.5 font-medium text-slate-600 sticky left-0 bg-inherit min-w-[240px]">Indicador (KPI)</th>
-              <th className="text-center px-2 py-2.5 font-medium text-slate-500">Or.</th>
-              <th className="text-center px-3 py-2.5 font-medium text-slate-500">Peso</th>
               {activePeriods.map(p => (
-                <th key={p} colSpan={4} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
+                <th key={p} colSpan={5} className="text-center px-2 py-2.5 font-semibold text-blue-700 border-l border-slate-200">
                   {p === mesTotalKey ? 'Total' : getPeriodLabel(p, year)}
                 </th>
               ))}
@@ -246,28 +252,28 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                 <>
                   <th />
                   <th className="px-4 py-1 sticky left-0 bg-inherit text-left font-normal">{seletor}</th>
-                  <th />
                 </>
               ) : <th colSpan={colSpanBase - 1} />}
-              <th className="px-2 py-1" />
               {activePeriods.map(p => (
                 <React.Fragment key={p}>
                   <th className="px-2 py-1.5 text-slate-400 font-medium border-l border-slate-200">Meta</th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">Real.</th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">% Ating.</th>
+                  <th className="px-2 py-1.5 text-slate-400 font-medium"><TituloPeso onAbrir={abrirPesos} /></th>
                   <th className="px-2 py-1.5 text-slate-400 font-medium">Contrib.</th>
                 </React.Fragment>
               ))}
             </tr>
           </thead>
           <tbody>
-            {quadro.kpis.map((row, pos) => (
+            {semIntegracaoPorUltimo(quadro.kpis).map((row, pos) => (
               <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                 {/* Posição na lista (o id fica interno: pesos e metas gravados por ele). */}
                 <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{pos + 1}</td>
                 <td className="px-4 py-2.5 font-medium text-slate-700 sticky left-0 bg-white">
                   {nomeIndicador(row.indicador)}
                   <OrigemIndicador indicador={row.indicador} quadro={quadro.tituloGerente} />
+                  {semIntegracao(row) && <SeloSemIntegracao />}
                   {!somenteLeitura && INDICADORES_META_MANUAL.has(row.indicador) && (
                     <PreencherMesesButton metrica={row.metrica} onAplicar={(meses, valor) => onSalvarMetasVarios(quadro.tituloGerente, row.id, meses, valor)} />
                   )}
@@ -275,19 +281,16 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                     <div className="text-[10px] font-normal italic text-slate-400">*Valores relacionados a faturamento</div>
                   )}
                 </td>
-                <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>
-                <td className="px-3 py-2.5 text-center text-slate-500">
-                  {somenteLeitura ? (row.pesoObj ? `${Math.round(row.pesoObj * 100)}%` : '—') : <PesoInput value={row.pesoObj} maxPermitido={100 - (totalPeso - Math.round((row.pesoObj ?? 0) * 100))} onSave={peso => onSalvarPeso(quadro.tituloGerente, row.id, peso)} />}
-                </td>
                 {activePeriods.map(p => {
                   const d      = getPeriodData(row, p)
                   const ating  = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                  const contrib = (ating !== null && row.pesoObj != null) ? ating * row.pesoObj : null
+                  const peso    = pesoDoPeriodo(row, p, year)
+                  const contrib = (ating !== null && peso != null) ? ating * peso : null
                   // Meta digitada: só leitura na tabela — preenche pelo lápis "Preencher meses" do indicador.
                   return (
                     <React.Fragment key={p}>
                       <td className="px-2 py-2.5 text-center text-slate-600 border-l border-slate-100">
-                        {fmtNum(d.meta, row.metrica)}
+                        {sinalMeta(row, d.meta)}{fmtNum(d.meta, row.metrica)}
                       </td>
                       <td className="px-2 py-2.5 text-center text-slate-600">{fmtNum(d.realizado, row.metrica)}</td>
                       <td className="px-2 py-2.5 text-center">
@@ -295,6 +298,7 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
                           {pctAting(ating)}
                         </span>
                       </td>
+                      <td className="px-2 py-2.5 text-center text-slate-500">{fmtPesoPct(peso)}</td>
                       <td className="px-2 py-2.5 text-center text-slate-500">{pct(contrib)}</td>
                     </React.Fragment>
                   )
@@ -306,18 +310,18 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
             <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-700">
               <td className="text-center px-3 py-2" />
               <td className="px-4 py-2 sticky left-0 bg-slate-50">Total</td>
-              <td className="text-center px-2 py-2" />
-              <td className="text-center px-3 py-2"><TotalPeso total={totalPeso} /></td>
               {activePeriods.map(p => {
                 const contribs = quadro.kpis.map(row => {
                   const d = getPeriodData(row, p)
                   const a = calcAtingimento(row.orientacao, d.meta, d.realizado)
-                  return (a !== null && row.pesoObj != null) ? a * row.pesoObj : null
+                  const peso = pesoDoPeriodo(row, p, year)
+                  return (a !== null && peso != null) ? a * peso : null
                 }).filter(v => v !== null)
                 const total = contribs.length ? contribs.reduce((s, v) => s + v, 0) : null
                 return (
                   <React.Fragment key={p}>
                     <td colSpan={3} className="border-l border-slate-200" />
+                    <td className="px-2 py-2 text-center"><TotalPeso total={totalPesoPeriodo(quadro.kpis, p, year)} /></td>
                     <td className="px-2 py-2 text-center">{pct(total)}</td>
                   </React.Fragment>
                 )
@@ -327,6 +331,8 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPeso, o
         </table>
       </div>
     </div>
+    <PesosMesModal aberto={pesosAberto} onFechar={() => setPesosAberto(false)} titulo={quadro.tituloGerente} bloco={BLOCO_PESOS}
+      linhas={linhasPesos} year={year} onSalvar={(ano, linhas) => onSalvarPesos(quadro.tituloGerente, ano, linhas)} />
     </>
   )
 }
@@ -365,16 +371,27 @@ export function PosVendaQuadros({ year, activePeriods, mesTotalKey, somenteLeitu
   // Empresas marcadas na Matriz (23/11/2026): Gerente Geral e Gerente de Processos mostram só essas casas.
   const { todas: todasDaf } = useEmpresasDaf()
   const empresasParam = seletorMatriz && !todasDaf ? empresasMarcadas.join(',') : undefined
-  const { data: quadros, atualizado } = useKpiData(fetchBloco3PosVenda, MOCK_BLOCO3_POS_VENDA, { year, incluirHoje: incluirHoje || undefined, empresas: empresasParam })
+  const { data: quadros, atualizado } = useKpiData(fetchBloco3PosVenda, MOCK_BLOCO3_POS_VENDA, { year, incluirHoje: incluirHoje || undefined, empresas: empresasParam, meses: paramMesesSel() })
 
   // Overlay otimista: aplicado por cima do que veio do backend assim que o usuário
   // salva um peso, sem precisar esperar o próximo fetch pra refletir na tela.
   const [pesosOverride, setPesosOverride] = useState({})
 
-  const handleSalvarPeso = async (tituloGerente, kpiId, peso) => {
-    const key = `${tituloGerente}|${kpiId}`
-    await salvarPeso({ bloco: BLOCO_PESOS, tituloGerente, kpiId, peso })
-    setPesosOverride(prev => ({ ...prev, [key]: peso }))
+  // Engrenagem dos pesos (26/12/2026): grava o ano escolhido; se for o da tela, aplica na hora.
+  const handleSalvarPesos = async (tituloGerente, ano, linhas) => {
+    await salvarPesos({ bloco: BLOCO_PESOS, ano, linhas })
+    if (ano !== year) return
+    setPesosOverride(prev => {
+      const next = { ...prev }
+      for (const l of linhas) {
+        const key = `${tituloGerente}|${l.kpiId}`
+        const base = { ...(next[key] ?? quadros.find(q => q.tituloGerente === tituloGerente)?.kpis.find(k => k.id === l.kpiId)?.pesos ?? {}) }
+        const m = `m${String(l.mes).padStart(2, '0')}`
+        if (l.peso === null) delete base[m]; else base[m] = l.peso
+        next[key] = base
+      }
+      return next
+    })
   }
 
   // Overlay otimista das metas digitadas manualmente (Eficácia/Produtividade da Oficina),
@@ -406,7 +423,7 @@ export function PosVendaQuadros({ year, activePeriods, mesTotalKey, somenteLeitu
     ...quadro,
     kpis: quadro.kpis.map(kpi => {
       const key = `${quadro.tituloGerente}|${kpi.id}`
-      let k = key in pesosOverride ? { ...kpi, pesoObj: pesosOverride[key] } : kpi
+      let k = key in pesosOverride ? { ...kpi, pesos: pesosOverride[key] } : kpi
       const prefixo = `${quadro.tituloGerente}|${kpi.id}|`
       for (const [ovKey, valor] of Object.entries(metasOverride)) {
         if (!ovKey.startsWith(prefixo)) continue
@@ -423,7 +440,7 @@ export function PosVendaQuadros({ year, activePeriods, mesTotalKey, somenteLeitu
   return (
       <div className="space-y-6">
         {quadrosComPeso.filter(q => (!apenas || q.tituloGerente === apenas) && daEmpresaMarcada(q)).map((quadro, idx) => (
-          <QuadroTable key={idx} quadro={quadro} activePeriods={activePeriods} mesTotalKey={mesTotalKey} year={year} onSalvarPeso={handleSalvarPeso} onSalvarMetaManual={handleSalvarMetaManual} onSalvarMetasVarios={handleSalvarMetasVarios} somenteLeitura={somenteLeitura}
+          <QuadroTable key={idx} quadro={quadro} activePeriods={activePeriods} mesTotalKey={mesTotalKey} year={year} onSalvarPesos={handleSalvarPesos} onSalvarMetaManual={handleSalvarMetaManual} onSalvarMetasVarios={handleSalvarMetasVarios} somenteLeitura={somenteLeitura}
  />
         ))}
       </div>

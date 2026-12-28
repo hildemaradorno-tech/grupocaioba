@@ -8,7 +8,8 @@ import logoCaioba from '../../assets/logo-grupo.png'
 import { useAuth } from '../../context/AuthContext'
 import { empresaSelecionavel } from '../../utils/comissoesElegibilidade'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
-import { INFO_RESUMO, FONTE_TABELAS } from './planosManutencaoTextos'
+import { INFO_BI } from './planosManutencaoTextos'
+import ConteudoInfo from '../../components/ConteudoInfo'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 
@@ -286,8 +287,8 @@ const fmtDataHora = (d) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2
 // `cor` = degradê do quadrado do ícone (azul por padrão).
 
 // Botão ⓘ: abre um quadro centralizado na tela (portal, acima de tudo), para nunca sair da área visível;
-// fecha clicando fora ou no X. Nos cards/indicadores mostra objetivo e cálculo (`info`; fonte, regras e colunas
-// ficam no Manual operacional). Nas tabelas mostra a fonte (`secoes` próprias) e fica ao lado do título (`noTitulo`).
+// fecha clicando fora ou no X. Conteúdo no formato de ConteudoInfo (INFO_BI em planosManutencaoTextos.js); o texto
+// completo fica no Manual operacional. Nas tabelas fica ao lado do título (`noTitulo`).
 // Tabela opcional do ⓘ (cards do Resumo): { colunas: [...], linhas: [[...]], total: [...] }.
 function TabelaInfo({ tabela }) {
   return (
@@ -313,9 +314,8 @@ function TabelaInfo({ tabela }) {
   )
 }
 
-function BotaoInfo({ titulo, info, secoes: secoesProprias, noTitulo, tabela }) {
+function BotaoInfo({ titulo, info, noTitulo, tabela }) {
   const [aberto, setAberto] = useState(false)
-  const secoes = secoesProprias || [['Objetivo', info.objetivo], ['Cálculo', info.calculo]]
   return (
     <>
       <button type="button" onClick={() => setAberto(true)} aria-label={`Informações: ${titulo}`} title="Informações"
@@ -333,12 +333,7 @@ function BotaoInfo({ titulo, info, secoes: secoesProprias, noTitulo, tabela }) {
               </button>
             </div>
             <div className="p-4 space-y-3 overflow-y-auto">
-              {secoes.filter(([, t]) => t).map(([nome, texto]) => (
-                <div key={nome}>
-                  <p className="text-[10px] font-bold uppercase text-blue-700">{nome}</p>
-                  <p className="leading-snug mt-0.5 whitespace-pre-line">{texto}</p>
-                </div>
-              ))}
+              <ConteudoInfo info={info} />
               {tabela && <TabelaInfo tabela={tabela} />}
             </div>
           </div>
@@ -763,9 +758,9 @@ function AbaEvolucao({ visao, podeEditar, linhas, ano, resultados, info, onSalva
     const op = r ? r.vendidos + r.aRenovar : 0
     return {
       mes: nome.slice(0, 3),
-      pNovos: r && r.vendidos ? p1(r.novos / r.vendidos * 100) : null,
-      pRenovados: r && r.aRenovar ? p1(r.renovados / r.aRenovar * 100) : null,
-      pPotencial: r && op ? p1((r.novos + r.renovados) / op * 100) : null,
+      pNovos: r ? (r.vendidos ? p1(r.novos / r.vendidos * 100) : 0) : null, // base zero = 0% (23/12/2026)
+      pRenovados: r ? (r.aRenovar ? p1(r.renovados / r.aRenovar * 100) : 0) : null,
+      pPotencial: r ? (op ? p1((r.novos + r.renovados) / op * 100) : 0) : null,
       mNovos: metaN, mRenovados: metaR, mPotencial: p1(metaPotencial(metaN, metaR, r?.vendidos || 0, r?.aRenovar || 0)),
       vendidos: r?.vendidos ?? null, novos: r?.novos ?? null, aRenovar: r?.aRenovar ?? null, renovados: r?.renovados ?? null,
       oportunidades: r ? op : null, realizados: r ? r.novos + r.renovados : null,
@@ -923,15 +918,15 @@ function AbaEvolucao({ visao, podeEditar, linhas, ano, resultados, info, onSalva
                     <td className={`${td} border-l border-slate-100`}>{campo('gaugeNovos')}</td>
                     <td className={td}>{n(r?.vendidos)}</td>
                     <td className={td}>{n(r?.novos)}</td>
-                    <td className={td}>{pct(r && r.vendidos ? r.novos / r.vendidos * 100 : null, metaN)}</td>
+                    <td className={td}>{pct(r ? (r.vendidos ? r.novos / r.vendidos * 100 : 0) : null, metaN)}</td>
                     <td className={`${td} border-l border-slate-100`}>{campo('gaugeRenovados')}</td>
                     <td className={td}>{n(r?.aRenovar)}</td>
                     <td className={td}>{n(r?.renovados)}</td>
-                    <td className={td}>{pct(r && r.aRenovar ? r.renovados / r.aRenovar * 100 : null, metaR)}</td>
+                    <td className={td}>{pct(r ? (r.aRenovar ? r.renovados / r.aRenovar * 100 : 0) : null, metaR)}</td>
                     <td className={`${td} border-l border-slate-100 text-slate-500`}>{metaP == null ? <span className="text-slate-300">—</span> : fmtPct(metaP)}</td>
                     <td className={td}>{n(r ? r.vendidos + r.aRenovar : null)}</td>
                     <td className={td}>{n(r ? r.novos + r.renovados : null)}</td>
-                    <td className={td}>{pct(r && r.vendidos + r.aRenovar ? (r.novos + r.renovados) / (r.vendidos + r.aRenovar) * 100 : null, metaP)}</td>
+                    <td className={td}>{pct(r ? (r.vendidos + r.aRenovar ? (r.novos + r.renovados) / (r.vendidos + r.aRenovar) * 100 : 0) : null, metaP)}</td>
                   </tr>
                 )
               })}
@@ -1818,17 +1813,17 @@ export default function BiPlanosManutencao() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Gauge
             label="Contratos novos"
-            info={INFO_RESUMO.gaugeNovos}
-            valor={(carregandoContratos && !contratos) || !chassisVendidos ? null : contratosCrm.novos / chassisVendidos * 100}
+            info={INFO_BI.gaugeNovos}
+            valor={carregandoContratos && !contratos ? null : chassisVendidos ? contratosCrm.novos / chassisVendidos * 100 : 0}
             detalhe={chassisVendidos ? `${contratosCrm.novos} de ${chassisVendidos} vendidos` : ''}
             ajuda="Contratos novos ÷ Veículos vendidos (por chassi) mês anterior"
             meta={metas.gaugeNovos}
           />
           <Gauge
             label="Contratos renovados"
-            info={INFO_RESUMO.gaugeRenovados}
-            valor={(carregandoContratos && !contratos) || !renovacoesPeriodo.aRenovar
-              ? null : contratosCrm.renovados / renovacoesPeriodo.aRenovar * 100}
+            info={INFO_BI.gaugeRenovados}
+            valor={carregandoContratos && !contratos ? null
+              : renovacoesPeriodo.aRenovar ? contratosCrm.renovados / renovacoesPeriodo.aRenovar * 100 : 0}
             detalhe={renovacoesPeriodo.aRenovar ? `${contratosCrm.renovados} de ${renovacoesPeriodo.aRenovar} a renovar` : ''}
             ajuda="Contratos renovados ÷ Contratos a serem renovados do mês anterior"
             meta={metas.gaugeRenovados}
@@ -1838,9 +1833,9 @@ export default function BiPlanosManutencao() {
           <Gauge
             label="Potencial de contratos"
             meta={metaPotencial(metas.gaugeNovos, metas.gaugeRenovados, chassisVendidos, renovacoesPeriodo.aRenovar)}
-            info={INFO_RESUMO.gaugePotencial}
-            valor={(carregandoContratos && !contratos) || !(chassisVendidos + renovacoesPeriodo.aRenovar)
-              ? null : (contratosCrm.novos + contratosCrm.renovados) / (chassisVendidos + renovacoesPeriodo.aRenovar) * 100}
+            info={INFO_BI.gaugePotencial}
+            valor={carregandoContratos && !contratos ? null
+              : chassisVendidos + renovacoesPeriodo.aRenovar ? (contratosCrm.novos + contratosCrm.renovados) / (chassisVendidos + renovacoesPeriodo.aRenovar) * 100 : 0}
             detalhe={chassisVendidos + renovacoesPeriodo.aRenovar
               ? `${contratosCrm.novos + contratosCrm.renovados} de ${chassisVendidos + renovacoesPeriodo.aRenovar} oportunidades` : ''}
             ajuda="(Contratos novos + Contratos renovados) ÷ (Veículos vendidos (por chassi) mês anterior + Contratos a serem renovados do mês anterior)"
@@ -1854,14 +1849,14 @@ export default function BiPlanosManutencao() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <CardTruck
             label="Veículos vendidos (por chassi) mês anterior"
-            info={INFO_RESUMO.vendidos}
+            info={INFO_BI.vendidos}
             valor={carregandoVendas && !vendas ? '...' : vendas ? chassisVendidos.toLocaleString('pt-BR') : '—'}
             ajuda="Chassis DAF distintos vendidos no mês anterior ao filtro (vendas menos devoluções) — mesma lista da aba Veículos Vendidos"
           />
           <CardTruck
             label="Contratos novos"
             icone={FilePlus2}
-            info={INFO_RESUMO.novos}
+            info={INFO_BI.novos}
             tabela={tabelasPorMes.novos}
             cor="from-emerald-400 to-emerald-600"
             valor={carregandoContratos && !contratos ? '...' : contratos ? contratosCrm.novos.toLocaleString('pt-BR') : '—'}
@@ -1869,7 +1864,7 @@ export default function BiPlanosManutencao() {
           />
           <CardTruck
             label="Sem contrato"
-            info={INFO_RESUMO.semContrato}
+            info={INFO_BI.semContrato}
             tabela={tabelasPorMes.semContrato}
             icone={FileX2}
             cor="from-red-400 to-red-600"
@@ -1887,7 +1882,7 @@ export default function BiPlanosManutencao() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <CardTruck
             label="Contratos a serem renovados do mês anterior"
-            info={INFO_RESUMO.aRenovar}
+            info={INFO_BI.aRenovar}
             icone={CalendarClock}
             cor="from-amber-400 to-amber-600"
             valor={carregandoContratos && !contratos ? '...' : contratos ? renovacoesPeriodo.aRenovar.toLocaleString('pt-BR') : '—'}
@@ -1896,7 +1891,7 @@ export default function BiPlanosManutencao() {
           <CardTruck
             label="Contratos renovados"
             icone={Repeat}
-            info={INFO_RESUMO.renovados}
+            info={INFO_BI.renovados}
             tabela={tabelasPorMes.renovados}
             cor="from-violet-400 to-violet-600"
             valor={carregandoContratos && !contratos ? '...' : contratos ? contratosCrm.renovados.toLocaleString('pt-BR') : '—'}
@@ -1904,7 +1899,7 @@ export default function BiPlanosManutencao() {
           />
           <CardTruck
             label="Sem contrato renovado"
-            info={INFO_RESUMO.semRenovacao}
+            info={INFO_BI.semRenovacao}
             tabela={tabelasPorMes.semRenovacao}
             icone={CalendarX2}
             cor="from-red-400 to-red-600"
@@ -1925,11 +1920,11 @@ export default function BiPlanosManutencao() {
         const fmt = (n) => (carregandoTotais ? '...' : prontos ? n.toLocaleString('pt-BR') : '—')
         return (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <CardTruck label="Oportunidades" icone={Target} info={INFO_RESUMO.totalOportunidades} cor="from-sky-400 to-sky-600"
+            <CardTruck label="Oportunidades" icone={Target} info={INFO_BI.totalOportunidades} cor="from-sky-400 to-sky-600"
               valor={fmt(oportunidades)} ajuda="Veículos vendidos (por chassi) mês anterior + Contratos a serem renovados do mês anterior" />
-            <CardTruck label="Contratos realizados" icone={CheckCircle2} info={INFO_RESUMO.totalRealizados} cor="from-emerald-400 to-emerald-600"
+            <CardTruck label="Contratos realizados" icone={CheckCircle2} info={INFO_BI.totalRealizados} cor="from-emerald-400 to-emerald-600"
               valor={fmt(realizados)} ajuda="Contratos novos + Contratos renovados" />
-            <CardTruck label="Contratos não realizados" icone={XCircle} info={INFO_RESUMO.totalNaoRealizados} cor="from-red-400 to-red-600"
+            <CardTruck label="Contratos não realizados" icone={XCircle} info={INFO_BI.totalNaoRealizados} cor="from-red-400 to-red-600"
               valor={fmt(naoRealizados.total)} ajuda="Sem contrato + Sem contrato renovado" />
           </div>
         )
@@ -1946,7 +1941,7 @@ export default function BiPlanosManutencao() {
             <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold tabular-nums">
               {carregandoContratos && !contratos ? '...' : `${tabelaContratos.length.toLocaleString('pt-BR')} contrato${tabelaContratos.length === 1 ? '' : 's'}`}
             </span>
-            <BotaoInfo noTitulo titulo="Contratos" secoes={[['Fonte (arquivo)', FONTE_TABELAS.contratos]]} />
+            <BotaoInfo noTitulo titulo="Contratos" info={INFO_BI.tabContratos} />
           </div>
           <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
             <table className="w-full text-[11px]">
@@ -2046,7 +2041,7 @@ export default function BiPlanosManutencao() {
             <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold tabular-nums">
               {carregandoContratos && !contratos ? '...' : `${tabelaOportunidade.length.toLocaleString('pt-BR')} oportunidade${tabelaOportunidade.length === 1 ? '' : 's'}`}
             </span>
-            <BotaoInfo noTitulo titulo="Oportunidades" secoes={[['Fonte (arquivo)', FONTE_TABELAS.oportunidade]]} />
+            <BotaoInfo noTitulo titulo="Oportunidades" info={INFO_BI.tabOportunidades} />
           </div>
           <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
             <table className="w-full text-[11px]">
@@ -2128,7 +2123,7 @@ export default function BiPlanosManutencao() {
           <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-200">
             <Truck className="h-4 w-4 text-blue-600" />
             <p className="text-[11px] font-semibold text-indigo-950">{verTodosOs ? 'Ordens de Serviço — todas as datas' : tipoDataOs === 'nf' ? 'Ordens de Serviço por data da nota fiscal' : 'Ordens de Serviço por data de abertura'}</p>
-            <BotaoInfo noTitulo titulo="Ordens de Serviço" secoes={[['Fonte (arquivo)', FONTE_TABELAS.os]]} />
+            <BotaoInfo noTitulo titulo="Ordens de Serviço" info={INFO_BI.tabOs} />
           </div>
           <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
             <table className="w-full text-[11px]">
@@ -2173,7 +2168,7 @@ export default function BiPlanosManutencao() {
             <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold tabular-nums">
               {carregandoVendas && !vendas ? '...' : `${tabelaVendas.length.toLocaleString('pt-BR')} veículo${tabelaVendas.length === 1 ? '' : 's'}`}
             </span>
-            <BotaoInfo noTitulo titulo="Veículos Vendidos por data de venda do mês anterior" secoes={[['Fonte (arquivo)', FONTE_TABELAS.vendidos]]} />
+            <BotaoInfo noTitulo titulo="Veículos Vendidos por data de venda do mês anterior" info={INFO_BI.tabVendidos} />
           </div>
           <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
             <table className="w-full text-[11px]">

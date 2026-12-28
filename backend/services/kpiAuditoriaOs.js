@@ -19,6 +19,7 @@
 import { cacheSwr } from './cacheSwr.js'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 import { numeroSemanaDoDia } from './kpiSemanas.js'
+import { mesesSelAtual } from './kpiMesesSel.js'
 
 const QUARTERS = { q1: [1, 2, 3], q2: [4, 5, 6], q3: [7, 8, 9], q4: [10, 11, 12] }
 const CASAS = ['CAMPO GRANDE', 'DOURADOS', 'TRÊS LAGOAS', 'CHAPADÃO DO SUL']
@@ -68,7 +69,9 @@ function periodosDaData(iso, ano) {
   if (!iso || Number(iso.slice(0, 4)) !== ano) return []
   const mes = Number(iso.slice(5, 7)), dia = Number(iso.slice(8, 10))
   const m = `m${String(mes).padStart(2, '0')}`
-  return [m, `s${String(numeroSemanaDoDia(ano, mes, dia)).padStart(2, '0')}`, Object.keys(QUARTERS).find(q => QUARTERS[q].includes(mes)), 'fy']
+  // 'sel' = "Total selecionado" (27/12/2026): a data num dos meses marcados.
+  return [m, `s${String(numeroSemanaDoDia(ano, mes, dia)).padStart(2, '0')}`, Object.keys(QUARTERS).find(q => QUARTERS[q].includes(mes)), 'fy',
+    ...(mesesSelAtual()?.includes(mes) ? ['sel'] : [])]
 }
 
 export const normConsultor = (s) => norm(s).replace(/\s+/g, ' ')

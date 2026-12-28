@@ -62,15 +62,16 @@ export default function PesoInput({ value, onSave, maxPermitido = 100 }) {
   )
 }
 
-// Célula "Total" da coluna Peso: 100% normal; menor (ou maior, dado antigo) em vermelho, destacado.
-export function TotalPeso({ total }) {
-  const ok = total === 100
+// Célula "Total" da coluna Peso: o alvo (100%; Bloco 1 = 20%, 27/12/2026) normal; menor ou maior em vermelho, destacado.
+const fmtPct2 = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+export function TotalPeso({ total, alvo = 100 }) {
+  const ok = Math.abs(total - alvo) < 0.005
   return (
     <span
-      title={ok ? 'Pesos completos (100%)' : total < 100 ? `Faltam ${100 - total}% para completar 100%` : `Passou ${total - 100}% de 100% — ajuste os pesos`}
+      title={ok ? `Pesos completos (${fmtPct2(alvo)}%)` : total < alvo ? `Faltam ${fmtPct2(alvo - total)}% para completar ${fmtPct2(alvo)}%` : `Passou ${fmtPct2(total - alvo)}% de ${fmtPct2(alvo)}% — ajuste os pesos`}
       className={ok ? '' : 'inline-block rounded px-1.5 py-0.5 bg-red-100 text-red-700 font-bold ring-1 ring-red-300'}
     >
-      {total}%
+      {fmtPct2(total)}%
     </span>
   )
 }

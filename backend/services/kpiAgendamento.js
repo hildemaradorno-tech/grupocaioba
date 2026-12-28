@@ -14,17 +14,20 @@
 import { getCampanhasCrm, getPassagensOs } from './sharepointAgendamentoCrm.js'
 import { numeroSemanaDoDia } from './kpiSemanas.js'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
+import { mesesSelAtual, periodoSelExtra } from './kpiMesesSel.js'
 
 const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => `m${String(i + 1).padStart(2, '0')}`)
 const ALL_WEEKS  = Array.from({ length: 70 }, (_, i) => `s${String(i + 1).padStart(2, '0')}`)
-const TODAS_CHAVES = [...ALL_MONTHS, ...ALL_WEEKS, 'q1', 'q2', 'q3', 'q4', 'fy']
+// + 'sel' quando o pedido tem "Total selecionado" (27/12/2026).
+const todasChaves = () => [...ALL_MONTHS, ...ALL_WEEKS, 'q1', 'q2', 'q3', 'q4', 'fy', ...periodoSelExtra()]
 const METAS_PADRAO = { taxaAgendamento: 80, agTaxaConversao: 80, agTaxaConversaoAtivo: 80, agTaxaNoShow: 15 }
 
 // Períodos (mês, semana, trimestre e ano) em que cai uma data 'AAAA-MM-DD' do ano pedido.
 function periodosDaData(iso, ano) {
   if (!iso || Number(iso.slice(0, 4)) !== ano) return []
   const mes = Number(iso.slice(5, 7)), dia = Number(iso.slice(8, 10))
-  return [`m${String(mes).padStart(2, '0')}`, `s${String(numeroSemanaDoDia(ano, mes, dia)).padStart(2, '0')}`, `q${Math.ceil(mes / 3)}`, 'fy']
+  return [`m${String(mes).padStart(2, '0')}`, `s${String(numeroSemanaDoDia(ano, mes, dia)).padStart(2, '0')}`, `q${Math.ceil(mes / 3)}`, 'fy',
+    ...(mesesSelAtual()?.includes(mes) ? ['sel'] : [])]
 }
 
 function agrupar(lista, dataDe, ano) {
@@ -36,7 +39,7 @@ function agrupar(lista, dataDe, ano) {
 // Taxa (%) de cada período; sem base no período = null.
 function taxaPorPeriodo(grupos, calc) {
   const out = {}
-  for (const k of TODAS_CHAVES) {
+  for (const k of todasChaves()) {
     const lista = grupos.get(k)
     if (!lista || !lista.length) { out[k] = null; continue }
     const [num, den] = calc(lista)
@@ -68,7 +71,7 @@ async function lerMetas() {
   return metas
 }
 
-const metaEmTodos = (v) => Object.fromEntries(TODAS_CHAVES.map(k => [k, v]))
+const metaEmTodos = (v) => Object.fromEntries(todasChaves().map(k => [k, v]))
 
 // Realizados guardados em cache (Matriz / Campanha) + metas lidas na hora da engrenagem do BI: editar a meta
 // no BI aparece na Matriz sem esperar o cache expirar.
@@ -95,10 +98,30 @@ export async function getIndicadoresAgendamentoMotos(ano, { incluirHoje = false,
   const daEmp = (a) => !alvos || alvos.has(String(a.empresa || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim())
   const ags = passagens.agendamentos.filter(a => a.fonte === 'MICROWORK' && a.data && a.status !== 'CAN' && ateCorte(a.data) && daEmp(a))
   const porData = agrupar(ags, a => a.data, ano)
+  const calcAtivo = l => { const at = l.filter(a => a.tipo === 'Ativo'); return [at.filter(a => a.os).length, at.length] }
+  const calcNoShow = l => [l.filter(a => !a.os && a.status === 'NSW').length, l.length]
+  // contagens (27/12/2026): [numerador, base] de cada mês — o "Total selecionado" é montado com elas a partir do
+  // guardado, sem ler a MicroWork de novo (taxaSelDasContagens).
+  const contMes = (calc) => Object.fromEntries(ALL_MONTHS.map(k => [k, porData.get(k)?.length ? calc(porData.get(k)) : [0, 0]]))
   return {
-    taxaAtivo: { realizado: taxaPorPeriodo(porData, l => { const at = l.filter(a => a.tipo === 'Ativo'); return [at.filter(a => a.os).length, at.length] }), meta: metaEmTodos(metas.agTaxaConversaoAtivo) },
-    taxaNoShow: { realizado: taxaPorPeriodo(porData, l => [l.filter(a => !a.os && a.status === 'NSW').length, l.length]), meta: metaEmTodos(metas.agTaxaNoShow) },
+    taxaAtivo: { realizado: taxaPorPeriodo(porData, calcAtivo), meta: metaEmTodos(metas.agTaxaConversaoAtivo) },
+    taxaNoShow: { realizado: taxaPorPeriodo(porData, calcNoShow), meta: metaEmTodos(metas.agTaxaNoShow) },
+    contagens: { taxaAtivo: contMes(calcAtivo), taxaNoShow: contMes(calcNoShow) },
   }
+}
+
+// "Total selecionado" da Honda a partir das contagens mensais guardadas: { taxaAtivo: { sel }, taxaNoShow: { sel } }.
+export function taxaSelDasContagens(dados, meses) {
+  if (!dados?.contagens || !meses?.length) return dados
+  const out = { ...dados }
+  for (const ind of ['taxaAtivo', 'taxaNoShow']) {
+    const c = dados.contagens[ind]
+    if (!c || !out[ind]) continue
+    let n = 0, d = 0
+    for (const m of meses) { const v = c[`m${String(m).padStart(2, '0')}`]; if (v) { n += v[0]; d += v[1] } }
+    out[ind] = { ...out[ind], realizado: { ...out[ind].realizado, sel: d > 0 ? (n / d) * 100 : null }, meta: { ...out[ind].meta, sel: out[ind].meta?.fy ?? null } }
+  }
+  return out
 }
 
 // incluirHoje: conta também o dia de HOJE; padrão só até ontem (Matriz › Considerar o dia atual).

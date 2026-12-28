@@ -126,6 +126,7 @@ import BiProjetos from './pages/bi/BiProjetos'
 import BiAgendamentoServicos from './pages/bi/BiAgendamentoServicos'
 import BiAgendamentoServicosManual from './pages/bi/BiAgendamentoServicosManual'
 import BiPlanosManutencao from './pages/bi/BiPlanosManutencao'
+import BiIndicadoresRh from './pages/bi/BiIndicadoresRh'
 import BiRpaExecucoes from './pages/bi/BiRpaExecucoes'
 import IndicadoresProdutividade from './pages/pos-vendas/IndicadoresProdutividade'
 import BiPlanosManutencaoManual from './pages/bi/BiPlanosManutencaoManual'
@@ -407,6 +408,8 @@ export default function App() {
           { path: '/bi/agendamento-servicos', element: <BiAgendamentoServicos />, menuPath: 'bi/agendamento-servicos' },
           { path: '/bi/agendamento-servicos/manual', element: <BiAgendamentoServicosManual />, menuPath: 'bi/agendamento-servicos' },
           { path: '/bi/planos-manutencao', element: <BiPlanosManutencao />, menuPath: 'bi/planos-manutencao' },
+          // BI › Geral › Indicadores de RH (23/12/2026): a tela dá o acesso; as abas conferem a própria permissão.
+          { path: '/bi/indicadores-rh', element: <BiIndicadoresRh />, menuPath: 'bi/indicadores-rh' },
           // Controle de Processos dividido em 3 monitores (21/11/2026) — mesmas permissões de antes (Dashboard e Controle)
           { path: '/bi/rpa-execucoes', element: <BiRpaExecucoes sistema="RPA" />, menuPath: ['bi/rpa-execucoes', 'rpa/agendamentos'] },
           { path: '/governanca/processos/rpa', element: <BiRpaExecucoes key="RPA" sistema="RPA" />, menuPath: ['bi/rpa-execucoes', 'rpa/agendamentos'] },

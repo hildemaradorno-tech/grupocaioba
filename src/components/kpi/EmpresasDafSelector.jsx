@@ -13,6 +13,10 @@ export const rotulo = (n) => `CAIOBÁ TRUCKS - ${n}`
 // 23/11/2026). Com empresa marcada no seletor, o quadro só aparece se for de pelo menos uma das marcadas. Quadro fora
 // da lista = todas as empresas (Gerente Geral e Gerente de Processos respondem pelo grupo; gerentes de loja = a loja).
 export const EMPRESAS_DO_QUADRO = {
+  // Cargos gerais (respondem pelo grupo, 27/12/2026, pedido do usuário): aparecem com Todas as empresas ou com
+  // Campo Grande marcada (onde ficam no cadastro) — em todas as telas da Matriz, inclusive o Individual da aba Resultados.
+  'GERENTE GERAL PÓS-VENDAS': ['CAMPO GRANDE'],
+  'GERENTE DE PROCESSOS E QUALIDADE': ['CAMPO GRANDE'],
   // Bloco 3 - Serviços
   'SETOR FUNILARIA/PINTURA': ['CAMPO GRANDE'],
   'SETOR GARANTIA': ['CAMPO GRANDE', 'DOURADOS'],
@@ -79,8 +83,15 @@ export default function EmpresasDafSelector() {
 
   const marcadas = empresasDaf.filter(n => liberadas.includes(n))
   const todas = marcadas.length === 0 || marcadas.length === liberadas.length
-  const alternar = (n) => {
-    const nova = marcadas.includes(n) ? marcadas.filter(x => x !== n) : [...marcadas, n]
+  // Clique simples = só essa empresa (fecha a lista); Ctrl/⌘ + clique = marca/desmarca mais de uma (26/12/2026).
+  const clicar = (n, e) => {
+    if (!(e.ctrlKey || e.metaKey)) {
+      setEmpresasDaf(liberadas.length === 1 ? [] : [n])
+      setAberto(false)
+      return
+    }
+    const base = todas ? [] : marcadas
+    const nova = base.includes(n) ? base.filter(x => x !== n) : [...base, n]
     // Todas marcadas uma a uma = "Todas" (lista vazia).
     setEmpresasDaf(nova.length === liberadas.length ? [] : EMPRESAS_DAF.filter(x => nova.includes(x)))
   }
@@ -108,7 +119,7 @@ export default function EmpresasDafSelector() {
           className="absolute right-0 top-full z-30 mt-1 w-64 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
           {/* Sem a opção "Todas" (22/12/2026, pedido do usuário): nenhuma marcada = todas; "Limpar" desmarca tudo. */}
           {liberadas.map(n => (
-            <OpcaoEmpresa key={n} marcado={!todas && marcadas.includes(n)} onClick={() => alternar(n)}>{rotulo(n)}</OpcaoEmpresa>
+            <OpcaoEmpresa key={n} marcado={!todas && marcadas.includes(n)} onClick={(e) => clicar(n, e)}>{rotulo(n)}</OpcaoEmpresa>
           ))}
           <div className="mt-1 border-t border-slate-100 px-3 pt-1.5 pb-0.5 flex justify-end">
             <button type="button" onClick={() => setEmpresasDaf([])} disabled={todas}

@@ -117,15 +117,15 @@ const SECOES = [
 
         <p className="font-semibold text-slate-800 pt-2">1. Resultados — peso de cada bloco na nota final</p>
         <Topicos itens={[
-          <>Cada vertical soma <b>Companhia (Bloco 1)</b>, <b>Departamento (Bloco 2)</b> e <b>Individual (Bloco 3)</b>. Distribuição atual: <b>20% / 30% / 50%</b>.</>,
+          <>Cada vertical soma <b>Corporativo (Bloco 1)</b>, <b>Departamental (Bloco 2)</b> e <b>Individual (Bloco 3)</b>. Distribuição atual: <b>20% / 30% / 50%</b>.</>,
           <>A nota de cada bloco (atingimento ponderado) × peso do bloco = contribuição para o resultado final.</>,
           <>Os pesos vêm da planilha da Matriz (aba Resultados, coluna PESO) — ajuste lá; a tela só mostra.</>,
         ]} />
 
         <p className="font-semibold text-slate-800 pt-2">2. Bloco 1 - Corporativo — peso de cada indicador</p>
         <Topicos itens={[
-          <>Coluna <b>Peso</b> de cada indicador (Receita Líquida, Margens, Despesas…). Soma dos indicadores = 100%.</>,
-          <>Ajuste na planilha da Matriz (aba Bloco 1, coluna PESO).</>,
+          <>Coluna <b>Peso</b> de cada indicador (Receita Líquida, Resultado Bruto, Margens, EBIT, EBITDA…). Soma dos indicadores = <b>100%</b>.</>,
+          <>Ajuste na engrenagem ao lado de "Peso" (Distribuição de Pesos, mês a mês; aceita até 2 casas decimais, ex.: 2,5%).</>,
         ]} />
 
         <p className="font-semibold text-slate-800 pt-2">3. Bloco 2 - Departamental — dois pesos</p>

@@ -79,12 +79,13 @@ export default function DeliberacoesModal({ tarefa, onClose }) {
     <div className="fixed top-0 right-0 bottom-0 left-16 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50">
       <div className="bg-white rounded-lg border border-slate-200 w-[520px] max-h-[80vh] shadow-xl flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-          <div>
+        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <div className="min-w-0">
             <h3 className="text-sm font-bold text-slate-900">Comentários</h3>
-            <p className="text-[11px] text-slate-500 truncate max-w-[400px]">{tarefa.nome}</p>
+            {/* nome inteiro da tarefa, com a formatação (27/12/2026) */}
+            <TextoFormatado texto={tarefa.nome} className="block text-[11px] text-slate-500" />
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors">
+          <button onClick={onClose} className="shrink-0 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors">
             <X className="h-4 w-4" />
           </button>
         </div>

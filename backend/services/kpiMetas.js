@@ -12,6 +12,7 @@
  * sem calendário cadastrado cai em segunda a sexta).
  */
 import { semanasDoAno } from './kpiSemanas.js'
+import { periodosComSel } from './kpiMesesSel.js' // 'Total selecionado' (27/12/2026)
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 
 const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => `m${String(i + 1).padStart(2, '0')}`)
@@ -133,7 +134,7 @@ function periodizarMetas(linhas, ano, calendario) {
 
   const out = {}
   ALL_MONTHS.forEach((k, i) => { out[k] = mes[i + 1] })
-  for (const [q, ms] of Object.entries(QUARTERS)) {
+  for (const [q, ms] of Object.entries(periodosComSel(QUARTERS))) {
     const vals = ms.map(m => mes[m]).filter(v => v != null)
     out[q] = vals.length ? vals.reduce((s, v) => s + v, 0) : null
   }
@@ -288,7 +289,7 @@ function razaoPeriodos(lucro, meta, ano) {
   const pct = (l, m) => (m > 0 ? (l / m) * 100 : null)
   const out = {}
   ALL_MONTHS.forEach((k, i) => { out[k] = pct(lucro[i], meta[i]) })
-  for (const [q, ms] of Object.entries(QUARTERS)) {
+  for (const [q, ms] of Object.entries(periodosComSel(QUARTERS))) {
     out[q] = pct(ms.reduce((s, m) => s + lucro[m - 1], 0), ms.reduce((s, m) => s + meta[m - 1], 0))
   }
   out.fy = pct(lucro.reduce((s, v) => s + v, 0), meta.reduce((s, v) => s + v, 0))

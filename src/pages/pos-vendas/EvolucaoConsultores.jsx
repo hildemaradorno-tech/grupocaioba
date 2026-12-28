@@ -11,6 +11,8 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ResponsiveCon
 import { ChevronDown } from 'lucide-react'
 import { seletorBi, opcaoBi, rotuloBi } from './estiloBi'
 import { semAcento, fmtH, fmtPct, fmtR$ } from './produtividadeCalculos'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_TABELA_CONSULTORES, infoEvolucaoConsultores } from './produtividadeInfo'
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const fmtData = (s) => (s ? s.split('-').reverse().join('/') : '')
@@ -145,6 +147,8 @@ export default function EvolucaoConsultores({ modo, diarioEsc, mensalEsc, metasA
       {slot ? createPortal(filtros, slot) : filtros}
       {slot2 ? createPortal(consultores, slot2) : consultores}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
+        <p className="text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">{indDef.label} por {modo === 'dia' ? 'dia' : 'mês'}
+          <BotaoInfo titulo={`${indDef.label} por ${modo === 'dia' ? 'dia' : 'mês'}`} info={infoEvolucaoConsultores(ind, modo === 'dia' ? 'dia' : 'mês')} /></p>
         <ResponsiveContainer width="100%" height={modo === 'dia' ? 380 : 300}>
           {modo === 'dia' ? (
             <AreaChart data={porDia} margin={{ top: 24, right: 16, left: 0, bottom: 30 }}>
@@ -172,7 +176,7 @@ export default function EvolucaoConsultores({ modo, diarioEsc, mensalEsc, metasA
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
           <table className="text-[11px] min-w-full">
             <thead><tr className="text-slate-600 border-b border-sky-300">
-              <th className="text-left py-2 pl-2 sticky left-0 bg-white"></th>
+              <th className="text-left py-2 pl-2 sticky left-0 bg-white"><BotaoInfo titulo="Consultores por mês" info={INFO_TABELA_CONSULTORES} /></th>
               {porMes.map(c => <th key={c.mes} className="px-3 text-right whitespace-nowrap">{c.rotulo}</th>)}
               <th className="px-3 text-right">Total</th></tr></thead>
             <tbody>

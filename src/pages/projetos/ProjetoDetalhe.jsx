@@ -295,7 +295,7 @@ const abrirModalMover = async (tarefa) => {
       await apiService.updateTarefa(tarefa.id, { status_kanban: 'em_andamento' })
       await loadData()
     } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))); return }
-    await perguntarAvisoStatus(tarefa.id, tarefa.status_kanban, 'em_andamento')
+    await perguntarAvisoStatus(tarefa.id, tarefa.status_kanban, 'em_andamento', tarefa.nome)
   }
 
   const handleConcluirTarefa = async () => {
@@ -508,7 +508,7 @@ const abrirModalMover = async (tarefa) => {
     } catch (err) { alert('Erro ao salvar status: ' + (err.message || String(err))); return }
     finally { setEditStatus(null) }
     if (concluiuAgora) await perguntarAvisoTarefaConcluida(id)
-    else await perguntarAvisoStatus(id, anterior, novoStatus)
+    else await perguntarAvisoStatus(id, anterior, novoStatus, tarefas.find(x => x.id === id)?.nome)
   }
 
   const salvarProgresso = async (id, valor) => {
@@ -1014,18 +1014,6 @@ const abrirModalMover = async (tarefa) => {
                     <div className="flex items-start gap-1.5">
                       <div className="flex-1 flex flex-col items-start gap-1">
                         <span className="text-slate-800">{renderNome(t.nome)}</span>
-                        {(depsPorTarefa[t.id]?.length > 0 || canDeliberacao) && (
-                          <div className="flex flex-wrap items-center gap-1" onClick={e => e.stopPropagation()}>
-                            <DependenciaBadge deps={depsPorTarefa[t.id]} projetoAtualId={id} />
-                            {canDeliberacao && (
-                              <button type="button" onClick={() => setModalDelib(t)}
-                                className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-300 hover:bg-amber-50 transition-colors"
-                                title="Adicionar / gerenciar comentários">
-                                <Plus className="h-3 w-3" /> Comentário
-                              </button>
-                            )}
-                          </div>
-                        )}
                       </div>
                       <div className="relative shrink-0" onClick={e => e.stopPropagation()}>
                         <button
@@ -1081,7 +1069,10 @@ const abrirModalMover = async (tarefa) => {
                         )}
                       </div>
                     </div>
-                    <ComentariosTarefa comentarios={t.proj_deliberacoes} busca={filtroBusca} />
+                    {/* dependências, "+ Comentário" e "Ver comentários" na mesma linha (27/12/2026) */}
+                    <ComentariosTarefa comentarios={t.proj_deliberacoes} busca={filtroBusca}
+                      antes={depsPorTarefa[t.id]?.length > 0 ? <DependenciaBadge deps={depsPorTarefa[t.id]} projetoAtualId={id} /> : null}
+                      onAdicionar={canDeliberacao ? () => setModalDelib(t) : null} />
                   </td>
                   <td className="p-3 text-slate-500 whitespace-nowrap">{t.empresa_nome || '—'}</td>
                   <td className="p-3">
@@ -1267,7 +1258,7 @@ const abrirModalMover = async (tarefa) => {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900">Concluir Tarefa</h3>
-                <p className="text-xs text-slate-500 truncate">{modalConcluir.tarefa.nome}</p>
+                <p className="text-xs text-slate-500 whitespace-normal break-words">{renderNome(modalConcluir.tarefa.nome)}</p>
               </div>
             </div>
             <div className="p-4 space-y-3">
@@ -1354,7 +1345,12 @@ const abrirModalMover = async (tarefa) => {
 
       {/* MODAL DELIBERAÇÕES */}
       {modalDelib && (
-        <DeliberacoesModal tarefa={modalDelib} onClose={() => setModalDelib(null)} />
+        <DeliberacoesModal tarefa={modalDelib} onClose={() => {
+          setModalDelib(null)
+          // atualiza os comentários da lista (sem recarregar a tela inteira)
+          clearProjetosCache()
+          apiService.getTarefas(id).then(setTarefas).catch(() => {})
+        }} />
       )}
 
       {/* MODAL MOVER TAREFA */}
@@ -1446,7 +1442,7 @@ const abrirModalMover = async (tarefa) => {
               <div className="p-2 bg-red-50 text-red-600 rounded-full shrink-0"><ShieldAlert className="h-5 w-5" /></div>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-slate-900">Remover Tarefa</h3>
-                <p className="text-xs text-slate-500">Confirma a exclusão permanente de <strong className="text-slate-800">"{modalExcluir.nome}"</strong>?</p>
+                <p className="text-xs text-slate-500">Confirma a exclusão permanente de <strong className="text-slate-800">"{renderNome(modalExcluir.nome)}"</strong>?</p>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 p-3 bg-slate-50 border-t border-slate-100">

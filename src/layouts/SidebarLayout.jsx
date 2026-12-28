@@ -634,6 +634,8 @@ export default function SidebarLayout() {
                 {canView('kpi/matriz-honda') && <FlyItem to="/kpi/matriz-honda" icon={BarChart2} onClose={closeFlyout}>Matriz de KPIs - Honda</FlyItem>}
                 {/* Campanha Pós-Venda logo abaixo da Matriz de KPIs (usa os blocos da Matriz). */}
                 {['bi/campanha/regras', 'bi/campanha/apuracao', 'bi/campanha/resultado', 'bi/campanha/pagamento'].some(canView) && <FlyItem to="/bi/campanha" icon={Trophy} onClose={closeFlyout}>Campanha Pós-Venda - DAF</FlyItem>}
+                {/* Indicadores de RH (Turnover) — veio do agrupamento Geral (retirado em 23/12/2026). */}
+                {canView('bi/indicadores-rh') && <FlyItem to="/bi/indicadores-rh" icon={Users} onClose={closeFlyout}>Indicadores de RH</FlyItem>}
                 <div className="mx-3 my-2 border-t border-blue-800/50" />
               </>
             )}

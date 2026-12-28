@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { apiService } from '../../services/api'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_TITULOS } from './garantiasInfo'
 import { pendenciasGarantia, garantiaPorOs } from './pendenciasTitulo'
 
 // Tabela de títulos do Dashboard de Títulos a Receber — mesmas colunas, situação e ordenação da
@@ -117,7 +119,7 @@ export default function TabelaTitulosDashboard({ rows, filtrosEmpresa, filtroEmp
   return (
     <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
       <div className="p-5 pb-3">
-        <p className="text-xs font-bold text-slate-900">Títulos a Receber</p>
+        <p className="text-xs font-bold text-slate-900 flex items-center gap-1">Títulos a Receber<BotaoInfo titulo="Títulos a Receber" info={INFO_TITULOS.tabela} /></p>
       </div>
       <div className="overflow-auto custom-scrollbar-light border-t border-slate-200" style={{ maxHeight: '560px' }}>
         <table className="w-full text-left border-collapse" style={{ minWidth: '2500px' }}>

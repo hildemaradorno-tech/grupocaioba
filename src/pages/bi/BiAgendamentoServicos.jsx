@@ -8,7 +8,8 @@ import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/supabaseClient'
 import { empresaSelecionavel } from '../../utils/comissoesElegibilidade'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
-import { INFO } from './agendamentoServicosTextos'
+import { INFO_BI as INFO } from './agendamentoServicosTextos'
+import ConteudoInfo from '../../components/ConteudoInfo'
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
 
@@ -275,12 +276,11 @@ const fmtMil = (v) => (v === null || v === undefined ? '' : `R$ ${(v / 1000).toL
 const eixo = { fontSize: 11, fill: '#64748b' }
 
 // Botão ⓘ dos cards/indicadores/gráficos (mesmo padrão do BI Planos de Manutenção, em verde): abre um quadro
-// com objetivo, cálculo e fonte (arquivo) do número, centralizado na tela (portal, acima de tudo); fecha clicando fora ou no X.
-// Regras e colunas ficam no Manual operacional (/bi/agendamento-servicos/manual).
+// no formato de ConteudoInfo (fórmula, fonte, base de cálculo, filtros), centralizado na tela (portal, acima de tudo); fecha clicando fora ou no X.
+// O texto completo fica no Manual operacional (/bi/agendamento-servicos/manual).
 function BotaoInfo({ titulo, info }) {
   const [aberto, setAberto] = useState(false)
   if (!info) return null
-  const secoes = [['Objetivo', info.objetivo], ['Cálculo', info.calculo], ['Origem do cálculo', info.origem], ['Fonte (arquivo)', info.fonte]]
   return (
     <>
       <button type="button" onClick={() => setAberto(true)} aria-label={`Informações: ${titulo}`} title="Informações"
@@ -297,14 +297,7 @@ function BotaoInfo({ titulo, info }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 overflow-y-auto">
-              {secoes.filter(([, t]) => t).map(([nome, texto]) => (
-                <div key={nome}>
-                  <p className="text-[10px] font-bold uppercase text-emerald-700">{nome}</p>
-                  <p className="leading-snug mt-0.5 whitespace-pre-line">{texto}</p>
-                </div>
-              ))}
-            </div>
+            <div className="p-4 overflow-y-auto"><ConteudoInfo info={info} /></div>
           </div>
         </div>,
         document.body

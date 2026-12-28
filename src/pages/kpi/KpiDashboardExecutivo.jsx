@@ -1,23 +1,81 @@
-import React from 'react'
-import { TrendingUp } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { TrendingUp, Calculator } from 'lucide-react'
+import { useKpiYear } from '../../context/KpiYearContext'
+import { useKpiData } from '../../hooks/useKpiData'
+import { pesoDoPeriodo } from '../../components/kpi/PesosMes'
+import { getPeriodData } from '../../utils/kpiPeriods'
+import { responsaveisDosQuadros } from '../../components/kpi/useResponsavelQuadro'
+import {
+  fetchBloco1Dre, fetchBloco2PosVenda, fetchMetasOperacional, fetchPesos,
+  fetchBloco3PosVenda,
+} from '../../services/kpiService'
+import { montarLinhasBloco1, totalBloco1, BLOCO_PESOS as PESOS_BLOCO1 } from './KpiIndicadoresCorporativos'
+import { montarLinhasBloco2, totalAreaBloco2, fetchBloco2SemMock, BLOCO_PESOS as PESOS_BLOCO2 } from './KpiIndicadoresOperacionais'
+import { nomeIndicador } from '../../utils/kpiNomes'
+import { PESOS_RESULTADOS } from '../../utils/kpiPesosResultados'
+import { PeriodLegend } from '../../components/kpi/PeriodSelector'
+import { useEmpresasDaf } from '../../components/kpi/EmpresasDafSelector'
 
-// Fallback sem atingimentos — dados reais vêm do SharePoint
-const MOCK_DATA = {
-  Vendas: [
-    { bloco: 'Companhia',    peso: 0.20, q1: null, q2: null, q3: null, q4: null, fy: null },
-    { bloco: 'Departamento', peso: 0.30, q1: null, q2: null, q3: null, q4: null, fy: null },
-    { bloco: 'Individual',   peso: 0.50, q1: null, q2: null, q3: null, q4: null, fy: null },
-  ],
-  'Pós-Vendas': [
-    { bloco: 'Companhia',    peso: 0.20, q1: null, q2: null, q3: null, q4: null, fy: null },
-    { bloco: 'Departamento', peso: 0.30, q1: null, q2: null, q3: null, q4: null, fy: null },
-    { bloco: 'Individual',   peso: 0.50, q1: null, q2: null, q3: null, q4: null, fy: null },
-  ],
-  Peças: [
-    { bloco: 'Companhia',    peso: 0.20, q1: null, q2: null, q3: null, q4: null, fy: null },
-    { bloco: 'Departamento', peso: 0.30, q1: null, q2: null, q3: null, q4: null, fy: null },
-    { bloco: 'Individual',   peso: 0.50, q1: null, q2: null, q3: null, q4: null, fy: null },
-  ],
+// Sub-abas da aba Resultados (27/12/2026, mesmo modelo das abas do Bloco 2 - Departamental); lembrada na sessão.
+const ABAS_RESULTADOS = [{ key: 'vendas', label: 'Vendas' }, { key: 'servicos', label: 'Serviços' }, { key: 'pecas', label: 'Peças' }]
+const CHAVE_ABA_RESULTADOS = 'kpi-matriz-resultados-aba'
+
+// Resultados (27/12/2026, pedido do usuário) — Pós-Vendas com os números da própria Matriz DAF:
+//   Corporativo  = TOTAL do Bloco 1 - Corporativo (todas as Trucks)
+//   Departamental = Total da aba Serviços do Bloco 2 - Departamental (todas as empresas DAF)
+//   Individual   = TOTAL do quadro do Bloco 3 do gerente que responde pelas empresas marcadas (sem seletor)
+// Pesos fixos 20 / 30 / 50. Contrib. = % Ating. × Peso; Total Consolidado = soma das Contrib. (27/12/2026).
+// Vendas e Peças continuam sem dados (ainda não ligados).
+// Pesos das linhas em src/utils/kpiPesosResultados.js — o Bloco 1 fica travado no do Corporativo.
+const PESOS_LINHA = PESOS_RESULTADOS
+const VAZIO = { q1: null, q2: null, q3: null, q4: null, fy: null }
+const SEM_DADOS = [
+  { bloco: 'Corporativo', peso: PESOS_LINHA.Corporativo, ...VAZIO },
+  { bloco: 'Departamental', peso: PESOS_LINHA.Departamental, ...VAZIO },
+  { bloco: 'Individual', peso: PESOS_LINHA.Individual, ...VAZIO },
+]
+
+const PERIODS = ['q1', 'q2', 'q3', 'q4', 'fy']
+const PERIOD_LABELS = { q1: 'Q1', q2: 'Q2', q3: 'Q3', q4: 'Q4', fy: 'Total do Ano' }
+
+// Individual (27/12/2026, pedido do usuário): sem seletor — o gerente vem das empresas marcadas no seletor de empresas.
+//   Todas (ou mais de uma) → Gerente Geral de Pós-Vendas; uma empresa só → o gerente daquela loja.
+//   Gerente de Processos e Qualidade não entra.
+const QUADRO_GERAL = 'GERENTE GERAL PÓS-VENDAS'
+const QUADRO_DA_EMPRESA = {
+  'CAMPO GRANDE': 'GERENTE DE SERVIÇO - CAMPO GRANDE',
+  'DOURADOS': 'GERENTE FILIAL - DOURADOS',
+  'TRÊS LAGOAS': 'GERENTE FILIAL - TRÊS LAGOAS',
+  'CHAPADÃO DO SUL': 'GERENTE FILIAL - CHAPADÃO DO SUL',
+}
+const QUADROS_GERENTES = [QUADRO_GERAL, ...Object.values(QUADRO_DA_EMPRESA)]
+
+// Mesma conta do Bloco 3 (KpiBloco3Servicos / KpiBloco3PosVenda).
+function calcAtingBloco3(orientacao, meta, realizado) {
+  if (realizado === null || realizado === undefined || meta === null || meta === undefined) return null
+  if (orientacao === '<') {
+    if (realizado <= 0) return 1
+    return meta === 0 ? 0 : meta / realizado
+  }
+  if (meta === 0) return null
+  return realizado / meta
+}
+function detalheQuadroBloco3(quadro, p, year) {
+  return (quadro?.kpis || []).map(k => {
+    const d = getPeriodData(k, p) || {}
+    const a = calcAtingBloco3(k.orientacao, d.meta ?? null, d.realizado ?? null)
+    const peso = pesoDoPeriodo(k, p, year)
+    return {
+      nome: nomeIndicador(k.indicador, quadro.tituloGerente), metrica: k.metrica, orientacao: k.orientacao,
+      meta: d.meta ?? null, realizado: d.realizado ?? null, ating: a, peso: peso ?? null,
+      contrib: a !== null && peso != null ? a * peso : null,
+    }
+  })
+}
+function totalQuadroBloco3(quadro, p, year) {
+  if (!quadro) return null
+  const contribs = detalheQuadroBloco3(quadro, p, year).map(l => l.contrib).filter(v => v !== null)
+  return contribs.length ? contribs.reduce((s, v) => s + v, 0) : null
 }
 
 function pct(val) {
@@ -25,72 +83,129 @@ function pct(val) {
   return `${(val * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
 }
 
-function weightedAvg(rows, field) {
-  const valid = rows.filter(r => r[field] !== null)
-  if (!valid.length) return null
-  const totalPeso = valid.reduce((s, r) => s + r.peso, 0)
-  if (!totalPeso) return null
-  return valid.reduce((s, r) => s + r[field] * r.peso, 0) / totalPeso
+// Resultados (27/12/2026, pedido do usuário): cada linha mostra o % Ating. do bloco e a Contribuição = % Ating. × Peso
+// (ex.: Departamental 64,99% × 30% = 19,50%). Total Consolidado = soma das contribuições (linha sem valor conta 0).
+const contribLinha = (r, p) => (r[p] == null ? null : r[p] * r.peso)
+function totalConsolidado(rows, p) {
+  const cs = rows.map(r => contribLinha(r, p)).filter(v => v !== null)
+  return cs.length ? cs.reduce((a, b) => a + b, 0) : null
 }
 
+// Calculadora ao lado do valor: mostra a conta feita (abre/fecha no clique, fecha ao clicar fora).
+function Calculadora({ titulo, linhas, resultado }) {
+  const [aberta, setAberta] = useState(false)
+  const caixa = useRef(null)
+  useEffect(() => {
+    if (!aberta) return undefined
+    const fora = (e) => { if (caixa.current && !caixa.current.contains(e.target)) setAberta(false) }
+    const esc = (e) => { if (e.key === 'Escape') setAberta(false) }
+    document.addEventListener('mousedown', fora)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc) }
+  }, [aberta])
+  return (
+    <span ref={caixa} className="relative inline-flex">
+      <button type="button" onClick={() => setAberta(a => !a)} title="Ver a conta" aria-label="Ver a conta"
+        className={`rounded p-0.5 ${aberta ? 'bg-blue-100 text-blue-700' : 'text-slate-400 hover:bg-slate-100 hover:text-blue-700'}`}>
+        <Calculator className="h-3.5 w-3.5" />
+      </button>
+      {aberta && (
+        <span className="absolute right-0 top-full z-30 mt-1 w-max min-w-[220px] rounded-lg border border-slate-200 bg-white p-3 text-left shadow-lg">
+          <span className="block text-[11px] font-semibold text-slate-700 mb-1.5">{titulo}</span>
+          {linhas.map((l, i) => (
+            <span key={i} className="flex justify-between gap-4 text-[11px] text-slate-600">
+              <span>{l.rotulo}</span><span className="font-mono">{l.valor}</span>
+            </span>
+          ))}
+          <span className="mt-1.5 flex justify-between gap-4 border-t border-slate-200 pt-1.5 text-[11px] font-bold text-slate-800">
+            <span>Resultado</span><span className="font-mono">{resultado}</span>
+          </span>
+        </span>
+      )}
+    </span>
+  )
+}
 
 function badgeClass(val) {
-  if (val === null) return 'bg-slate-100 text-slate-400'
+  if (val === null || val === undefined) return 'bg-slate-100 text-slate-400'
   if (val >= 1.0) return 'bg-emerald-100 text-emerald-700'
   if (val >= 0.8) return 'bg-amber-100 text-amber-700'
   return 'bg-red-100 text-red-700'
 }
 
-const PERIODS = ['q1', 'q2', 'q3', 'q4', 'fy']
-const PERIOD_LABELS = { q1: 'Q1', q2: 'Q2', q3: 'Q3', q4: 'Q4', fy: 'Total do Ano' }
-
-function VerticalTable({ title, rows }) {
+function VerticalTable({ title, rows, extraIndividual = null, carregando = false, onAbrir = null }) {
+  const th = 'px-2 py-2 font-medium text-slate-500 text-center'
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
+    <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
+      <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2 rounded-t-xl">
         <TrendingUp className="h-4 w-4 text-blue-500" />
         <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
+        {carregando && <span className="text-[11px] text-slate-400">carregando…</span>}
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto pb-24 -mb-24">
         <table className="w-full text-xs">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200">
               <th className="text-left px-4 py-2.5 font-medium text-slate-500 w-36">Bloco</th>
-              <th className="text-center px-3 py-2.5 font-medium text-slate-500 w-20">Peso</th>
-              {PERIODS.map(p => (
-                <th key={p} className="text-center px-3 py-2.5 font-medium text-slate-500">
-                  % Ating. {PERIOD_LABELS[p]}
-                </th>
-              ))}
+              <th className={`${th} w-16`}>Peso</th>
+              {PERIODS.map(p => <th key={p} className={`${th} border-l border-slate-200`}>% Ating. {PERIOD_LABELS[p]}</th>)}
             </tr>
           </thead>
           <tbody>
             {rows.map((row, i) => (
               <tr key={i} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                <td className="px-4 py-2.5 font-medium text-slate-700">{row.bloco}</td>
-                <td className="px-3 py-2.5 text-center text-slate-500">{(row.peso * 100).toFixed(0)}%</td>
-                {PERIODS.map(p => (
-                  <td key={p} className="px-3 py-2.5 text-center">
-                    <span className={`inline-block px-2 py-0.5 rounded-full text-xs ${badgeClass(row[p])}`}>
-                      {pct(row[p])}
-                    </span>
-                  </td>
-                ))}
+                <td className="px-4 py-2.5 font-medium text-slate-700">
+                  <div>{row.bloco}</div>
+                  {row.bloco === 'Individual' && extraIndividual && <div className="mt-1 font-normal">{extraIndividual}</div>}
+                </td>
+                <td className="px-2 py-2.5 text-center text-slate-500">{(row.peso * 100).toFixed(0)}%</td>
+                {PERIODS.map(p => {
+                  // Valor da célula = % Ating. do bloco × Peso (a conta fica na calculadora, 27/12/2026); a cor segue o
+                  // atingimento do bloco. Clique = abre o bloco de origem em outra aba, no mesmo período.
+                  const contrib = contribLinha(row, p)
+                  const clicavel = onAbrir && row.link && contrib !== null
+                  const cls = `inline-block px-2 py-0.5 rounded-full text-xs ${badgeClass(row[p])}`
+                  return (
+                    <React.Fragment key={p}>
+                      <td className="px-2 py-2.5 text-center border-l border-slate-100">
+                        <span className="inline-flex items-center gap-1">
+                          {clicavel ? (
+                            <button type="button" onClick={() => onAbrir(row, p)} title="Abrir o bloco de origem em outra aba, no mesmo período"
+                              className={`${cls} cursor-pointer hover:ring-2 hover:ring-blue-300`}>{pct(contrib)}</button>
+                          ) : <span className={cls}>{pct(contrib)}</span>}
+                          {contrib !== null && (
+                            <Calculadora titulo={`${row.bloco} — ${PERIOD_LABELS[p]}`}
+                              linhas={[
+                                { rotulo: '% Ating. do bloco', valor: pct(row[p]) },
+                                { rotulo: '× Peso', valor: `${(row.peso * 100).toFixed(0)}%` },
+                              ]}
+                              resultado={`${pct(row[p])} × ${(row.peso * 100).toFixed(0)}% = ${pct(contrib)}`} />
+                          )}
+                        </span>
+                      </td>
+                    </React.Fragment>
+                  )
+                })}
               </tr>
             ))}
-            {/* Linha de total */}
+            {/* Total Consolidado = soma das contribuições */}
             <tr className="bg-blue-950/5 border-t-2 border-blue-200">
-              <td className="px-4 py-2.5 font-bold text-slate-800 text-xs" colSpan={2}>
-                Total Consolidado
-              </td>
+              <td className="px-4 py-2.5 font-bold text-slate-800 text-xs" colSpan={2}>Total Consolidado</td>
               {PERIODS.map(p => {
-                const avg = weightedAvg(rows, p)
+                const total = totalConsolidado(rows, p)
                 return (
-                  <td key={p} className="px-3 py-2.5 text-center">
-                    <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${badgeClass(avg)}`}>
-                      {pct(avg)}
-                    </span>
-                  </td>
+                  <React.Fragment key={p}>
+                    <td className="px-2 py-2.5 text-center border-l border-slate-100">
+                      <span className="inline-flex items-center gap-1">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${badgeClass(total)}`}>{pct(total)}</span>
+                        {total !== null && (
+                          <Calculadora titulo={`Total Consolidado — ${PERIOD_LABELS[p]}`}
+                            linhas={rows.map(r => ({ rotulo: `${r.bloco} (${pct(r[p])} × ${(r.peso * 100).toFixed(0)}%)`, valor: contribLinha(r, p) == null ? '0,00% (sem valor)' : pct(contribLinha(r, p)) }))}
+                            resultado={`${rows.map(r => pct(contribLinha(r, p) ?? 0)).join(' + ')} = ${pct(total)}`} />
+                        )}
+                      </span>
+                    </td>
+                  </React.Fragment>
                 )
               })}
             </tr>
@@ -101,34 +216,121 @@ function VerticalTable({ title, rows }) {
   )
 }
 
+const porPeriodo = (fn) => Object.fromEntries(PERIODS.map(p => [p, fn(p)]))
+
+function usePesos(bloco, year) {
+  const [pesos, setPesos] = useState(null)
+  useEffect(() => {
+    let ativo = true
+    setPesos(null)
+    fetchPesos(bloco, year).then(p => { if (ativo) setPesos(p || {}) })
+    return () => { ativo = false }
+  }, [bloco, year])
+  return pesos
+}
+
 export default function KpiDashboardExecutivo() {
+  const { year, incluirHoje } = useKpiYear()
+  const hoje = incluirHoje || undefined
+  // Seletor de empresas DAF do cabeçalho (27/12/2026): Corporativo, Departamental e Individual seguem as marcadas.
+  const daf = useEmpresasDaf()
+  const empresas = daf.todas ? undefined : daf.efetivas.join(',')
+
+  // Corporativo — Bloco 1
+  const { data: dadosB1 } = useKpiData(fetchBloco1Dre, null, { year, empresas })
+  const pesosB1 = usePesos(PESOS_BLOCO1, year)
+  // Departamental — Bloco 2, aba Serviços (área interna 'Pós Venda')
+  const { data: rawB2 } = useKpiData(fetchBloco2SemMock, [], { year })
+  const { data: dadosPv } = useKpiData(fetchBloco2PosVenda, null, { year, incluirHoje: hoje, empresas })
+  const pesosB2 = usePesos(PESOS_BLOCO2, year)
+  const [metasB2, setMetasB2] = useState(null)
+  useEffect(() => {
+    let ativo = true
+    fetchMetasOperacional(year).then(m => { if (ativo) setMetasB2(m) })
+    return () => { ativo = false }
+  }, [year])
+
+  // Individual — gerente das empresas marcadas (responsável do quadro no cadastro) e o quadro dele no Bloco 3
+  const [responsaveis, setResponsaveis] = useState(null)
+  useEffect(() => {
+    let ativo = true
+    responsaveisDosQuadros(QUADROS_GERENTES).catch(() => []).then(ger => { if (ativo) setResponsaveis(ger || []) })
+    return () => { ativo = false }
+  }, [year])
+  const quadroIndividual = (!daf.todas && daf.efetivas.length === 1 && QUADRO_DA_EMPRESA[daf.efetivas[0]]) || QUADRO_GERAL
+  const resp = (responsaveis || []).find(g => g.quadro === quadroIndividual)
+  const pessoa = resp ? { nome: resp.nome, quadro: quadroIndividual } : null
+  const { data: quadrosPv, atualizado: pvOk } = useKpiData(pessoa ? fetchBloco3PosVenda : semBusca, [], { year, incluirHoje: hoje, empresas })
+
+  const linhasPosVendas = useMemo(() => {
+    const rowsB1 = pesosB1 && dadosB1 ? montarLinhasBloco1(dadosB1, pesosB1) : null
+    const rowsB2 = pesosB2 && dadosPv ? montarLinhasBloco2({ rawRows: rawB2, metasAprovadas: metasB2, pesosGravados: pesosB2, dadosPv }) : null
+    let quadro = null
+    if (pessoa && pvOk) quadro = (quadrosPv || []).find(q => q.tituloGerente === pessoa.quadro) || null
+    return [
+      { bloco: 'Corporativo', peso: PESOS_LINHA.Corporativo, ...(rowsB1 ? porPeriodo(p => totalBloco1(rowsB1, p, year)) : VAZIO),
+        origem: 'Bloco 1 - Corporativo (DRE, todas as Trucks)', link: { aba: 'bloco1' } },
+      { bloco: 'Departamental', peso: PESOS_LINHA.Departamental, ...(rowsB2 ? porPeriodo(p => totalAreaBloco2(rowsB2, 'Pós Venda', p, year)) : VAZIO),
+        origem: 'Bloco 2 - Departamental, aba Serviços (todas as empresas DAF)', link: { aba: 'bloco2', area: 'Pós Venda' } },
+      { bloco: 'Individual', peso: PESOS_LINHA.Individual, ...(quadro ? porPeriodo(p => totalQuadroBloco3(quadro, p, year)) : VAZIO),
+        origem: pessoa ? `Bloco 3, quadro ${pessoa.quadro} — ${pessoa.nome}` : '',
+        link: pessoa ? { aba: 'bloco3-servicos', quadro: pessoa.quadro } : null },
+    ]
+  }, [dadosB1, pesosB1, rawB2, dadosPv, pesosB2, metasB2, pessoa?.nome, pessoa?.quadro, quadrosPv, pvOk, year]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Clique no % Ating. (27/12/2026): abre o bloco de origem em outra aba, no mesmo ano e período.
+  const abrirOrigem = (row, p) => {
+    const qs = new URLSearchParams({ ...row.link, ano: String(year), periodo: p, ...(incluirHoje ? { hoje: '1' } : {}), ...(empresas ? { empresas } : {}) })
+    window.open(`/kpi/matriz?${qs.toString()}`, '_blank', 'noopener')
+  }
+
+  const carregandoPv = !dadosB1 || !pesosB1 || !dadosPv || !pesosB2 || (pessoa && !pvOk) || !responsaveis
+
+  // Nome do Individual (só leitura): muda sozinho com o seletor de empresas.
+  const seletor = (
+    <div className="w-[520px] max-w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-700">
+      {!responsaveis ? <span className="text-slate-400">carregando…</span>
+        : pessoa ? <><span className="font-semibold">{pessoa.nome}</span> — {pessoa.quadro}</>
+          : <span className="text-amber-700">Sem responsável no cadastro para o quadro {quadroIndividual}</span>}
+    </div>
+  )
+
+  const [abaRes, setAbaResEstado] = useState(() => {
+    try { const v = sessionStorage.getItem(CHAVE_ABA_RESULTADOS); if (ABAS_RESULTADOS.some(a => a.key === v)) return v } catch { /* sem sessionStorage */ }
+    return 'vendas'
+  })
+  const setAbaRes = (v) => { setAbaResEstado(v); try { sessionStorage.setItem(CHAVE_ABA_RESULTADOS, v) } catch { /* sem sessionStorage */ } }
+
   return (
-    <div className="px-6 pb-6 pt-3 space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-800">Dashboard Executivo</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Atingimento por verticais de negócio</p>
+    <div className="px-6 pb-6 pt-3 space-y-5">
+      <h1 className="text-xl font-bold text-slate-800">Resultados</h1>
+
+      {/* Sub-abas Vendas | Serviços | Peças, legenda de cores à direita (padrão das abas da Matriz) */}
+      <div className="flex items-center gap-1.5 border-b-2 border-blue-600">
+        {ABAS_RESULTADOS.map(a => (
+          <button key={a.key} type="button" aria-pressed={a.key === abaRes} onClick={() => setAbaRes(a.key)}
+            className={`px-5 py-2 text-[11px] font-semibold rounded-t-md transition-colors ${
+              a.key === abaRes ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
+            }`}>
+            {a.label}
+          </button>
+        ))}
+        <span className="ml-auto"><PeriodLegend /></span>
+      </div>
+
+      {abaRes === 'vendas' && <VerticalTable title="Vendas" rows={SEM_DADOS} />}
+      {/* Individual abaixo das abas (27/12/2026): o gerente das empresas marcadas, cujo quadro do Bloco 3 entra na linha Individual. */}
+      {abaRes === 'servicos' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-slate-600">Individual</span>
+          {seletor}
         </div>
-      </div>
-
-      {/* Legenda */}
-      <div className="flex items-center gap-4 text-xs text-slate-500">
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-full bg-emerald-500" /> ≥ 100% — Meta atingida
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-full bg-amber-400" /> 80–99% — Atenção
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-full bg-red-500" /> &lt; 80% — Abaixo da meta
-        </span>
-      </div>
-
-      {/* Tabelas por vertical */}
-      {Object.entries(MOCK_DATA).map(([vertical, rows]) => (
-        <VerticalTable key={vertical} title={vertical} rows={rows} />
-      ))}
+      )}
+      {abaRes === 'servicos' && <VerticalTable title="Serviços" rows={linhasPosVendas} carregando={!!carregandoPv} onAbrir={abrirOrigem} />}
+      {abaRes === 'pecas' && <VerticalTable title="Peças" rows={SEM_DADOS} />}
     </div>
   )
 }
+
+// Sem pessoa escolhida (ou do outro bloco): não busca nada.
+async function semBusca() { return { data: [], source: 'sharepoint' } }

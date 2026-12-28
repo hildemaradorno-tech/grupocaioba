@@ -122,6 +122,10 @@ export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCent
   const brutoPV = novoV(), brutoCentro = {}
   const despLoja = novoV(), despCentro = {}
   const porC = (mapa, c, f) => somar({ v: (mapa[c] = mapa[c] || novoV()) }, f)
+  // EBITDA (26/12/2026): EBIT + depreciações e amortizações que estão dentro do EBIT (grupos até 11).
+  // Contas identificadas pela descrição (DEPRECIA… / AMORTIZA…); cada uma vira filho da linha, somada de volta (sinal trocado).
+  const depAmort = { mapa: new Map(), filhos: [] }
+  const ehDepAmort = (f) => f.dre.codigo_grupo <= 11 && /DEPRECIA|AMORTIZA/.test(String((f.conta || f.vinc)?.descricao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase())
   for (const f of fatos) {
     if (!medidas.includes(f.t) || !todosMeses.includes(f.mes)) continue
     const nd = raiz.get(f.dre.id)
@@ -129,6 +133,11 @@ export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCent
     somar(nd, f)
     if (centrosPV && f.dre.codigo_grupo <= 8 && f.centro && centrosPV.has(f.centro)) { somar({ v: brutoPV }, f); porC(brutoCentro, f.centro, f) }
     if (centrosPV && f.dre.codigo_grupo === 10) { somar({ v: despLoja }, f); porC(despCentro, f.centro || '__sem', f) }
+    if (ehDepAmort(f)) {
+      const c = f.conta || f.vinc
+      const n = filho(depAmort, c.codigo, () => ({ key: 'dre:ebitda|d:' + c.codigo, nivel: 1, tipo: 'sint', rotulo: `(+) ${c.codigo} - ${c.descricao}`, filhos: [], v: novoV() }))
+      somar(n, { ...f, valor: -f.valor })
+    }
     let pai = nd, nivel = 1
     if (porCentro) {
       const ck = f.centro || '__sem'
@@ -169,10 +178,33 @@ export function montarMatriz({ fatos, cad, meses, medidas, porCentro, rotuloCent
     raiz.forEach(n => { n.base = n.base || {}; n.base[t] = n.base[t] || {}; n.base[t][k] = { rb, rl } })
   }
   const linhas = cad.linhas.map(d => raiz.get(d.id))
+  // Calculadora do LAIR (ST grupo 17): EBIT + linhas analíticas entre o EBIT e o LAIR (financeiras, não operacionais).
+  {
+    const lair = linhas.find(n => n.dre.tipo === 'ST' && n.dre.codigo_grupo === 17)
+    const ebit = linhas.find(n => n.dre.tipo === 'ST' && n.dre.codigo_grupo === 13)
+    if (lair && ebit) lair.memoria = { tipo: 'lair', ebit, itens: linhas.filter(n => n.dre.tipo === 'A' && n.dre.codigo_grupo > 13 && n.dre.codigo_grupo < 17) }
+  }
+  // Linha ( = ) RESULTADO OPERACIONAL (EBITDA) logo abaixo da do EBIT (ST grupo 13).
+  {
+    const iEbit = linhas.findIndex(n => n.dre.tipo === 'ST' && n.dre.codigo_grupo === 13)
+    if (iEbit >= 0) {
+      const ebit = linhas[iEbit]
+      const d = { id: 'ebitda', tipo: 'ST', codigo_grupo: 13.5, descricao: '( = ) RESULTADO OPERACIONAL (EBITDA)', descricao_detalhe: 'EBIT somado às depreciações e amortizações (contas abaixo da linha).' }
+      depAmort.filhos.sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR', { numeric: true }))
+      // memoria: calculadora da linha (EBIT + cada conta de depreciação/amortização = EBITDA)
+      const no = { key: 'dre:ebitda', nivel: 0, tipo: 'dre', rotulo: d.descricao, dre: d, filhos: depAmort.filhos, v: novoV(), base: ebit.base,
+        memoria: { tipo: 'ebitda', ebit: ebit.v, rotuloEbit: ebit.rotulo, contas: depAmort.filhos } }
+      for (const t of medidas) for (const k of chaves) {
+        const dep = depAmort.filhos.reduce((s, n) => s + (n.v[t][k] || 0), 0)
+        no.v[t][k] = (ebit.v[t][k] || 0) + dep
+      }
+      linhas.splice(iEbit + 1, 0, no)
+    }
+  }
   if (centrosPV) {
     const d = { id: 'absorcao-pv', tipo: 'PCT', codigo_grupo: 23, descricao: '% ABSORÇÃO DO PÓS-VENDAS', descricao_detalhe: 'Quanto o pós-venda cobre das despesas gerais: Resultado Bruto dos centros de Pós-Venda (Peças Balcão, Peças Oficina, MO Oficina, Funilaria e Pintura, Operação Ribas, Pós Vendas) dividido pelas ( - ) Despesas da loja (todos os centros).' }
     // memoria: de onde vêm os números (calculadora na linha) — por medida e mês/TOTAL.
-    const memoria = { brutoCentro, brutoPV, despCentro, despLoja }
+    const memoria = { tipo: 'absorcao', brutoCentro, brutoPV, despCentro, despLoja }
     const no = { key: 'dre:absorcao-pv', nivel: 0, tipo: 'dre', rotulo: d.descricao, dre: d, filhos: [], v: novoV(), memoria }
     for (const t of medidas) for (const k of chaves) {
       const desp = despLoja[t][k] || 0

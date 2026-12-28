@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react'
+import { renderNome } from './textoFormatado'
 
 function tarefaPassaFiltroData(t, ini, fim, tipo) {
   if (tipo === 'inicio') {
@@ -26,6 +27,7 @@ import CampoDeliberacaoConclusao, { gravarDeliberacaoConclusao } from './Deliber
 import { perguntarAvisoStatus, perguntarAvisoTarefaConcluida, perguntarAvisoProjetoConcluido } from './avisoAcompanhantes'
 import jsPDF from 'jspdf'
 import ComentariosTarefa from './ComentariosTarefa'
+import DeliberacoesModal from './DeliberacoesModal'
 import html2canvas from 'html2canvas'
 import { apiService } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -99,6 +101,7 @@ export default function CalendarioProjetos() {
   const canAlterarStatusTarefa = hasActionOrDefault('projetos', 'alterar_status_tarefa')
   const canIniciarTarefa  = !modoVerTodos && hasActionOrDefault('projetos', 'iniciar_tarefa')
   const canConcluirTarefa = !modoVerTodos && hasActionOrDefault('projetos', 'concluir_tarefa')
+  const canDeliberacao    = !modoVerTodos && hasActionOrDefault('projetos', 'deliberacao')
 
   const [projetos, setProjetos] = useState(getProjetosCache() ?? [])
   const [loading, setLoading]   = useState(getProjetosCache() === null)
@@ -115,6 +118,7 @@ export default function CalendarioProjetos() {
   const [modalEditarTarefa, setModalEditarTarefa] = useState(null)
   const [modalConcluir, setModalConcluir] = useState(null) // { tarefa, dataFim }
   const [modalConcluirProjeto, setModalConcluirProjeto] = useState(null) // projeto object
+  const [modalDelib, setModalDelib] = useState(null) // tarefa do "+ Comentário"
   const [optsResp,  setOptsResp]  = useState([])
   const [optsSist,  setOptsSist]  = useState([])
   const [optsFase,  setOptsFase]  = useState([])
@@ -166,7 +170,7 @@ export default function CalendarioProjetos() {
       await apiService.updateTarefa(tarefa.id, { status_kanban: 'em_andamento' })
       recarregarDados()
     } catch (err) { alert('Erro ao iniciar: ' + (err.message || String(err))); return }
-    await perguntarAvisoStatus(tarefa.id, tarefa.status_kanban, 'em_andamento')
+    await perguntarAvisoStatus(tarefa.id, tarefa.status_kanban, 'em_andamento', tarefa.nome)
   }
 
   const handleConcluirTarefa = async () => {
@@ -581,8 +585,10 @@ export default function CalendarioProjetos() {
                             </td>
                           )}
                           <td className="px-4 py-2.5 font-medium text-slate-800">
-                            <span>{t.nome}</span>
-                            <ComentariosTarefa comentarios={t.proj_deliberacoes} className="mt-1.5" />
+                            <span className="whitespace-normal break-words">{renderNome(t.nome)}</span>
+                            {/* "+ Comentário" e "Ver comentários" na mesma linha (27/12/2026, igual à tela do projeto) */}
+                            <ComentariosTarefa comentarios={t.proj_deliberacoes} className="mt-1.5"
+                              onAdicionar={canDeliberacao ? () => setModalDelib(t) : null} />
                           </td>
                           {visualizacaoLista !== 'projeto' && (
                             <td className="px-4 py-2.5">
@@ -705,7 +711,7 @@ export default function CalendarioProjetos() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900">Concluir Tarefa</h3>
-                <p className="text-xs text-slate-500 truncate">{modalConcluir.tarefa.nome}</p>
+                <p className="text-xs text-slate-500 whitespace-normal break-words">{renderNome(modalConcluir.tarefa.nome)}</p>
               </div>
             </div>
             <div className="p-4 space-y-3">
@@ -734,6 +740,9 @@ export default function CalendarioProjetos() {
       )}
 
       {/* Modal Editar Tarefa */}
+      {modalDelib && (
+        <DeliberacoesModal tarefa={modalDelib} onClose={() => { setModalDelib(null); recarregarDados() }} />
+      )}
       {modalEditarTarefa && (
         <TarefaFormModal
           projetoId={modalEditarTarefa.projeto_id}

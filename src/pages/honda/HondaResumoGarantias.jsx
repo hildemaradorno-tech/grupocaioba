@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts'
 import { ChevronRight, ChevronDown, Eye, X } from 'lucide-react'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_RESUMO_HONDA as INFO } from './hondaReceberInfo'
 
 const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
 
@@ -172,32 +174,44 @@ export default function HondaResumoGarantias({ rows, getVenc, getValor, getEmpre
 
       <div className={`grid grid-cols-2 ${anteriores > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
         {anteriores > 0 && (
+          <div className="relative grid">
           <button type="button" onClick={() => setPeriodo(periodoEfetivo === 'anteriores' ? null : 'anteriores')} className={`text-left rounded-lg border border-red-200 bg-red-50 shadow-sm p-4 flex flex-col transition-all hover:shadow-md ${periodoEfetivo === 'anteriores' ? 'ring-2 ring-offset-1 ring-red-400 shadow-md' : ''}`}>
             <p className="text-[11px] font-bold uppercase tracking-wide text-red-500">Meses anteriores</p>
             <p className="text-2xl font-bold mt-2 text-red-800">{fmtMoeda(anteriores)}</p>
             <p className="text-[11px] text-red-500/80 mt-auto pt-3">{qtdAnteriores} título(s) · vencidos</p>
           </button>
+          <BotaoInfo titulo="Meses anteriores" info={INFO.anteriores} className="absolute top-3 right-3" />
+          </div>
         )}
+        <div className="relative grid">
         <button type="button" onClick={() => setPeriodo(periodoEfetivo === 'atual' ? null : 'atual')} className={`text-left rounded-lg border border-amber-200 bg-amber-50 shadow-sm p-4 flex flex-col transition-all hover:shadow-md ${periodoEfetivo === 'atual' ? 'ring-2 ring-offset-1 ring-amber-400 shadow-md' : ''}`}>
           <p className="text-[11px] font-bold uppercase tracking-wide text-amber-600">Mês atual</p>
           <p className="text-2xl font-bold mt-2 text-amber-800">{fmtMoeda(atual)}</p>
           <p className="text-[11px] text-amber-600/80 mt-auto pt-3">{qtdAtual} título(s) · vencem neste mês</p>
         </button>
+        <BotaoInfo titulo="Mês atual" info={INFO.atual} className="absolute top-3 right-3" />
+        </div>
+        <div className="relative grid">
         <button type="button" onClick={() => setPeriodo(periodoEfetivo === 'avencer' ? null : 'avencer')} className={`text-left rounded-lg border border-emerald-200 bg-emerald-50 shadow-sm p-4 flex flex-col transition-all hover:shadow-md ${periodoEfetivo === 'avencer' ? 'ring-2 ring-offset-1 ring-emerald-400 shadow-md' : ''}`}>
           <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-600">A vencer</p>
           <p className="text-2xl font-bold mt-2 text-emerald-800">{fmtMoeda(aVencer)}</p>
           <p className="text-[11px] text-emerald-600/80 mt-auto pt-3">{qtdAVencer} título(s) · meses seguintes</p>
         </button>
+        <BotaoInfo titulo="A vencer" info={INFO.avencer} className="absolute top-3 right-3" />
+        </div>
+        <div className="relative grid">
         <button type="button" onClick={() => setPeriodo(null)} className={`text-left rounded-lg shadow-sm p-4 text-white flex flex-col transition-all hover:shadow-md ${!periodoEfetivo ? 'ring-2 ring-offset-1 ring-blue-400 shadow-md' : ''}`} style={{ background: '#265cc4' }}>
           <p className="text-[11px] font-bold uppercase tracking-wide text-blue-100">Total EM ABERTO — {rotulo}</p>
           <p className="text-2xl font-bold mt-2">{fmtMoeda(total)}</p>
           <p className="text-[11px] text-blue-100 mt-auto pt-3">{rows.length} título(s) em aberto</p>
         </button>
+        <BotaoInfo titulo="Total em aberto" info={INFO.total} className="absolute top-3 right-3 !text-blue-100" />
+        </div>
       </div>
 
       <div>
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
-          <h3 className="text-sm font-bold text-slate-800 mb-2">A Receber no MÊS — {rotulo}</h3>
+          <h3 className="text-sm font-bold text-slate-800 mb-2 flex items-center gap-1.5">A Receber no MÊS — {rotulo}<BotaoInfo titulo="A Receber no MÊS" info={INFO.grafico} /></h3>
           <p className="text-[10px] text-slate-400 -mt-1 mb-1">Por mês de vencimento, pelo valor em aberto.</p>
           <div style={{ width: '100%', height: 260 }}>
             <ResponsiveContainer>
@@ -216,7 +230,7 @@ export default function HondaResumoGarantias({ rows, getVenc, getValor, getEmpre
       </div>
 
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
-        <h3 className="text-sm font-bold text-slate-800 mb-3">A Receber no MÊS por empresa — {rotulo}</h3>
+        <h3 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-1.5">A Receber no MÊS por empresa — {rotulo}<BotaoInfo titulo="A Receber no MÊS por empresa" info={INFO.porEmpresa} /></h3>
         <div className="overflow-x-auto custom-scrollbar-light">
           <table className="w-full text-xs border-collapse">
             <thead>
@@ -264,7 +278,7 @@ export default function HondaResumoGarantias({ rows, getVenc, getValor, getEmpre
       </div>
 
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
-        <h3 className="text-sm font-bold text-slate-800 mb-1">Títulos em aberto — {rotulo}</h3>
+        <h3 className="text-sm font-bold text-slate-800 mb-1 flex items-center gap-1.5">Títulos em aberto — {rotulo}<BotaoInfo titulo="Títulos em aberto" info={INFO.titulos} /></h3>
         <p className="text-[10px] text-slate-400 mb-3">Todos os valores que compõem os totais acima, em ordem de vencimento.</p>
         {detalhe.length === 0 ? (
           <p className="text-xs text-slate-400 text-center py-6">Nenhum título.</p>

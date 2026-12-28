@@ -515,6 +515,243 @@ Object.entries(MOTOS).forEach(([k, texto]) => {
   }
 })
 
+// ── Botão ⓘ do BI (24/12/2026, pedido do usuário) ───────────────────────────────────────────────────────────
+// Versão curta dos textos acima, no formato de components/ConteudoInfo.jsx: fórmula, fonte, base de cálculo (colunas) e
+// o que entra/não entra. Indicadores, quadros e gráficos dizem só de quais cards vêm os valores. O detalhe fica no
+// manual: mudou uma regra, mude aqui e em INFO.
+const T_OS = 'Trucks: ROF001_OSAberta_Excel <ano>'
+const T_AG = 'Trucks: ROF037_AGENDAMENTOSERVICO'
+const M_OS = 'Motos: Relatório Geral de O.S. (MicroWork)'
+const M_AG = 'Motos: Agendamentos da Oficina (MicroWork)'
+const FONTE_BI_OS = `${T_OS}\n${M_OS}`
+const FONTE_BI_AG = `${T_AG}\n${M_AG}`
+const FONTE_BI_OS_AG = `${T_OS}\n${T_AG}\n${M_OS}\n${M_AG}`
+const bloco = (nome, ...linhas) => [nome, ...linhas.map(([c, d]) => `• ${c} — ${d}`)].join('\n')
+const juntar = (...blocos) => blocos.join('\n')
+
+// O.S. (aba Por Data da O.S.)
+const L_OS_T = [['Empresa', 'empresa da O.S.'], ['OS Numero', 'número da O.S.'], ['Data Criacao', 'data em que a O.S. foi aberta'], ['Situacao Tipo OS', 'situação da O.S.']]
+const L_OS_M = [['fantasiaempresa', 'empresa da O.S.'], ['numero', 'número da O.S.'], ['datahoraemissao', 'data em que a O.S. foi aberta'], ['ossituacao', 'situação da O.S.']]
+const L_LIGA_T = [['EmpresaNome', 'empresa do agendamento'], ['OSNumero', 'número da O.S. aberta pelo agendamento']]
+const L_LIGA_M = [['fantasiaempresa', 'empresa do agendamento'], ['chassi', 'chassi do veículo agendado'], ['datainiciorecepcao', 'data do agendamento']]
+const L_TIPO_T = [['AgendamentoTipo', 'tipo do agendamento']]
+const L_TIPO_M = [['tipodeagendamento', 'tipo do agendamento']]
+const L_CHASSI_M = [['chassi', 'chassi do veículo']]
+const COL_BI_OS = juntar(bloco(T_OS, ...L_OS_T), bloco(M_OS, ...L_OS_M))
+const COL_BI_OS_AG = juntar(bloco(T_OS, ...L_OS_T), bloco(T_AG, ...L_LIGA_T), bloco(M_OS, ...L_OS_M, ...L_CHASSI_M), bloco(M_AG, ...L_LIGA_M))
+const COL_BI_OS_TIPO = juntar(bloco(T_OS, ...L_OS_T), bloco(T_AG, ...L_LIGA_T, ...L_TIPO_T), bloco(M_OS, ...L_OS_M, ...L_CHASSI_M), bloco(M_AG, ...L_LIGA_M, ...L_TIPO_M))
+const FORA_OS = ['O.S. canceladas']
+const DENTRO_PEND = 'O.S. pendentes de autorização de cancelamento ou de encerramento'
+const FORA_OS_AG = ['O.S. canceladas', 'Trucks: O.S. com o Agendador preenchido, mas que não está no relatório de agendamentos']
+const FILTRO_OS_AG = { fora: FORA_OS_AG, dentro: [DENTRO_PEND, 'Motos: O.S. do mesmo veículo aberta no dia do agendamento ou em até 3 dias'] }
+
+// Valores das O.S. (cards Conversão)
+const L_VALOR_T = [['Produto', 'valor das peças'], ['Servico', 'valor dos serviços'], ['Desconto', 'desconto da O.S.'], ['Total', 'valor total da O.S., já com o desconto']]
+const L_VALOR_M = [['valortotal', 'valor total da O.S.'], ['Tipo de item', 'separa as peças (Mercadoria) dos serviços']]
+const DETALHE_VALOR = 'Ticket médio = Faturamento Total ÷ quantidade dessas O.S.'
+const DENTRO_VALOR = 'O.S. ainda não faturadas, com o valor atual'
+const colValor = (...tipo) => juntar(
+  bloco(T_OS, ['Empresa', 'empresa da O.S.'], ['OS Numero', 'número da O.S.'], ...L_VALOR_T), bloco(T_AG, ...L_LIGA_T, ...(tipo[0] || [])),
+  bloco(M_OS, ['fantasiaempresa', 'empresa da O.S.'], ['numero', 'número da O.S.'], ...L_CHASSI_M, ...L_VALOR_M), bloco(M_AG, ...L_LIGA_M, ...(tipo[1] || [])))
+const COL_BI_VALOR = colValor()
+const COL_BI_VALOR_TIPO = colValor(L_TIPO_T, L_TIPO_M)
+
+// Agendamentos (aba Por Data Agendamento)
+const L_AG_T = [['EmpresaNome', 'empresa do agendamento'], ['DtAgendamento', 'data para a qual foi agendado'], ['CodCliente / Chassi', 'cliente e veículo do agendamento'], ['StatusAgendamento', 'situação do agendamento']]
+const L_AG_M = [['fantasiaempresa', 'empresa do agendamento'], ['datainiciorecepcao', 'data para a qual foi agendado'], ['idoficinaagendamento', 'código do agendamento'], ['oficinaagendamentosituacao', 'situação do agendamento']]
+const L_VEIO_T = [['OSNumero', 'número da O.S. aberta pelo agendamento']]
+const L_VEIO_M = [['badgesituacao', 'mostra se o agendamento virou O.S.']]
+const COL_BI_AG = juntar(bloco(T_AG, ...L_AG_T), bloco(M_AG, ...L_AG_M))
+const COL_BI_AG_TIPO = juntar(bloco(T_AG, ...L_AG_T, ...L_TIPO_T), bloco(M_AG, ...L_AG_M, ...L_TIPO_M))
+const COL_BI_AG_VEIO = juntar(bloco(T_AG, ...L_AG_T, ...L_VEIO_T), bloco(M_AG, ...L_AG_M, ...L_VEIO_M))
+const FORA_AG = ['Agendamentos cancelados']
+const REPETIDO = 'Agendamento com vários serviços conta uma vez só'
+const TIPO_ATIVO = 'Trucks: tipo Ativo · Motos: tipo ATIVO'
+const TIPO_PASSIVO = 'Trucks: tipos Receptivo, Presencial e Internet · Motos: tipos RECEPTIVO, PASSANTE e INTERNO'
+const FORA_AG_VALOR = ['Agendamentos cancelados', 'Agendamentos em que o cliente não compareceu ou ainda vai comparecer', 'Motos: agendamento comparecido sem O.S. encontrada (fica sem valor)']
+
+// Campanhas (só Trucks)
+const FONTE_BI_CAMP = ARQ_CAMPANHA
+const COL_BI_CAMP = bloco(ARQ_CAMPANHA, ['Nome do arquivo', 'data e unidade da campanha'], ['ID_Campanha_Execucao', 'número da campanha'], ['id_atendimento', 'número do atendimento (contato gerado)'])
+const COL_BI_CAMP_LIGA = bloco(ARQ_CAMPANHA, ['Nome do arquivo', 'data e unidade da campanha'], ['ID_Campanha_Execucao', 'número da campanha'], ['id_atendimento', 'número do atendimento (contato gerado)'], ['ID_Cliente', 'código do cliente'], ['Chassi', 'chassi do veículo'])
+const COL_BI_CAMP_AG = bloco(ARQ_AGEND, ['Chassi', 'chassi do veículo agendado'], ['CodCliente', 'código do cliente'], ['AgendamentoTipo', 'tipo do agendamento'], ['AgendamentoHistorico_Data', 'data em que o agendamento foi criado'], ['StatusAgendamento', 'situação do agendamento'])
+const COL_BI_CONTATO = bloco(ARQ_CONTATO, ['Atendimento_Codigo', 'número do atendimento'], ['MotivoEncerramento', 'motivo do encerramento do contato'], ['Atendimento_MotVendaPerdidaCod', 'código do motivo da venda perdida'], ['AtendimentoContato_Descricao', 'descrição do contato'], ['MeioContato_Descricao', 'meio do contato'])
+const DENTRO_CAMP = 'O mesmo veículo em campanhas diferentes (um contato em cada campanha)'
+
+export const INFO_BI = {
+  // Aba Por Data da O.S.
+  gaugeAgendamentoOs: {
+    formula: 'Taxa de Agendamento = O.S. com agendamento ÷ Quant. O.S. por data de abertura × 100',
+    cards: [['O.S. com agendamento'], ['Quant. O.S. por data de abertura']],
+  },
+  gaugeAtivo: {
+    formula: 'Taxa de Agendamento Ativo = Agendamentos ativos ÷ O.S. com agendamento × 100',
+    cards: [['Agendamentos ativos'], ['O.S. com agendamento']],
+  },
+  gaugePassivo: {
+    formula: 'Taxa de Agendamento Passivo = Agendamentos passivos ÷ O.S. com agendamento × 100',
+    cards: [['Agendamentos passivos'], ['O.S. com agendamento']],
+  },
+  gaugeAgNaoLigado: {
+    formula: 'Taxa de O.S. fora do Agendamento = O.S. não aberta pelo agendamento ÷ Quant. O.S. por data de abertura × 100',
+    cards: [['O.S. estava no agendamento, não aberta por ele'], ['Quant. O.S. por data de abertura']],
+  },
+  osAbertura: {
+    formula: 'Quant. O.S. = O.S. abertas no período',
+    fonte: FONTE_BI_OS, colunas: COL_BI_OS,
+    filtros: { fora: FORA_OS, dentro: [DENTRO_PEND, 'O.S. que aparece em várias linhas do relatório conta uma vez só'] },
+  },
+  osAgendamento: {
+    formula: 'O.S. com agendamento = O.S. abertas no período que vieram de um agendamento',
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_OS_AG, filtros: FILTRO_OS_AG,
+  },
+  agAtivos: {
+    formula: 'Agendamentos ativos = O.S. com agendamento em que a equipe procurou o cliente',
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_OS_TIPO,
+    filtros: { fora: [...FORA_OS_AG, 'Agendamentos passivos'], dentro: [TIPO_ATIVO] },
+  },
+  agPassivos: {
+    formula: 'Agendamentos passivos = O.S. com agendamento em que o cliente procurou a oficina',
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_OS_TIPO,
+    filtros: { fora: [...FORA_OS_AG, 'Agendamentos ativos'], dentro: [TIPO_PASSIVO] },
+  },
+  osAgNaoLigado: {
+    formula: 'O.S. não aberta pelo agendamento = O.S. sem agendamento ligado a ela, mas de veículo que estava agendado',
+    fonte: FONTE_BI_OS_AG,
+    colunas: juntar(
+      bloco(T_OS, ...L_OS_T, ['Veiculo Chassi', 'chassi do veículo']),
+      bloco(T_AG, ...L_LIGA_T, ['Chassi', 'chassi do veículo agendado'], ['DtAgendamento', 'data para a qual foi agendado'], ['StatusAgendamento', 'situação do agendamento']),
+      bloco(M_OS, ...L_OS_M, ...L_CHASSI_M), bloco(M_AG, ...L_LIGA_M, ['oficinaagendamentosituacao', 'situação do agendamento'])),
+    filtros: {
+      fora: ['O.S. canceladas', 'Agendamentos cancelados', 'O.S. abertas pelo agendamento'],
+      dentro: ['Veículo agendado para o mesmo dia em que a O.S. foi aberta', 'Veículo com agendamento sem O.S. nos 30 dias antes'],
+    },
+  },
+  conversaoTotal: {
+    formula: 'Faturamento Total = Peças + Serviços − Descontos das O.S. com agendamento', detalhe: DETALHE_VALOR,
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_VALOR, filtros: { fora: FORA_OS_AG, dentro: [DENTRO_VALOR] },
+  },
+  conversaoAtivos: {
+    formula: 'Faturamento Total = Peças + Serviços − Descontos das O.S. de agendamentos ativos', detalhe: DETALHE_VALOR,
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_VALOR_TIPO, filtros: { fora: [...FORA_OS_AG, 'Agendamentos passivos'], dentro: [TIPO_ATIVO, DENTRO_VALOR] },
+  },
+  conversaoPassivos: {
+    formula: 'Faturamento Total = Peças + Serviços − Descontos das O.S. de agendamentos passivos', detalhe: DETALHE_VALOR,
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_VALOR_TIPO, filtros: { fora: [...FORA_OS_AG, 'Agendamentos ativos'], dentro: [TIPO_PASSIVO, DENTRO_VALOR] },
+  },
+
+  // Aba Por Data Agendamento
+  agTaxaConversao: {
+    formula: 'Taxa de Agendamento Comparecidos = Agendamentos comparecidos ÷ Agendamentos realizados × 100',
+    cards: [['Agendamentos comparecidos'], ['Agendamentos realizados']],
+  },
+  agTaxaConversaoAtivo: {
+    formula: 'Taxa de Agendamento Ativo = Agendamentos ativos ÷ Agendamentos realizados × 100',
+    cards: [['Agendamentos ativos'], ['Agendamentos realizados']],
+  },
+  agTaxaConversaoPassivo: {
+    formula: 'Taxa de Agendamento Passivo = Agendamentos passivos ÷ Agendamentos realizados × 100',
+    cards: [['Agendamentos passivos'], ['Agendamentos realizados']],
+  },
+  agTaxaNoShow: {
+    formula: 'Taxa de No-show = Agendamentos não comparecidos ÷ Agendamentos realizados × 100',
+    cards: [['Agendamentos Não comparecidos (No-Show)'], ['Agendamentos realizados']],
+  },
+  agTotal: {
+    formula: 'Agendamentos realizados = agendamentos marcados para o período',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG,
+    filtros: { fora: FORA_AG, dentro: ['Agendamentos comparecidos, a comparecer e não comparecidos (No-Show)', REPETIDO] },
+  },
+  agAtivosAgenda: {
+    formula: 'Agendamentos ativos = agendamentos do período em que a equipe procurou o cliente',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG_TIPO,
+    filtros: { fora: [...FORA_AG, 'Agendamentos passivos'], dentro: [TIPO_ATIVO] },
+  },
+  agPassivosAgenda: {
+    formula: 'Agendamentos passivos = agendamentos do período em que o cliente procurou a oficina',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG_TIPO,
+    filtros: { fora: [...FORA_AG, 'Agendamentos ativos'], dentro: [TIPO_PASSIVO] },
+  },
+  agVirouOs: {
+    formula: 'Agendamentos comparecidos = agendamentos do período em que o cliente veio e a O.S. foi aberta',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG_VEIO,
+    filtros: { fora: [...FORA_AG, 'Agendamentos ainda sem O.S.'] },
+  },
+  agNoShow: {
+    formula: 'Não comparecidos (No-Show) = agendamentos do período em que o cliente não veio',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG_VEIO,
+    filtros: { fora: [...FORA_AG, 'Agendamentos que viraram O.S.'], dentro: ['Motos: agendamentos reagendados (o cliente não veio na data marcada)'] },
+  },
+  agAExecutar: {
+    formula: 'Agendamentos a comparecer = agendamentos do período sem O.S. e sem No-Show',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG_VEIO,
+    filtros: { fora: [...FORA_AG, 'Agendamentos que viraram O.S.', 'Agendamentos em que o cliente não compareceu'], dentro: ['Agendamentos com a data já passada, mas ainda sem resultado no sistema'] },
+  },
+  agConversaoTotal: {
+    formula: 'Faturamento Total = Peças + Serviços − Descontos das O.S. dos agendamentos comparecidos', detalhe: DETALHE_VALOR,
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_VALOR, filtros: { fora: FORA_AG_VALOR, dentro: [DENTRO_VALOR] },
+  },
+  agConversaoAtivos: {
+    formula: 'Faturamento Total = Peças + Serviços − Descontos das O.S. dos agendamentos ativos comparecidos', detalhe: DETALHE_VALOR,
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_VALOR_TIPO, filtros: { fora: [...FORA_AG_VALOR, 'Agendamentos passivos'], dentro: [TIPO_ATIVO, DENTRO_VALOR] },
+  },
+  agConversaoPassivos: {
+    formula: 'Faturamento Total = Peças + Serviços − Descontos das O.S. dos agendamentos passivos comparecidos', detalhe: DETALHE_VALOR,
+    fonte: FONTE_BI_OS_AG, colunas: COL_BI_VALOR_TIPO, filtros: { fora: [...FORA_AG_VALOR, 'Agendamentos ativos'], dentro: [TIPO_PASSIVO, DENTRO_VALOR] },
+  },
+
+  // Aba Por Campanhas
+  taxaAgendamento: {
+    formula: 'Taxa de Agendamento = Contatos agendados ÷ Contatos gerados × 100',
+    cards: [['Contatos agendados'], ['Contatos gerados']],
+  },
+  taxaEncerrados: {
+    formula: 'Taxa de Contatos Encerrados = Contatos encerrados ÷ Contatos gerados × 100',
+    cards: [['Contatos encerrados'], ['Contatos gerados']],
+  },
+  taxaConversao: {
+    formula: 'Taxa de Conversão = Agendamentos comparecidos ÷ Contatos agendados × 100',
+    cards: [['Contatos agendados', 'total e, no quadro, a linha Agendamentos comparecidos']],
+  },
+  taxaNoShow: {
+    formula: 'Taxa de No-show = Agendamentos não comparecidos ÷ Contatos agendados × 100',
+    cards: [['Contatos agendados', 'total e, no quadro, a linha Agendamentos não comparecidos (No-show)']],
+  },
+  campanhas: {
+    formula: 'Campanhas geradas = quantidade de campanhas com data no período',
+    fonte: FONTE_BI_CAMP,
+    colunas: bloco(ARQ_CAMPANHA, ['Nome do arquivo', 'data e unidade da campanha'], ['ID_Campanha_Execucao', 'número da campanha']),
+    filtros: { fora: ['Campanha repetida em mais de um arquivo (conta uma vez só)'] },
+  },
+  contatos: {
+    formula: 'Contatos gerados = atendimentos criados pelas campanhas do período',
+    fonte: FONTE_BI_CAMP, colunas: COL_BI_CAMP,
+    filtros: { fora: ['Contato repetido da mesma campanha em mais de um arquivo'], dentro: [DENTRO_CAMP] },
+  },
+  agendados: {
+    formula: 'Contatos agendados = contatos gerados com agendamento criado em até 30 dias depois da campanha',
+    detalhe: 'O agendamento precisa ser do mesmo veículo e do mesmo cliente.',
+    fonte: `${ARQ_CAMPANHA}\n${ARQ_AGEND}`, colunas: juntar(COL_BI_CAMP_LIGA, COL_BI_CAMP_AG),
+    filtros: { fora: ['Agendamentos cancelados', 'Agendamentos que não são do tipo Ativo', 'Agendamentos criados mais de 30 dias depois da campanha', 'O mesmo agendamento em outra campanha (conta só na primeira)'] },
+  },
+  encerrados: {
+    formula: 'Contatos encerrados = contatos não agendados que já têm um motivo de encerramento',
+    fonte: `${ARQ_CAMPANHA}\n${ARQ_AGEND}\n${ARQ_CONTATO}`, colunas: juntar(COL_BI_CAMP_LIGA, COL_BI_CAMP_AG, COL_BI_CONTATO),
+    filtros: { fora: ['Contatos agendados', 'Contatos ainda sem resultado (ficam em Contatos a realizar)'], dentro: ['Atendimentos dados como venda perdida', 'Agendamento registrado no contato, mas sem agendamento Ativo no ROF037'] },
+  },
+  faltaContatar: {
+    formula: 'Contatos a realizar = Contatos gerados − Contatos agendados − Contatos encerrados',
+    fonte: `${ARQ_CAMPANHA}\n${ARQ_AGEND}\n${ARQ_CONTATO}`, colunas: juntar(COL_BI_CAMP_LIGA, COL_BI_CAMP_AG, COL_BI_CONTATO),
+    filtros: { fora: ['Contatos agendados', 'Contatos encerrados'], dentro: ['Clientes que ainda não foram contatados', 'Clientes já contatados, mas sem resultado'] },
+  },
+  motivos: { cards: [['Contatos encerrados', 'total do card separado por motivo']] },
+  quadroAgendados: { cards: [['Contatos agendados', 'total do card separado pela situação do agendamento']] },
+
+  // Aba Visão Período (gráficos ainda sem fonte de dados)
+  evolucaoTaxa: { formula: 'Este gráfico ainda não tem fonte de dados.' },
+  evolucaoFaturamento: { formula: 'Este gráfico ainda não tem fonte de dados.' },
+}
+
 // Seção do manual sem número próprio (logo depois do card a que se refere).
 const ALERTA_PENDENTES = {
   itens: [

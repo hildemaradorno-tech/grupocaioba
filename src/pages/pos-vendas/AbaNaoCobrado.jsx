@@ -1,7 +1,7 @@
 /**
  * Pós-Vendas › Indicadores de Produtividade › Análise de Horas › botão "Não cobrado" (18/11/2026, pedido do usuário).
  *
- * Serviços executados e NÃO cobrados do cliente — ROF101_SERVICOEXECUTADO (Dealer.net, só Trucks), tabela
+ * Serviços executados e NÃO cobrados do cliente — ROF101 (Trucks) e API - TMO CORTESIA do MicroWork (Motos), tabela
  * pv_prod_nao_cobrado (lida na atualização do BI). Período pela data da O.S. (DataCriacao do relatório).
  * Mostra: cards, gráficos por tipo de O.S. interno, por mecânico e por serviço (TMO), tabela por serviço e tabela
  * por mecânico → O.S. → serviços. Todo clique (barra/linha) filtra a tela inteira; clicar de novo tira.
@@ -11,6 +11,8 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../../services/supabaseClient'
 import { semAcento, fmtH, fmtPct, fmtR$ } from './produtividadeCalculos'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_NAO_COBRADO, infoNaoCobradoPor } from './produtividadeInfo'
 
 const fmtData = (s) => (s ? s.split('-').reverse().join('/') : '')
 const rotH = (v) => `${(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`
@@ -116,12 +118,12 @@ export default function AbaNaoCobrado({ periodo, noEscopo, excluidos, tipoDe, bu
   const pctDe = (v) => (tot.vl ? v / tot.vl : null)
   const chips = [['Tipo', fTipo, setFTipo], ['Mecânico', fMec, setFMec], ['Serviço', fServ, setFServ]].filter(c => c[1])
 
-  const grafico = (titulo, lista, filtroAtual, setF, { horizontal = false, max = 0, larguraNome = 260, altura = 0 } = {}) => {
+  const grafico = (titulo, por, lista, filtroAtual, setF, { horizontal = false, max = 0, larguraNome = 260, altura = 0 } = {}) => {
     const itens = (max ? lista.slice(0, max) : lista).map(g => ({ ...g, y: g[medida], rot: medida === 'h' ? rotH(g.h) : rotVl(g.vl) }))
     const alt = altura || (horizontal ? Math.max(160, itens.length * 26 + 30) : 240)
     return (
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3 min-w-0 h-full">
-        <p className="text-[11px] font-bold text-slate-600 mb-1">{titulo}{max && lista.length > max ? ` (${max} maiores)` : ''}</p>
+        <p className="text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">{titulo}{max && lista.length > max ? ` (${max} maiores)` : ''} <BotaoInfo titulo={titulo} info={infoNaoCobradoPor(por)} /></p>
         {!itens.length ? <p className="text-[11px] text-slate-400 py-6 text-center">Sem dados.</p> : (
           <ResponsiveContainer width="100%" height={alt}>
             <BarChart data={itens} layout={horizontal ? 'vertical' : 'horizontal'} margin={horizontal ? { top: 0, right: 70, left: 10, bottom: 0 } : { top: 20, right: 10, left: 10, bottom: 0 }}>
@@ -168,7 +170,7 @@ export default function AbaNaoCobrado({ periodo, noEscopo, excluidos, tipoDe, bu
           ['Tipos de O.S. interno', porTipo.length.toLocaleString('pt-BR'), porTipo[0] ? `maior: ${porTipo[0].nome} (${fmtR$(porTipo[0].vl)})` : ''],
         ].map(([t, v, s]) => (
           <div key={t} className="border rounded-xl shadow-sm p-3 bg-slate-50 border-slate-200">
-            <p className="text-[11px] font-semibold text-slate-600">{t}</p>
+            <p className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">{t} <BotaoInfo titulo={t} info={INFO_NAO_COBRADO[t]} /></p>
             <p className="text-base font-bold text-slate-800 tabular-nums">{v}</p>
             <p className="text-[11px] text-slate-500 tabular-nums truncate">{s}</p>
           </div>
@@ -181,7 +183,7 @@ export default function AbaNaoCobrado({ periodo, noEscopo, excluidos, tipoDe, bu
           <button key={r} type="button" onClick={() => set('')} title="Tirar o filtro"
             className="px-2 py-0.5 rounded-full bg-slate-600 text-white text-[10px] font-semibold hover:bg-slate-700">{r}: {v} ✕</button>
         ))}
-        <span className="text-[10px] text-slate-400">{chips.length ? '' : 'Clique numa barra ou linha para filtrar a tela.'} Só Trucks (o MicroWork não tem relatório de não cobrado).</span>
+        <span className="text-[10px] text-slate-400">{chips.length ? '' : 'Clique numa barra ou linha para filtrar a tela.'}</span>
         <div className="ml-auto flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5">
           {[['h', 'Horas'], ['vl', 'Valor']].map(([v, r]) => (
             <button key={v} type="button" onClick={() => setMedida(v)}
@@ -191,17 +193,17 @@ export default function AbaNaoCobrado({ periodo, noEscopo, excluidos, tipoDe, bu
       </div>
 
       {/* Gráficos */}
-      {grafico('Por tipo de O.S. interno', porTipo, fTipo, setFTipo)}
+      {grafico('Por tipo de O.S. interno', 'tipo de O.S. interno', porTipo, fTipo, setFTipo)}
       {/* Por mecânico e Por serviço lado a lado (pedido do usuário 18/11/2026) */}
       {/* mesma altura nos dois (a do que tiver mais barras) — pedido do usuário 18/11/2026 */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-stretch">
-        {grafico('Por mecânico', porMec, fMec, setFMec, { horizontal: true, larguraNome: 230, altura: altLado })}
-        {grafico('Por serviço (TMO)', porServ, fServ, setFServ, { horizontal: true, max: 15, larguraNome: 290, altura: altLado })}
+        {grafico('Por mecânico', 'mecânico', porMec, fMec, setFMec, { horizontal: true, larguraNome: 230, altura: altLado })}
+        {grafico('Por serviço (TMO)', 'serviço', porServ, fServ, setFServ, { horizontal: true, max: 15, larguraNome: 290, altura: altLado })}
       </div>
 
       {/* Tabela por serviço */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-        <p className="text-[11px] font-bold text-slate-600 px-3 pt-3">Serviços não cobrados</p>
+        <p className="text-[11px] font-bold text-slate-600 px-3 pt-3 flex items-center gap-1">Serviços não cobrados <BotaoInfo titulo="Serviços não cobrados" info={infoNaoCobradoPor('serviço')} /></p>
         <table className="w-full text-[11px]">
           <thead><tr className="text-slate-500 border-b border-sky-300">
             <th className="text-left py-1 pl-3">Serviço (TMO)</th><th className="px-2 text-right">Qtd.</th><th className="px-2 text-right">O.S.</th>
@@ -228,7 +230,7 @@ export default function AbaNaoCobrado({ periodo, noEscopo, excluidos, tipoDe, bu
 
       {/* Tabela por mecânico → O.S. → serviços */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-        <p className="text-[11px] font-bold text-slate-600 px-3 pt-3">Por mecânico</p>
+        <p className="text-[11px] font-bold text-slate-600 px-3 pt-3 flex items-center gap-1">Por mecânico <BotaoInfo titulo="Por mecânico" info={infoNaoCobradoPor('mecânico, O.S. e serviço')} /></p>
         <table className="w-full text-[11px]">
           <thead><tr className="text-slate-500 border-b border-sky-300">
             <th className="text-left py-1 pl-3">Mecânico / O.S.</th><th className="text-left px-2">Tipo O.S.</th><th className="text-left px-2">Tipo interno</th>

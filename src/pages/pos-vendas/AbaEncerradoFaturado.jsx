@@ -17,12 +17,14 @@
  */
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronRight, List, Info, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, List, Search, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../../services/supabaseClient'
 import AbaNaoCobrado from './AbaNaoCobrado'
 import { seletorBi, opcaoBi, rotuloBi } from './estiloBi'
 import { semAcento, fmtH, fmtPct, fmtR$ } from './produtividadeCalculos'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_ANALISE, infoTabelaAnalise } from './produtividadeInfo'
 
 const NAO_PESSOA = /produtivo\s+n[aã]o\s+associado|^\s*sem\s+t[eé]cnico\s*$/i
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
@@ -126,17 +128,6 @@ async function lerRpc(ini, fim) {
     out.push(...(data || []))
     if (!data || data.length < 1000) return out
   }
-}
-
-function Info2({ children }) {
-  return (
-    <span className="relative group inline-flex">
-      <Info className="h-3.5 w-3.5 text-slate-400 cursor-help" />
-      <span className="hidden group-hover:block absolute left-0 top-5 z-30 w-96 bg-slate-800 text-white text-[11px] font-normal normal-case leading-snug rounded-md p-2.5 shadow-lg">
-        {children}
-      </span>
-    </span>
-  )
 }
 
 export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slotSentido, recarga, vis = 'enc', setVis, naoCobradas = false, setNaoCobradas }) {
@@ -457,7 +448,6 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
     <div ref={raizRef} className="flex flex-col gap-3">
       {/* Botões Encerrado | Faturado | Não cobrado antes da busca de O.S., na mesma linha (pedido do usuário 18/11/2026) */}
       <div className="flex flex-wrap items-center gap-4">{botoesSentido}{campoBusca}</div>
-      {/* ⓘ com a explicação retirado por enquanto (pedido do usuário 17/11/2026) — componente Info2 continua no arquivo */}
       {/* Botão "Não cobrado" (18/11/2026): tela própria (AbaNaoCobrado) com o ROF101 — no lugar dos quadros abaixo */}
       {sentido === 'nc' ? (
         <AbaNaoCobrado periodo={periodo} noEscopo={noEscopo} excluidos={excluidos} tipoDe={tipoDe} buscaOs={buscaOs} recarga={recarga} />
@@ -470,7 +460,8 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
       <div className={`grid grid-cols-2 gap-2 ${sentido === 'fat' ? 'md:grid-cols-4' : 'md:grid-cols-5'}`}>
         <div role="button" tabIndex={0} onClick={() => setFiltro('')} title="Mostrar todas as O.S."
           className={`border rounded-xl shadow-sm p-3 cursor-pointer hover:shadow-md ${COR_CARD.total.base} ${!filtro ? COR_CARD.total.sel : ''}`}>
-          <p className={`text-[11px] font-semibold ${COR_CARD.total.txt}`}>{sentido === 'enc' ? 'Hr. Vendidas encerradas no período' : 'Hr. Faturadas no período'}</p>
+          <p className={`text-[11px] font-semibold flex items-center gap-1 ${COR_CARD.total.txt}`}>{sentido === 'enc' ? 'Hr. Vendidas encerradas no período' : 'Hr. Faturadas no período'}
+            <BotaoInfo titulo={sentido === 'enc' ? 'Hr. Vendidas encerradas no período' : 'Hr. Faturadas no período'} info={INFO_ANALISE[sentido].total} /></p>
           <p className="text-base font-bold text-slate-800 tabular-nums">{fmtH(total.h)} h</p>
           <p className="text-[11px] text-slate-500 tabular-nums">{fmtR$(total.vl)}</p>
         </div>
@@ -478,7 +469,7 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
         {cats.map(([k, rot, cor]) => (
           <div key={k} role="button" tabIndex={0} onClick={() => setFiltro(f => (f === k ? '' : k))} title={filtro === k ? 'Tirar o filtro' : `Filtrar a tabela: ${rot}`}
             className={`border rounded-xl shadow-sm p-3 cursor-pointer hover:shadow-md ${COR_CARD[k].base} ${filtro === k ? COR_CARD[k].sel : ''}`}>
-            <p className={`text-[11px] font-semibold ${cor}`}>{rot}</p>
+            <p className={`text-[11px] font-semibold flex items-center gap-1 ${cor}`}>{rot} <BotaoInfo titulo={rot} info={INFO_ANALISE[sentido][k]} /></p>
             <p className="text-base font-bold text-slate-800 tabular-nums">{fmtH(total.cat[k].h)} h</p>
             <p className="text-[11px] text-slate-500 tabular-nums">{fmtR$(total.cat[k].vl)}{sentido === 'enc' && k === 'nao' ? ' (estimado)' : ''}</p>
           </div>
@@ -506,7 +497,8 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
           <div className="flex items-center justify-between mb-1">
             <div className="flex items-center gap-2">
-              <p className="text-[11px] font-bold text-slate-600">Por tipo de O.S. interno</p>
+              <p className="text-[11px] font-bold text-slate-600 flex items-center gap-1">Por tipo de O.S. interno
+                <BotaoInfo titulo="Por tipo de O.S. interno" info={infoTabelaAnalise(sentido, cats, 'tipo de O.S. interno')} /></p>
               {filtroTipo && (
                 <button type="button" onClick={() => { setFiltroTipo(''); setFiltro('') }} title="Tirar o filtro da tabela por tipo"
                   className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-600 text-white text-[10px] font-semibold hover:bg-slate-700">
@@ -578,7 +570,8 @@ export default function AbaEncerradoFaturado({ periodo, noEscopo, excluidos, slo
         <table className="w-full text-[11px]">
           <thead>
             <tr className="text-slate-600">
-              <th rowSpan={2} className="text-left py-1 pl-2 align-bottom border-b border-sky-300">Mecânico</th>
+              <th rowSpan={2} className="text-left py-1 pl-2 align-bottom border-b border-sky-300"><span className="inline-flex items-center gap-1">Mecânico
+                <BotaoInfo titulo="Por mecânico" info={infoTabelaAnalise(sentido, cats, 'mecânico')} /></span></th>
               {comTotal && <th colSpan={2} className="px-2 text-center border-b border-slate-200">{sentido === 'enc' ? 'Encerrado no período' : 'Faturado no período'}</th>}
               {catsVis.map(([k, rot, cor]) => <th key={k} colSpan={comTotal ? 3 : 2} className={`px-2 text-center border-b border-slate-200 ${cor}`}>{rot}</th>)}
             </tr>

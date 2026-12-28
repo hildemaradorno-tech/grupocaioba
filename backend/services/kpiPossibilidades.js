@@ -31,6 +31,7 @@ const SETOR_ATACADO_VAREJO = 'cd487957-658d-4ca9-87fa-11fa294b3a53'
 const DEPTO_OFICINA = 'd549c5fc-79dd-4346-bfd9-cbef8e902a3f'
 const SLOTS = ['realPecas', 'realServicos', 'margemPecas', 'margemServicos', 'pass', 'prodServicos']
 const QUARTERS = { q1: [1, 2, 3], q2: [4, 5, 6], q3: [7, 8, 9], q4: [10, 11, 12] }
+import { intervaloSel } from './kpiMesesSel.js'
 
 export const normalizaBusca = (v) => String(v ?? '').trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 const iso = (a, m, d) => `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -54,7 +55,7 @@ export function limparCachePossibilidades() { _cache.clear() }
 // limparCachePossibilidades() (depois de uma Atualização das Medidas BI) e limparCachesSwr() (fim da
 // Atualização da Matriz) fazem ler de novo na próxima consulta.
 function carregarAno(ano) {
-  return cacheSwr(_cache, ano, () => lerAno(ano), { rotulo: 'possibilidades' })
+  return cacheSwr(_cache, ano, () => lerAno(ano), { rotulo: 'possibilidades', porPeriodo: false })
 }
 
 async function lerAno(ano) {
@@ -132,6 +133,9 @@ function periodosDoAno(ano, corte) {
   for (const [k, s] of Object.entries(semanasDoAno(ano))) p[k] = [iso(ano, s.mes, s.inicio), iso(ano, s.mes, s.fim)]
   for (const [q, ms] of Object.entries(QUARTERS)) p[q] = [iso(ano, ms[0], 1), iso(ano, ms[2], ult(ms[2]))]
   p.fy = [iso(ano, 1, 1), iso(ano, 12, 31)]
+  // "Total selecionado" (27/12/2026): meses seguidos marcados na Matriz, como um trimestre.
+  const sel = intervaloSel()
+  if (sel) p.sel = [iso(ano, sel[0], 1), iso(ano, sel[1], ult(sel[1]))]
   const out = {}
   for (const [k, [ini, fim]] of Object.entries(p)) if (ini <= corte) out[k] = [ini, fim < corte ? fim : corte]
   return out
@@ -203,11 +207,13 @@ export async function getOficinaPorCasa(ano, { incluirHoje = false, casas = null
  *   - linhas do ROF001 com o mesmo Tipo de OS faturado (se nenhum bater, todas as linhas da O.S.);
  *   - setor pelo cadastro Tipos de OS (sigla), reserva pelo nome; uma O.S. conta uma vez em cada setor que tiver;
  *   - média por O.S., arredondada em dias inteiros (como o relógio).
- * Meta = "verde até" (media_meta_dias) da regra da engrenagem (tempo_oficina_regras) do mês do fim do período:
- * mensal > anual; da empresa (só ela marcada) > todas.
+ * Meta = "verde até" (media_meta_dias) da regra da engrenagem (tempo_oficina_regras) do mês do fim do período,
+ * escolhida como na tela (regraDoPeriodo): todas as lojas com a mesma regra própria → ela; senão a de todas;
+ * mensal > anual.
  * @returns { mecanica: { realizado: {p}, meta: {p} }, funilaria: { … } }
  */
 const _cacheTempo = new Map()
+const CASAS_TRUCKS_TEMPO = ['CAMPO GRANDE', 'DOURADOS', 'TRES LAGOAS', 'CHAPADAO'] // sem loja marcada = as 4
 const diasEntre = (a, b) => (a && b ? Math.floor((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000) : null)
 const setorPorNomeTempo = (nome) => {
   const n = normalizaBusca(nome)
@@ -220,28 +226,24 @@ export async function getTempoOficinaPorSetor(ano, { incluirHoje = false, casas 
     cacheSwr(_cacheTempo, chave, () => calcularTempoOficina(ano, { incluirHoje, casas }), { rotulo: 'tempo-oficina' }),
     getSupabaseAdmin()?.from('tempo_oficina_regras').select('ano, mes, empresa_id, media_meta_dias').eq('ano', ano)
       .then(r => r.data || []) ?? [],
-    casas?.length === 1
-      ? getSupabaseAdmin()?.from('dim_empresas').select('id, nome_empresa, nome_empresa_sistema').then(r => r.data || []) ?? []
-      : [],
+    getSupabaseAdmin()?.from('dim_empresas').select('id, nome_empresa, nome_empresa_sistema').then(r => r.data || []) ?? [],
   ])
   if (!realizado) return null
-  // Empresa única marcada → id em dim_empresas (Trucks da casa)
-  let empresaUnica = null
-  if (casas?.length === 1) {
-    const alvo = normalizaBusca(casas[0]).replace(/ DO SUL$/, '')
-    empresaUnica = empresas.find(e => [e.nome_empresa, e.nome_empresa_sistema].some(n => {
-      const x = normalizaBusca(n); return x.includes('TRUCKS') && x.includes(alvo)
-    }))?.id || null
-  }
+  // Lojas Trucks marcadas (nenhuma = as 4) → ids em dim_empresas.
+  const alvos = (casas?.length ? casas : CASAS_TRUCKS_TEMPO).map(c => normalizaBusca(c).replace(/ DO SUL$/, ''))
+  const empresaIds = alvos.map(alvo => empresas.find(e => [e.nome_empresa, e.nome_empresa_sistema].some(n => {
+    const x = normalizaBusca(n); return x.includes('TRUCKS') && x.includes(alvo)
+  }))?.id || null)
+  // Mesma regra da tela Tempo na Oficina (regraDoPeriodo, 23/12/2026): se TODAS as lojas têm regra própria
+  // (mês › anual) com o mesmo valor, vale ela; senão a de todas as empresas (mês › anual). Antes só valia a
+  // regra da empresa com uma loja marcada, e as regras estão cadastradas por empresa: a meta ficava vazia.
   const regraDoMes = (mes) => {
-    const candidatas = [
-      r => empresaUnica && r.empresa_id === empresaUnica && Number(r.mes) === mes,
-      r => empresaUnica && r.empresa_id === empresaUnica && !r.mes,
-      r => !r.empresa_id && Number(r.mes) === mes,
-      r => !r.empresa_id && !r.mes,
-    ]
-    for (const c of candidatas) { const achou = regras.find(c); if (achou) return achou }
-    return null
+    const daEmpresa = (id) => regras.find(r => r.empresa_id === id && Number(r.mes) === mes) || regras.find(r => r.empresa_id === id && !r.mes) || null
+    if (empresaIds.length && empresaIds.every(Boolean)) {
+      const proprias = empresaIds.map(daEmpresa)
+      if (proprias.every(Boolean) && new Set(proprias.map(r => String(r.media_meta_dias ?? ''))).size === 1) return proprias[0]
+    }
+    return regras.find(r => !r.empresa_id && Number(r.mes) === mes) || regras.find(r => !r.empresa_id && !r.mes) || null
   }
   const meta = {}
   const corte = incluirHoje ? diaMS(0) : diaMS(-1)

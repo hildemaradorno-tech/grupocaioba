@@ -1870,7 +1870,7 @@ export default function ProjetosDashboard() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900">Concluir Tarefa</h3>
-                <p className="text-xs text-slate-500 truncate">{modalConcluir.tarefa.nome}</p>
+                <p className="text-xs text-slate-500 whitespace-normal break-words">{renderNome(modalConcluir.tarefa.nome)}</p>
               </div>
             </div>
             <div className="p-4 space-y-3">
@@ -1926,7 +1926,7 @@ export default function ProjetosDashboard() {
               <div className="p-2 bg-red-50 text-red-600 rounded-full shrink-0"><ShieldAlert className="h-5 w-5" /></div>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-slate-900">Remover Tarefa</h3>
-                <p className="text-xs text-slate-500">Confirma a exclusão permanente de <strong className="text-slate-800">"{modalExcluirTarefa.nome}"</strong>?</p>
+                <p className="text-xs text-slate-500">Confirma a exclusão permanente de <strong className="text-slate-800">"{renderNome(modalExcluirTarefa.nome)}"</strong>?</p>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 p-3 bg-slate-50 border-t border-slate-100">

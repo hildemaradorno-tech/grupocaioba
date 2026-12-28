@@ -1,5 +1,5 @@
 import React from 'react'
-import { ShieldCheck, ClipboardList, Calendar, Wrench, Target, Gauge } from 'lucide-react'
+import { ShieldCheck, ClipboardList, Calendar, Wrench, Target, Gauge, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 // Matriz de KPIs › Bloco 3 - Serviços (abas Equipe, Setores e Gerentes): ao lado de cada indicador, um botão
@@ -9,6 +9,10 @@ import { useAuth } from '../../context/AuthContext'
 const GARANTIAS_ABERTO = { url: '/bi/garantias-daf?aba=aberto&modo=dashboard', perm: 'bi/garantias-daf', nome: 'Garantias DAF › Com Garantista (Em Aberto)', icone: ShieldCheck }
 const GARANTIAS_TITULOS = { url: '/bi/garantias-daf?aba=titulos&modo=dashboard', perm: 'bi/garantias-daf', nome: 'Garantias DAF › Títulos a Receber', icone: ShieldCheck }
 const AUDITORIA_OS = { url: '/bi/auditoria-os-aberto?modo=dashboard', perm: 'auditoria-os-aberto/dashboard', nome: 'Auditoria O.S. Aberta › Dashboard', icone: ClipboardList }
+const DRE_GERENCIAL = { url: '/gestao/dre-gerencial', perm: 'gestao/dre-gerencial/dre', nome: 'Gestão › DRE Gerencial › % Absorção do Pós-Vendas', icone: Gauge }
+// Turnover geral = Departamentos OFICINA + RELACIONAMENTOS + PÓS-VENDAS; técnicos = Agrupamento de Cargos Mecânicos.
+const INDICADORES_RH = { url: '/bi/indicadores-rh?aba=Turnover&departamentos=OFICINA,RELACIONAMENTOS,P%C3%93S-VENDAS', perm: 'bi/indicadores-rh', nome: 'BI › Indicadores de RH › Turnover (Oficina + Relacionamentos + Pós-Vendas)', icone: Users }
+const INDICADORES_RH_TECNICOS = { url: '/bi/indicadores-rh?aba=Turnover&agrupamentos=Mec%C3%A2nicos', perm: 'bi/indicadores-rh', nome: 'BI › Indicadores de RH › Turnover (Agrupamento de Cargos Mecânicos)', icone: Users }
 const PLANOS = { url: '/bi/planos-manutencao?aba=Resultado', perm: 'bi/planos-manutencao', nome: 'BI Planos de Manutenção › Resultado', icone: Wrench }
 const agendamento = (aba) => ({ url: `/bi/agendamento-servicos?aba=${encodeURIComponent(aba)}`, perm: 'bi/agendamento-servicos', nome: `BI › Agendamento de Serviços › ${aba}`, icone: Calendar })
 
@@ -29,6 +33,12 @@ const ORIGEM_INDICADOR = {
   'Garantias Aprovada sem Faturamento': GARANTIAS_ABERTO,
   'Garantias Recusadas (fora do prazo)': GARANTIAS_ABERTO,
   'Garantias a Receber Vencidas': GARANTIAS_TITULOS,
+  // DRE Gerencial (23/12/2026): linha % ABSORÇÃO DO PÓS-VENDAS
+  'Absorção de Pós-Venda': DRE_GERENCIAL,
+  'Absorção de PV': DRE_GERENCIAL,
+  // BI › Indicadores de RH (23/12/2026): Pós-Vendas › Serviços
+  'Turnover geral': INDICADORES_RH,
+  'Turnover técnicos': INDICADORES_RH_TECNICOS,
   // BI Agendamento de Serviços
   'Taxa de Agendamento (Por Campanhas)': agendamento('Por Campanhas'),
   'Taxa de Agendamento Ativo (Por Data Agendamento)': agendamento('Por Data Agendamento'),
@@ -68,6 +78,8 @@ for (const g of ['GERENTE FILIAL - DOURADOS', 'GERENTE FILIAL - TRÊS LAGOAS', '
 // SETOR DE MECÂNICA (14/11/2026): Eficácia da Oficina = total da empresa escolhida na tela Indicadores de Produtividade.
 ORIGEM_POR_QUADRO['SETOR DE MECÂNICA|Eficácia da Oficina'] = { url: '/pos-vendas/produtividade', perm: 'pos-vendas/produtividade', nome: 'Pós-Vendas › Indicadores de Produtividade (total da empresa)', icone: Target }
 ORIGEM_POR_QUADRO['CHEFE DE OFICINA|Eficácia da Oficina'] = ORIGEM_POR_QUADRO['SETOR DE MECÂNICA|Eficácia da Oficina']
+// SETOR DE MECÂNICA › Faturamento (23/12/2026): mesma origem do Faturamento do Chefe de Oficina (setor Mecânica).
+ORIGEM_POR_QUADRO['SETOR DE MECÂNICA|Faturamento Total Oficina (Mecânica)'] = ORIGEM_POR_QUADRO['CHEFE DE OFICINA|Faturamento Total Oficina (Equipe)']
 // MECÂNICO SÊNIOR LÍDER (Chapadão do Sul, 25/11/2026): mesmas origens do Chefe de Oficina.
 ORIGEM_POR_QUADRO['MECÂNICO SÊNIOR LÍDER|Faturamento Total Oficina (Peças + Serviços)'] = { ...POSSIBILIDADES, nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Serviços (linha OFICINA)' }
 ORIGEM_POR_QUADRO['MECÂNICO SÊNIOR LÍDER|Eficácia da Oficina'] = ORIGEM_POR_QUADRO['SETOR DE MECÂNICA|Eficácia da Oficina']
@@ -112,11 +124,11 @@ ORIGEM_POR_QUADRO[`${QUADRO_BLOCO2_PV}|Produtividade %`] = { url: '/pos-vendas/p
 ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Faturamento Total Oficina (Peças + Serviços)'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=oficina&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Serviços (linha OFICINA)' }
 
 // Margem Bruta Serviços do GERENTE PÓS-VENDAS (Honda): aba Margem da Sintonia, Entre Datas (dia 1 até ontem).
-ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Serviços'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Venda Serviços)' }
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Serviços'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem de Serviços)' }
 
 // Margens de peças do GERENTE PÓS-VENDAS (Honda): aba Margem da Sintonia, Entre Datas (dia 1 até ontem).
-ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Peças Balcão'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Venda Peças - Balcão)' }
-ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Peças Oficina'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Venda Peças - Oficina)' }
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Peças Balcão'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Peças Balcão)' }
+ORIGEM_POR_QUADRO['GERENTE PÓS-VENDAS|Margem Bruta Peças Oficina'] = { ...POSSIBILIDADES, url: '/pos-vendas/possibilidades?visao=margem&modo=entreDatas', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Margem (% Margem Peças Oficina)' }
 
 // Eficácia e Produtividade do GERENTE PÓS-VENDAS (Honda): tela Indicadores de Produtividade (Produtividade = Resumo,
 // modo Consultores).
@@ -128,12 +140,18 @@ for (const ind of ['Garantias atrasadas', 'Revisões atrasadas', 'Seguradoras at
   ORIGEM_POR_QUADRO[`GERENTE PÓS-VENDAS|${ind}`] = { url: '/honda/contas-a-receber', perm: 'honda/contas-a-receber', nome: 'Honda › Contas a Receber (card Vencido)', icone: ShieldCheck }
 }
 
+// SUPERVISOR PÓS-VENDAS (Honda, 23/12/2026): mesmas origens do GERENTE PÓS-VENDAS.
+for (const chave of Object.keys(ORIGEM_POR_QUADRO).filter(k => k.startsWith('GERENTE PÓS-VENDAS|'))) {
+  ORIGEM_POR_QUADRO[chave.replace('GERENTE PÓS-VENDAS|', 'SUPERVISOR PÓS-VENDAS|')] = ORIGEM_POR_QUADRO[chave]
+}
+
 // Empresa que o link leva para a tela de destino (Possibilidades / Indicadores de Produtividade abrem com ela
 // marcada, 14/11/2026): gerentes pelo quadro (Gerente Geral = todas as Trucks); quadros com seletor de empresa
 // passam a escolhida (prop empresa).
 const EMPRESA_DO_QUADRO = {
   'GERENTE GERAL PÓS-VENDAS': 'TRUCKS',
   'GERENTE PÓS-VENDAS': 'HONDA', // Matriz Honda: todas as Caiobá Motos (ou a escolhida no seletor)
+  'SUPERVISOR PÓS-VENDAS': 'HONDA',
   'BLOCO 2 › PÓS-VENDAS': 'TRUCKS',
   'GERENTE DE SERVIÇO - CAMPO GRANDE': 'CAMPO GRANDE',
   'GERENTE FILIAL - DOURADOS': 'DOURADOS',
@@ -154,7 +172,7 @@ export default function OrigemIndicador({ indicador, quadro = null, empresa = nu
   const urlBase = ehHonda && origem.url.startsWith('/pos-vendas/possibilidades') && !origem.url.includes('modo=')
     ? `${origem.url}${origem.url.includes('?') ? '&' : '?'}modo=entreDatas` : origem.url
   // Parâmetro da empresa em cada tela de destino (a Auditoria já usa "empresa" para o código, então "loja").
-  const param = origem.url.startsWith('/pos-vendas/') ? 'empresa'
+  const param = origem.url.startsWith('/pos-vendas/') || origem.url.startsWith('/bi/indicadores-rh') ? 'empresa'
     : origem.url.startsWith('/bi/auditoria-os-aberto') || origem.url.startsWith('/bi/garantias-daf') ? 'loja' : null
   const url = emp && param
     ? `${urlBase}${urlBase.includes('?') ? '&' : '?'}${param}=${encodeURIComponent(emp)}`

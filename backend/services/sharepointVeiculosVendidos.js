@@ -4,7 +4,9 @@ import { graphGet } from './graphClient.js'
 
 // Veículos vendidos por período (Dealer.net REL_VEICULOSVENDIDOSPORPERIODO_REPORT), um arquivo por ano
 // (ex: "REL_VEICULOSVENDIDOSPORPERIODO_REPORT 2026.xlsx"). Cada linha é uma nota: VEN = venda, DVE = devolução.
-const PASTA = '/Banco de Dados - DAF - Veículos'
+// Desde 10/12/2026 os arquivos ficam na subpasta "Vendas" (antes na pasta de cima): lê as duas, a subpasta primeiro.
+export const PASTA = '/Banco de Dados - DAF - Veículos/Vendas'
+const PASTAS = [PASTA, '/Banco de Dados - DAF - Veículos']
 const PREFIX = 'REL_VEICULOSVENDIDOSPORPERIODO_REPORT'
 
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -47,8 +49,16 @@ export function getVeiculosVendidos() {
 }
 
 async function carregar() {
-  const arquivos = (await listar(PASTA))
-    .filter(i => i.file && i.name?.toLowerCase().startsWith(PREFIX.toLowerCase()))
+  // Mesmo nome nas duas pastas: vale o da subpasta Vendas (a primeira).
+  const vistos = new Set()
+  const arquivos = []
+  for (const pasta of PASTAS) {
+    const itens = await listar(pasta).catch(e => { if (e.response?.status === 404) return []; throw e })
+    for (const i of itens) {
+      if (!i.file || !i.name?.toLowerCase().startsWith(PREFIX.toLowerCase()) || vistos.has(i.name.toLowerCase())) continue
+      vistos.add(i.name.toLowerCase()); arquivos.push(i)
+    }
+  }
   const rows = []
   const arquivosLidos = []
   let lastModified = null

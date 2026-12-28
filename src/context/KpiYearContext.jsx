@@ -6,17 +6,9 @@ const currentYear = new Date().getFullYear()
 export const KPI_YEARS = Array.from({ length: 5 }, (_, i) => currentYear - 1 + i)
 
 export function KpiYearProvider({ children }) {
-  const [year, setYearState] = useState(() => {
-    try {
-      const saved = parseInt(localStorage.getItem('kpi_year') || '', 10)
-      return KPI_YEARS.includes(saved) ? saved : currentYear
-    } catch { return currentYear }
-  })
-
-  const setYear = (y) => {
-    try { localStorage.setItem('kpi_year', String(y)) } catch {}
-    setYearState(y)
-  }
+  // Sempre começa no ano atual (23/12/2026, pedido do usuário) — antes ficava gravado no navegador e a Matriz abria
+  // num ano escolhido antes (ex.: 2027, sem dados). As Matrizes também voltam ao ano atual a cada entrada.
+  const [year, setYear] = useState(currentYear)
 
   // Matriz de KPIs: o período em andamento vale até ONTEM; marcado "Considerar o dia atual", até agora.
   // Sempre começa desmarcado (não fica gravado).

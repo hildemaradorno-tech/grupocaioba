@@ -21,6 +21,7 @@
 import { cacheSwr } from './cacheSwr.js'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
 import { numeroSemanaDoDia } from './kpiSemanas.js'
+import { mesesSelAtual, periodoSelExtra } from './kpiMesesSel.js'
 import { getTitulosAReceber } from './sharepointFinanceiro.js'
 
 // Garantias a Receber Vencidas — card "Vencidos" da aba Títulos a Receber (Garantias DAF): títulos do
@@ -54,7 +55,7 @@ async function titulosVencidosHoje(admin, empresaKey, refISO = diaMS(0)) {
 // Valor de hoje só nos períodos correntes (mês, semana, trimestre, ano); o resto sem valor.
 function soNoPeriodoAtual(qtd, ano, refISO = diaMS(0)) {
   const out = {}
-  for (const k of [...ALL_MONTHS, ...ALL_WEEKS, ...Object.keys(QUARTERS), 'fy']) out[k] = null
+  for (const k of [...ALL_MONTHS, ...ALL_WEEKS, ...Object.keys(QUARTERS), 'fy', ...periodoSelExtra()]) out[k] = null
   const [aRef, mRef, dRef] = refISO.split('-').map(Number)
   const hoje = { getFullYear: () => aRef, getMonth: () => mRef - 1, getDate: () => dRef }
   if (hoje.getFullYear() !== ano || qtd == null) return out
@@ -64,6 +65,7 @@ function soNoPeriodoAtual(qtd, ano, refISO = diaMS(0)) {
   out[`s${String(numeroSemanaDoDia(ano, mes, hoje.getDate())).padStart(2, '0')}`] = qtd
   out[Object.keys(QUARTERS).find(q => QUARTERS[q].includes(m))] = qtd
   out.fy = qtd
+  if (mesesSelAtual()?.includes(mes)) out.sel = qtd // "Total selecionado" com o mês atual
   return out
 }
 
@@ -105,15 +107,17 @@ const DIA_MS = 86_400_000
 const diasDesde = (d, hoje) => Math.floor((hoje - d) / DIA_MS)
 
 // Primeiro e último dia (horário de MS) de cada período do ano: { m01: { ini, fim }, s01: …, q1: …, fy: … }.
+// "Total selecionado" (27/12/2026): 'sel' vai do 1º dia do primeiro mês marcado ao último do último (foto no fim).
 function limitesDosPeriodos(ano) {
   const lim = {}
+  const sel = mesesSelAtual()
   const dia = (mes, d, hora) => new Date(`${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}T${hora}-04:00`)
   for (let mes = 1; mes <= 12; mes++) {
     const dias = new Date(ano, mes, 0).getDate()
     const m = `m${String(mes).padStart(2, '0')}`
     for (let d = 1; d <= dias; d++) {
       const ini = dia(mes, d, '00:00:00'), fim = dia(mes, d, '23:59:59')
-      for (const k of [m, `s${String(numeroSemanaDoDia(ano, mes, d)).padStart(2, '0')}`, Object.keys(QUARTERS).find(q => QUARTERS[q].includes(m)), 'fy']) {
+      for (const k of [m, `s${String(numeroSemanaDoDia(ano, mes, d)).padStart(2, '0')}`, Object.keys(QUARTERS).find(q => QUARTERS[q].includes(m)), 'fy', ...(sel && sel[0] <= mes && mes <= sel[sel.length - 1] ? ['sel'] : [])]) {
         if (!lim[k]) lim[k] = { ini, fim }
         else lim[k].fim = fim
       }
@@ -242,7 +246,7 @@ async function calcularIndicadoresGarantia(ano, empresaKey, { incluirHoje = fals
   const recusasPct = {}
   const fotos = new Map() // data (ms) → contagem (vários períodos terminam no mesmo dia)
   const lim = limitesDosPeriodos(ano)
-  for (const k of [...ALL_MONTHS, ...ALL_WEEKS, ...Object.keys(QUARTERS), 'fy']) {
+  for (const k of [...ALL_MONTHS, ...ALL_WEEKS, ...Object.keys(QUARTERS), 'fy', ...periodoSelExtra()]) {
     const p = lim[k]
     // Sem valor: período que não existe no ano, ainda não começou, ou terminou antes do histórico existir.
     if (!p || !primeiroLog || p.ini > agora || p.fim < primeiroLog) {

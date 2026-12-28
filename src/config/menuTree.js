@@ -451,6 +451,20 @@ export const MENU_TREE = [
               { key: 'bi/campanha/empresa-cs', label: 'Empresa Chapadão do Sul' },
             ],
           },
+          {
+            // Indicadores de RH (Turnover), 23/12/2026; veio do agrupamento "Geral" (retirado) no mesmo dia.
+            // Mesmo padrão do Planos de Manutenção: a key da tela (bi/indicadores-rh) dá o acesso (rotas do backend e
+            // RLS usam ela); cada aba é uma permissão própria; os itens da engrenagem são ações em acoesMenu.js.
+            key: '_bi.indicadores-rh',
+            label: 'Indicadores de RH',
+            navTo: 'bi/indicadores-rh',
+            children: [
+              { key: 'bi/indicadores-rh', label: 'Tela BI — Indicadores de RH' },
+              { key: 'bi/indicadores-rh/resumo', label: 'Aba Resumo' },
+              { key: 'bi/indicadores-rh/indicadores', label: 'Aba Turnover' },
+              { key: 'bi/indicadores-rh/funcionarios', label: 'Aba Funcionários' },
+            ],
+          },
         ],
       },
       {

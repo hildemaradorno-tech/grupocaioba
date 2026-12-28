@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BarChart2, TrendingUp, Activity, Wrench, Package, Wallet, RefreshCw, Loader2, BookOpen } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
@@ -11,7 +11,7 @@ import { getStatusSincronizacao } from '../../services/kpiService'
 import KpiDashboardExecutivo from './KpiDashboardExecutivo'
 import KpiIndicadoresCorporativos from './KpiIndicadoresCorporativos'
 import KpiIndicadoresOperacionais from './KpiIndicadoresOperacionais'
-import KpiBloco3Servicos from './KpiBloco3Servicos'
+import KpiBloco3Servicos, { definirPessoaDoLink } from './KpiBloco3Servicos'
 import KpiBloco3Pecas from './KpiBloco3Pecas'
 import KpiOrcamentoBacklog from './KpiOrcamentoBacklog'
 import PeriodSelector, { usePeriodSelector, MODES_COM_SEMANAL } from '../../components/kpi/PeriodSelector'
@@ -32,7 +32,25 @@ const ABAS = [
 
 // Abas que vêm da planilha da Matriz (só total do grupo) — o seletor de empresa não as filtra.
 // Bloco 2 saiu (24/11/2026): a aba Pós-Vendas segue as empresas marcadas.
-const ABAS_SO_GRUPO = new Set(['resultados', 'bloco1', 'orcamento-backlog'])
+// Resultados e Bloco 1 saíram (27/12/2026): seguem as empresas marcadas (DRE por empresa).
+const ABAS_SO_GRUPO = new Set(['orcamento-backlog'])
+
+// Link da aba Resultados (27/12/2026): ?aba=…&ano=2026&periodo=q1|q2|q3|q4|fy[&quadro=…][&consultor=…|&mecanico=…][&hoje=1]
+// abre a Matriz já no bloco, ano e período do valor clicado (trimestre → visão Trimestral; fy → visão Anual).
+function filtrosDoLink() {
+  try {
+    const p = new URLSearchParams(window.location.search)
+    const periodo = p.get('periodo')
+    const ano = Number(p.get('ano')) || null
+    return {
+      ano, periodo,
+      visao: /^q[1-4]$/.test(periodo || '') ? 'trimestral' : periodo === 'fy' ? 'anual' : null,
+      quadro: p.get('quadro'), area: p.get('area'), consultor: p.get('consultor'), mecanico: p.get('mecanico'),
+      hoje: p.get('hoje') === '1',
+      empresas: (p.get('empresas') || '').split(',').map(s => s.trim()).filter(Boolean),
+    }
+  } catch { return {} }
+}
 
 export const KPI_MATRIZ_PERMS = ABAS.map(a => a.permKey)
 export default function KpiMatriz() {
@@ -40,14 +58,32 @@ export default function KpiMatriz() {
   // Sempre que entra na Matriz de KPIs: visão Mensal no mês atual. Limpa a seleção de período guardada
   // (antes das abas montarem — elas leem esses valores ao iniciar). Trocar de aba dentro da Matriz
   // continua mantendo o período escolhido.
-  useState(() => {
+  const [link] = useState(() => {
     for (const campo of ['viewMode', 'visibleT', 'visibleM', 'weekMonth', 'visibleS']) {
       try { localStorage.removeItem(`period_kpi-matriz_${campo}`) } catch { /* sem localStorage */ }
     }
+    // Veio do link da aba Resultados: já deixa o trimestre, o quadro/área e o funcionário prontos antes das abas montarem.
+    const l = filtrosDoLink()
+    try {
+      if (l.visao === 'trimestral') localStorage.setItem('period_kpi-matriz_visibleT', JSON.stringify({ q1: false, q2: false, q3: false, q4: false, [l.periodo]: true }))
+      if (l.quadro) sessionStorage.setItem('kpi-matriz-bloco3-servicos-quadro', l.quadro)
+      if (l.area) sessionStorage.setItem('kpi-matriz-bloco2-area', l.area)
+    } catch { /* sem storage */ }
+    if (l.consultor || l.mecanico) definirPessoaDoLink({ consultor: l.consultor, mecanico: l.mecanico })
+    return l
   })
   // Seletor único de Visão/Meses no topo, ao lado do Ano (depois da limpeza acima: abre no mês atual).
-  const periodState = usePeriodSelector('kpi-matriz')
-  const { year, setYear, incluirHoje, setIncluirHoje } = useKpiYear()
+  const periodState = usePeriodSelector('kpi-matriz', link.visao || 'mensal')
+  const { year, setYear, incluirHoje, setIncluirHoje, setEmpresasDaf } = useKpiYear()
+  // Sempre que entra na Matriz: mês e ano atuais (23/12/2026). As abas só montam depois disso (não buscam o ano antigo).
+  const [iniciado, setIniciado] = useState(false)
+  useLayoutEffect(() => {
+    const anoAtual = link.ano || new Date().getFullYear()
+    if (year !== anoAtual) setYear(anoAtual)
+    if (link.hoje && !incluirHoje) setIncluirHoje(true)
+    setEmpresasDaf(link.empresas?.length ? link.empresas : []) // Todas as empresas, ou as do link da aba Resultados (27/12/2026)
+    setIniciado(true)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const { status: sourceStatus, refreshToken, refreshData } = useKpiSourceStatus()
   // Atualização compartilhada com o BI Campanha Pós-Venda (Matriz + Campanha, um processo só no
   // backend): o botão fica travado em todas as telas enquanto qualquer pessoa estiver atualizando,
@@ -77,6 +113,13 @@ export default function KpiMatriz() {
     return abasVisiveis.some(a => a.key === pedida) ? pedida : abasVisiveis[0]?.key
   })
   const abaAtual = abasVisiveis.find(a => a.key === aba) || abasVisiveis[0]
+  // Trocar de bloco (27/12/2026, pedido do usuário): cada bloco abre na visão Mensal do mês atual, com Todas as empresas.
+  const trocarAba = (key) => {
+    if (key === abaAtual?.key) return
+    setAba(key)
+    periodState.resetarMesAtual()
+    setEmpresasDaf([])
+  }
   const podeSincronizar = true // botão Atualizar Dados/Sincronizar liberado para todos — não fica no Grupo de Acessos
   const daf = useEmpresasDaf()
 
@@ -184,7 +227,7 @@ export default function KpiMatriz() {
               {abasVisiveis.map(({ key, label, icon: Icon }) => (
                 <button
                   key={key}
-                  onClick={() => setAba(key)}
+                  onClick={() => trocarAba(key)}
                   className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors ${
                     abaAtual.key === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'
                   }`}
@@ -203,7 +246,7 @@ export default function KpiMatriz() {
             </p>
           )}
           <div className="flex-1 overflow-y-auto">
-            {abaAtual.periodo ? <abaAtual.Componente periodState={periodState} /> : <abaAtual.Componente />}
+            {!iniciado ? null : abaAtual.periodo ? <abaAtual.Componente periodState={periodState} /> : <abaAtual.Componente />}
           </div>
         </>
       ) : (

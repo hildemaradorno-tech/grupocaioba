@@ -9,6 +9,8 @@ import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, 
 import { supabase } from '../../services/supabaseClient'
 import { semAcento, fmtH, fmtPct } from './produtividadeCalculos'
 import { tipoInternoMotos } from './AbaEncerradoFaturado'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_APLICADAS_TIPO } from './produtividadeInfo'
 
 async function lerTudo(consulta) {
   const out = []
@@ -60,7 +62,8 @@ export default function AplicadasPorTipo({ periodo, noEscopo, excluidos }) {
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
-      <p className="text-[11px] font-bold text-slate-600 mb-1">Horas aplicadas por tipo de O.S. interno</p>
+      <p className="text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">Horas aplicadas por tipo de O.S. interno
+        <BotaoInfo titulo="Horas aplicadas por tipo de O.S. interno" info={INFO_APLICADAS_TIPO} /></p>
       {erro && <p className="text-[11px] text-red-600">{erro}</p>}
       {!dados.length ? <p className="text-[11px] text-slate-400 py-6 text-center">Sem horas aplicadas no período.</p> : (
         <ResponsiveContainer width="100%" height={260}>

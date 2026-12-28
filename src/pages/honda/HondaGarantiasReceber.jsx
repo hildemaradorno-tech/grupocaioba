@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react'
 import { Bike, RefreshCw, AlertTriangle, ShieldCheck, Wrench, Building2, X, Info, Wallet, CalendarClock, CalendarCheck2, Settings, Plus, Trash2, BarChart2 } from 'lucide-react'
 import HondaResumoGarantias from './HondaResumoGarantias'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_ABAS_HONDA } from './hondaReceberInfo'
 import { supabase, apiService } from '../../services/supabaseClient'
 import { useAuth } from '../../context/AuthContext'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
@@ -859,8 +861,8 @@ export default function HondaGarantiasReceber() {
               const CardIcon = cardCfg.icon
               const ativo = filtroPrazo === cardCfg.key
               return (
+                <div key={cardCfg.label} className="relative grid">
                 <button
-                  key={cardCfg.label}
                   type="button"
                   onClick={() => setFiltroPrazo(cardCfg.key)}
                   className={`text-left rounded-lg border p-3 shadow-sm transition-all hover:shadow-md ${cardCfg.bg} ${cardCfg.border} ${ativo ? `ring-2 ring-offset-1 ${cardCfg.ring} shadow-md` : ''}`}
@@ -874,6 +876,8 @@ export default function HondaGarantiasReceber() {
                   </p>
                   <p className={`text-xs font-bold mt-1 ${cardCfg.valorColor}`}>{fmtMoeda(info.valor)}</p>
                 </button>
+                <BotaoInfo titulo={cardCfg.label} info={INFO_ABAS_HONDA[cardCfg.key ?? 'total']} className="absolute top-3 right-3" />
+                </div>
               )
             })}
           </div>}

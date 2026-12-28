@@ -110,7 +110,7 @@ export default function ProjEmailConfig() {
       {/* 1. Tarefas */}
       <section className="bg-white rounded-lg border border-slate-200 p-4 space-y-2">
         <h2 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" /> Aviso de início e vencimento de tarefa</h2>
-        <p className="text-[11px] text-slate-400">Vai para o responsável pela tarefa. Tarefas concluídas ou canceladas não recebem aviso. O mesmo aviso nunca é enviado duas vezes, exceto a lista de segunda-feira.</p>
+        <p className="text-[11px] text-slate-400">Vai para o responsável pela tarefa. Tarefas concluídas ou canceladas não recebem aviso. O mesmo aviso nunca é enviado duas vezes, exceto a lista de segunda-feira. Todos os avisos do dia vão juntos: cada pessoa recebe um único e-mail por dia.</p>
         {'tarefa_inicio_ativo' in cfg && (
           <Linha ativo={cfg.tarefa_inicio_ativo} onAtivo={v => set('tarefa_inicio_ativo', v)} titulo="No dia do início"
             dica="Avisa que a tarefa começa hoje (Data Início = hoje)." />
@@ -128,7 +128,7 @@ export default function ProjEmailConfig() {
         </Linha>
         {'tarefa_atraso_semanal_ativo' in cfg && (
           <Linha ativo={cfg.tarefa_atraso_semanal_ativo} onAtivo={v => set('tarefa_atraso_semanal_ativo', v)} titulo="Toda segunda-feira: lista das atrasadas"
-            dica="Um e-mail por responsável com todas as suas tarefas em atraso. Repete toda semana até a tarefa ser concluída." />
+            dica="Lista com todas as tarefas em atraso do responsável, dentro do e-mail de avisos do dia. Repete toda semana até a tarefa ser concluída." />
         )}
 
         <div className="pt-2 space-y-2">

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react'
 import { RefreshCw, Clock, ClipboardList, AlertTriangle, Hourglass, ChevronRight, ChevronDown, Search, ArrowUp, ArrowDown, ArrowUpDown, X } from 'lucide-react'
 import { apiService } from '../../services/api'
+import BotaoInfo from '../../components/BotaoInfo'
+import { INFO_TEMPO } from '../bi/possibilidadesInfo'
 import { fmt, fmtDate, primeiroUltimoNome, diasOficina } from './auditoriaOsRegras'
 
 // Visão "Tempo na Oficina" do BI Possibilidades (Pós-Vendas): O.S. em aberto agora (dias da abertura até hoje) +
@@ -84,7 +86,7 @@ function RelogioTempo({ valor, regra, qtdDentro, qtdTotal }) {
     <div className="h-full rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-4">
       <div className="flex flex-col items-center shrink-0 w-[45%] max-w-[190px]">
       <p className="text-[11px] font-bold uppercase text-slate-700 text-center leading-tight">
-        {regra ? `Saíram em até ${regra.dias_limite} dias` : 'Saída no prazo'}
+        {regra ? `Saíram em até ${regra.dias_limite} dias` : 'Saída no prazo'} <BotaoInfo titulo="Saída no prazo" info={INFO_TEMPO.prazo} className="align-middle" />
       </p>
       <svg viewBox="0 0 180 116" className="w-full">
         {regra ? (
@@ -147,7 +149,7 @@ function RelogioMedia({ media, regra }) {
   return (
     <div className="h-full rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-4">
       <div className="flex flex-col items-center shrink-0 w-[45%] max-w-[190px]">
-      <p className="text-[11px] font-bold uppercase text-slate-700 text-center leading-tight">Média de dias na oficina</p>
+      <p className="text-[11px] font-bold uppercase text-slate-700 text-center leading-tight">Média de dias na oficina <BotaoInfo titulo="Média de dias na oficina" info={INFO_TEMPO.media} className="align-middle" /></p>
       <svg viewBox="0 0 180 116" className="w-full">
         {temFaixas ? (
           <>
@@ -604,7 +606,7 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
 
           {/* Faixas de dias — clique filtra (abaixo dos indicadores, largura toda) */}
           <div className="rounded-lg border border-slate-200 bg-white p-3">
-            <p className="text-[11px] font-bold text-slate-700 uppercase mb-2">O.S. por tempo na oficina (dias)</p>
+            <p className="text-[11px] font-bold text-slate-700 uppercase mb-2 flex items-center gap-1">O.S. por tempo na oficina (dias)<BotaoInfo titulo="O.S. por tempo na oficina" info={INFO_TEMPO.faixas} /></p>
             <div className="grid grid-cols-3 md:grid-cols-7 gap-2">
               {/* Passagens (O.S. faturadas): total das faixas, em cinza; clique limpa o filtro de faixa */}
               <button type="button" onClick={() => setFiltros(x => ({ ...x, faixa: '' }))}
@@ -649,7 +651,7 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
             <table className="w-full text-xs">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[11px]">
                 <tr>
-                  <th className="p-2 text-left font-semibold">Setor › Tipo Interno › Tipo de OS</th>
+                  <th className="p-2 text-left font-semibold"><span className="inline-flex items-center gap-1">Setor › Tipo Interno › Tipo de OS<BotaoInfo titulo="Setor › Tipo Interno › Tipo de OS" info={INFO_TEMPO.arvore} /></span></th>
                   <th className="p-2 text-right font-semibold">Qtde O.S.</th>
                   <th className="p-2 text-center font-semibold">Média dias</th>
                   <th className="p-2 text-center font-semibold">Maior</th>
@@ -677,7 +679,7 @@ export default function TempoNaOficina({ empresas = [], backend, periodo: period
 
           {/* Lista das O.S. */}
           <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
-            <p className="px-3 pt-3 text-[11px] font-bold text-slate-700 uppercase">{tituloOs} ({filtradas.length} linhas)</p>
+            <p className="px-3 pt-3 text-[11px] font-bold text-slate-700 uppercase flex items-center gap-1">{tituloOs} ({filtradas.length} linhas)<BotaoInfo titulo={tituloOs} info={INFO_TEMPO.lista} /></p>
             <table className="w-full text-xs mt-2">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[11px]">
                 <tr>
