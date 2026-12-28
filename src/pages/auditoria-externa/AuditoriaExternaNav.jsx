@@ -4,6 +4,7 @@ import { LayoutDashboard, ShieldAlert, ListChecks, CalendarClock, Tag, X } from 
 import { useAuth } from '../../context/AuthContext'
 import MenuEngrenagem from '../../components/MenuEngrenagem'
 import TiposDivergenciaAuditoria from './TiposDivergenciaAuditoria'
+import TiposAcaoAuditoria from './TiposAcaoAuditoria'
 
 const LINKS = [
   { to: '/auditoria-externa/dashboard', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -42,7 +43,11 @@ export default function AuditoriaExternaNav() {
 // Cadastros da Auditoria Externa no botão engrenagem (10/12/2026) — Tipos de Divergência saiu do
 // menu Configurações; a key (auditoria-externa/tipos-divergencia) e as permissões foram mantidas.
 // Abre em pop-up por cima da tela (a própria tela de cadastro renderizada dentro da janela).
+// Tipos de Ação entrou na engrenagem em 28/12/2026 (antes era o botão "Novo Tipo de Ação" do
+// Plano de Ação); key auditoria-externa/tipos-acao e permissões mantidas.
+const TiposAcaoEmbutido = () => <TiposAcaoAuditoria embutido />
 const CADASTROS = [
+  { path: 'auditoria-externa/tipos-acao', label: 'Tipos de Ação', icon: ListChecks, Tela: TiposAcaoEmbutido },
   { path: 'auditoria-externa/tipos-divergencia', label: 'Tipos de Divergência', icon: Tag, Tela: TiposDivergenciaAuditoria },
 ]
 

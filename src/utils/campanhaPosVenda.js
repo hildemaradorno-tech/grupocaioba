@@ -124,6 +124,13 @@ export const CAMPANHA = {
   ],
 }
 
+// Empresas da Caiobá Motos: podem ser marcadas no cadastro da campanha (campanha_pv.unidades), mas ainda não
+// têm regras nem apuração (o cálculo usa a Matriz de KPIs - DAF) — por isso ficam fora de CAMPANHA.unidades.
+export const UNIDADES_MOTOS = [
+  { id: 'MOTOS_CG', nome: 'CAIOBÁ MOTOS - CAMPO GRANDE', empresaId: 'd0648939-4565-40dd-9ae3-2a443ba54377' },
+  { id: 'MOTOS_BAR', nome: 'CAIOBÁ MOTOS - BARRETOS', empresaId: 'a5b468a4-99b1-47de-b11f-657f3628e002' },
+]
+
 // Dias úteis da semana/mês POR UNIDADE (cada empresa tem seu calendário e feriados).
 export const pesoSemana = (s, uid) => s.pesos?.[uid] ?? 0
 export const pesoTotal = (cfg, uid) => cfg.semanas.reduce((acc, s) => acc + pesoSemana(s, uid), 0)
@@ -324,7 +331,7 @@ export function semanasMatrizDoMes(ano, mes) {
 }
 
 // Mesma regra da Matriz de KPIs (KpiBloco3Servicos calcAtingimento).
-function calcAtingimentoMatriz(orientacao, meta, realizado) {
+export function calcAtingimentoMatriz(orientacao, meta, realizado) {
   if (realizado == null || meta == null) return null
   if (orientacao === '<') {
     // Menor é melhor: realizado 0 cumpre qualquer meta; meta 0 só é cumprida com realizado 0.

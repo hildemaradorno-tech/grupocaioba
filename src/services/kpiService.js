@@ -116,18 +116,19 @@ export async function fetchBloco3Servicos(p){ return tryFetch('bloco3-servicos',
 // ── Campanha Pós-Venda: quadros da Matriz em lote ─────────────────────────────
 // Os pedidos feitos no mesmo instante (todas as pessoas de uma função) viram um POST só por quadro
 // (/campanha-lote). Resolve com o quadro, ou null se não veio (backend fora do ar / falha).
+// meses: '11,12' = coluna 'sel' com a conta exata desses meses juntos ("Total selecionado").
 // tipo: 'servicos' | 'posvenda' | 'pecas'; params: os mesmos do GET (consultor, mecanico, empresaOficina…).
 const _lote = { fila: [], timer: null }
 
-export function pedirQuadroCampanha({ year, tipo, quadro, params = {}, forcar = false }) {
-  const chave = cacheKey(`lote:${tipo}:${quadro}`, { year, ...params })
+export function pedirQuadroCampanha({ year, tipo, quadro, params = {}, meses = null, forcar = false }) {
+  const chave = cacheKey(`lote:${tipo}:${quadro}`, { year, ...params, ...(meses ? { meses } : {}) })
   if (!forcar) {
     const hit = cacheGet(chave)
     if (hit) return Promise.resolve(hit)
   }
   if (_emAndamento.has(chave)) return _emAndamento.get(chave)
   const p = new Promise((resolve) => {
-    _lote.fila.push({ chave, year, tipo, quadro, params, resolve })
+    _lote.fila.push({ chave, year, tipo, quadro, params, meses, resolve })
     if (!_lote.timer) _lote.timer = setTimeout(enviarLotes, 40)
   })
   _emAndamento.set(chave, p)
@@ -141,7 +142,7 @@ async function enviarLotes() {
   // Um POST por ano + quadro: uma função lenta (ex.: pessoa sem base guardada) não segura as outras.
   const grupos = new Map()
   for (const item of fila) {
-    const g = `${item.year}|${item.tipo}|${item.quadro}`
+    const g = `${item.year}|${item.tipo}|${item.quadro}|${item.meses || ''}`
     if (!grupos.has(g)) grupos.set(g, [])
     grupos.get(g).push(item)
   }
@@ -155,6 +156,7 @@ async function enviarLotes() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           year: itens[0].year,
+          ...(itens[0].meses ? { meses: itens[0].meses } : {}),
           pedidos: itens.map((it, i) => ({ k: String(i), tipo: it.tipo, quadro: it.quadro, params: it.params })),
         }),
         signal: controller.signal,

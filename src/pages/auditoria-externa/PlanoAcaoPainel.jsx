@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
 import { Plus, Edit2, Trash2, CheckCircle2, RotateCcw, Clock, User, Eye, ChevronRight, ChevronDown, Users, Settings, Building2, Layers, CircleDot, Tag, ShieldAlert, CalendarClock } from 'lucide-react'
 import { useSessionState } from '../../hooks/useSessionState'
 import { useAuth } from '../../context/AuthContext'
@@ -93,8 +92,6 @@ export default function PlanoAcaoPainel() {
   const canAvancarStatus = hasActionOrDefault('auditoria-externa/plano-acao', 'avancar_status_acao')
   const canVoltarStatus = hasActionOrDefault('auditoria-externa/plano-acao', 'voltar_status_acao')
   const canValidar = hasActionOrDefault('auditoria-externa/plano-acao', 'validar_plano_acao')
-  const canVerTiposAcao = hasPermission('auditoria-externa/tipos-acao')
-  const canCriarTipoAcao = hasActionOrDefault('auditoria-externa/tipos-acao', 'editar')
   const canEditarAchado = hasActionOrDefault('auditoria-externa/divergencias', 'editar_achado')
   const canVerTodos = hasActionOrDefault('auditoria-externa/dashboard', 'ver_todos') &&
     (empresasPermitidasAuditoriaEfetivas.size > 0 || departamentosPermitidosAuditoriaEfetivos.size > 0)
@@ -208,6 +205,31 @@ export default function PlanoAcaoPainel() {
     return Object.entries(STATUS_PLANO_MAP).filter(([value]) => usados.has(value))
   }, [planosVisiveis])
 
+  // Os filtros ficam salvos no navegador (localStorage) e sobrevivem por semanas. Um valor
+  // salvo que não existe mais nas opções (ex.: departamento/empresa do cadastro antigo, ação
+  // excluída) deixava a caixa mostrando "Todos" mas o filtro continuava valendo e escondia
+  // tudo ("Nenhuma divergência cadastrada ainda"). Depois de carregar, descarta esses valores
+  // e também chaves antigas que não existem mais no filtro (28/12/2026).
+  useEffect(() => {
+    if (loading) return
+    const opcoes = {
+      cicloId: ciclosVisiveis.map(c => c.id),
+      tipoAcaoId: tiposAcaoDisponiveis.map(o => o.id),
+      tipoDivergenciaId: tiposDivergenciaDisponiveis.map(o => o.id),
+      empresaId: empresasDisponiveis.map(o => o.id),
+      departamentoId: departamentosDisponiveis.map(o => o.id),
+      responsavelId: responsaveisDisponiveis.map(o => o.id),
+      status: statusDisponiveis.map(([value]) => value),
+    }
+    const limpo = { ...FILTROS_VAZIOS }
+    for (const k of Object.keys(FILTROS_VAZIOS)) {
+      const v = filtros?.[k]
+      if (v && opcoes[k].includes(v)) limpo[k] = v
+    }
+    const mudou = Object.keys({ ...limpo, ...(filtros || {}) }).some(k => (filtros?.[k] || '') !== (limpo[k] || ''))
+    if (mudou) setFiltros(limpo)
+  }, [loading, filtros, setFiltros, ciclosVisiveis, tiposAcaoDisponiveis, tiposDivergenciaDisponiveis, empresasDisponiveis, departamentosDisponiveis, responsaveisDisponiveis, statusDisponiveis])
+
   const planoPassaFiltro = useCallback((p) => {
     if (filtros.tipoAcaoId && p.tipo_acao_id !== filtros.tipoAcaoId) return false
     if (filtros.empresaId && p.empresa_id !== filtros.empresaId) return false
@@ -220,8 +242,11 @@ export default function PlanoAcaoPainel() {
   // Uma linha por Divergência cadastrada — com todas as Ações (planos de ação) dela, se já existirem.
   // Com filtro avançado ativo, só ficam as ações que batem no filtro, e divergências sem
   // nenhuma ação correspondente somem da lista.
+  // Ciclo e Tipo de Divergência filtram a divergência (não a ação): com só eles ativos, as
+  // divergências ainda sem ação continuam aparecendo, para poder cadastrar a ação (28/12/2026).
+  const hasFiltroAcao = !!(filtros.tipoAcaoId || filtros.empresaId || filtros.departamentoId || filtros.responsavelId || filtros.status)
   const linhas = useMemo(() => {
-    const planosBase = hasFiltroAtivo ? planosVisiveis.filter(planoPassaFiltro) : planosVisiveis
+    const planosBase = hasFiltroAcao ? planosVisiveis.filter(planoPassaFiltro) : planosVisiveis
     const planosPorAchado = new Map()
     for (const p of planosBase) {
       if (!planosPorAchado.has(p.achado_id)) planosPorAchado.set(p.achado_id, [])
@@ -233,9 +258,9 @@ export default function PlanoAcaoPainel() {
     let base = [...achadosBase]
       .sort(compararPorCodigo)
       .map(a => ({ achado: a, planosDoAchado: planosPorAchado.get(a.id) || [] }))
-    if (hasFiltroAtivo) base = base.filter(l => l.planosDoAchado.length > 0)
+    if (hasFiltroAcao) base = base.filter(l => l.planosDoAchado.length > 0)
     return base
-  }, [achadosVisiveis, planosVisiveis, hasFiltroAtivo, planoPassaFiltro, filtros.cicloId, filtros.tipoDivergenciaId])
+  }, [achadosVisiveis, planosVisiveis, hasFiltroAcao, planoPassaFiltro, filtros.cicloId, filtros.tipoDivergenciaId])
 
   // Divergências agrupadas por Ciclo de Auditoria.
   const gruposPorCiclo = useMemo(() => {
@@ -322,14 +347,6 @@ export default function PlanoAcaoPainel() {
               >
                 <Users className="h-4 w-4" /> {verTodos ? '← Minha Visão' : 'Ver Todos'}
               </button>
-            )}
-            {canVerTiposAcao && canCriarTipoAcao && (
-              <Link
-                to="/auditoria-externa/tipos-acao"
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-sm transition-colors whitespace-nowrap"
-              >
-                <Plus className="h-4 w-4" /> Novo Tipo de Ação
-              </Link>
             )}
             <AuditoriaExternaEngrenagem />
           </div>

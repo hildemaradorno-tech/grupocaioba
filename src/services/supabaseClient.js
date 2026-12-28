@@ -314,6 +314,10 @@ const _bloquearExclusaoSeAprovada = async (tabela, tipo, filtros) => {
   }
 }
 
+// Campanhas de Pós-Vendas: a principal (campanhaId null) usa fato_campanha_*; as cadastradas, campanha_pv_*.
+const tabelaCampanha = (tipo, campanhaId) => (campanhaId ? `campanha_pv_${tipo}` : `fato_campanha_${tipo}`)
+const daCampanha = (consulta, campanhaId) => (campanhaId ? consulta.eq('campanha_id', campanhaId) : consulta)
+
 export const apiService = {
   // USUÁRIOS
   getUsuarios: async () => {
@@ -2424,6 +2428,21 @@ export const apiService = {
     return todas
   },
 
+  // BI Sintonia Geral de Pós-Vendas: soma por EMPRESA × mês × Medida × Tipo de OS (27/12/2026). Paginado.
+  getBiMedidasMensalEmpresa: async ({ dataInicio, dataFim, medidaIds }) => {
+    const PAGE = 1000
+    const todas = []
+    for (let de = 0; ; de += PAGE) {
+      const { data, error } = await supabase.rpc('bi_medidas_mensal_empresa', {
+        p_inicio: dataInicio, p_fim: dataFim, p_medida_ids: medidaIds?.length ? medidaIds : null,
+      }).order('medida_id').order('empresa_norm').order('ano').order('mes').order('tipo_os').range(de, de + PAGE - 1)
+      if (error) throw error
+      todas.push(...(data || []))
+      if (!data || data.length < PAGE) break
+    }
+    return todas
+  },
+
   // Botão "Atualizar agora": backend relê o SharePoint no período e regrava fato_bi_medidas_diario.
   sincronizarBiMedidas: async ({ dataInicio, dataFim }) => {
     const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'
@@ -3723,11 +3742,11 @@ export const apiService = {
   // um mês afetava os seguintes). Sem gravação da empresa no mês, usa a GERAL do mesmo mês (gravações
   // antigas, de antes da separação por empresa); sem nenhuma, null (padrão do sistema). Para trazer
   // valores de outro mês, a aba Regras tem "Copiar do mês anterior".
-  getCampanhaRegras: async (ano, mes, unidade) => {
+  getCampanhaRegras: async (ano, mes, unidade, campanhaId = null) => {
     const doMes = async (u) => {
-      const { data, error } = await supabase
-        .from('fato_campanha_regras')
-        .select('ano, mes, unidade, dados, atualizado_em, atualizado_por')
+      const { data, error } = await daCampanha(supabase
+        .from(tabelaCampanha('regras', campanhaId))
+        .select('ano, mes, unidade, dados, atualizado_em, atualizado_por'), campanhaId)
         .eq('unidade', u)
         .eq('ano', ano)
         .eq('mes', mes)
@@ -3735,54 +3754,100 @@ export const apiService = {
       if (error) throw error
       return data || null
     }
-    return (await doMes(unidade)) || (await doMes('GERAL'))
+    return (await doMes(unidade)) || (campanhaId ? null : await doMes('GERAL'))
   },
 
   // Regras de TODAS as empresas em um mês (uma linha por empresa) — para os vínculos por quadro
   // ("Vale também para"): a empresa vinculada lê o quadro da empresa de origem.
-  getCampanhaRegrasMes: async (ano, mes) => {
-    const { data, error } = await supabase
-      .from('fato_campanha_regras')
-      .select('unidade, dados')
+  getCampanhaRegrasMes: async (ano, mes, campanhaId = null) => {
+    const { data, error } = await daCampanha(supabase
+      .from(tabelaCampanha('regras', campanhaId))
+      .select('unidade, dados'), campanhaId)
       .eq('ano', ano)
       .eq('mes', mes)
     if (error) throw error
     return data || []
   },
 
-  salvarCampanhaRegras: async (ano, mes, unidade, dados, usuarioEmail = null) => {
+  salvarCampanhaRegras: async (ano, mes, unidade, dados, usuarioEmail = null, campanhaId = null) => {
     const { error } = await supabase
-      .from('fato_campanha_regras')
-      .upsert({ ano, mes, unidade, dados, atualizado_em: new Date().toISOString(), atualizado_por: usuarioEmail },
-        { onConflict: 'ano,mes,unidade' })
+      .from(tabelaCampanha('regras', campanhaId))
+      .upsert({ ...(campanhaId ? { campanha_id: campanhaId } : {}), ano, mes, unidade, dados, atualizado_em: new Date().toISOString(), atualizado_por: usuarioEmail },
+        { onConflict: `${campanhaId ? 'campanha_id,' : ''}ano,mes,unidade` })
     if (error) throw error
   },
 
   // Fechamento do mês da Campanha (por empresa): linha de fato_campanha_fechamento com periodo 'MES'.
   // status 'fechado' = valores congelados (dados = foto); 'reaberto' = histórico do último fechamento.
-  getCampanhaFechamento: async (ano, mes, unidade) => {
-    const { data, error } = await supabase
-      .from('fato_campanha_fechamento')
-      .select('ano, mes, unidade, status, dados, fechado_em, fechado_por, reaberto_em, reaberto_por')
+  getCampanhaFechamento: async (ano, mes, unidade, campanhaId = null) => {
+    const { data, error } = await daCampanha(supabase
+      .from(tabelaCampanha('fechamento', campanhaId))
+      .select('ano, mes, unidade, status, dados, fechado_em, fechado_por, reaberto_em, reaberto_por'), campanhaId)
       .eq('ano', ano).eq('mes', mes).eq('unidade', unidade).eq('periodo', 'MES')
       .maybeSingle()
     if (error) throw error
     return data || null
   },
 
-  fecharCampanhaMes: async (ano, mes, unidade, dados, usuarioEmail = null) => {
+  fecharCampanhaMes: async (ano, mes, unidade, dados, usuarioEmail = null, campanhaId = null) => {
     const { error } = await supabase
-      .from('fato_campanha_fechamento')
-      .upsert({ ano, mes, unidade, periodo: 'MES', status: 'fechado', dados, fechado_em: new Date().toISOString(),
-        fechado_por: usuarioEmail, reaberto_em: null, reaberto_por: null }, { onConflict: 'ano,mes,unidade,periodo' })
+      .from(tabelaCampanha('fechamento', campanhaId))
+      .upsert({ ...(campanhaId ? { campanha_id: campanhaId } : {}), ano, mes, unidade, periodo: 'MES', status: 'fechado', dados, fechado_em: new Date().toISOString(),
+        fechado_por: usuarioEmail, reaberto_em: null, reaberto_por: null }, { onConflict: `${campanhaId ? 'campanha_id,' : ''}ano,mes,unidade,periodo` })
     if (error) throw error
   },
 
-  reabrirCampanhaMes: async (ano, mes, unidade, usuarioEmail = null) => {
-    const { error } = await supabase
-      .from('fato_campanha_fechamento')
-      .update({ status: 'reaberto', reaberto_em: new Date().toISOString(), reaberto_por: usuarioEmail })
+  reabrirCampanhaMes: async (ano, mes, unidade, usuarioEmail = null, campanhaId = null) => {
+    const { error } = await daCampanha(supabase
+      .from(tabelaCampanha('fechamento', campanhaId))
+      .update({ status: 'reaberto', reaberto_em: new Date().toISOString(), reaberto_por: usuarioEmail }), campanhaId)
       .eq('ano', ano).eq('mes', mes).eq('unidade', unidade).eq('periodo', 'MES')
+    if (error) throw error
+  },
+
+  // Campanhas de Pós-Vendas (campanha_pv): tabela inicial de /bi/campanha. A principal primeiro.
+  getCampanhasPv: async () => {
+    const { data, error } = await supabase.from('campanha_pv').select('*')
+      .order('principal', { ascending: false }).order('vigencia_inicio', { ascending: false }).order('nome')
+    if (error) throw error
+    return data || []
+  },
+  salvarCampanhaPv: async (id, dados, usuarioEmail = null) => {
+    const { data, error } = await (id
+      ? supabase.from('campanha_pv').update({ ...dados, atualizado_em: new Date().toISOString(), atualizado_por: usuarioEmail }).eq('id', id)
+      : supabase.from('campanha_pv').insert({ ...dados, criado_por: usuarioEmail, atualizado_por: usuarioEmail })
+    ).select().single()
+    if (error) throw error
+    return data
+  },
+  excluirCampanhaPv: async (id) => {
+    const { data, error } = await supabase.from('campanha_pv').delete().eq('id', id).select('id')
+    if (error) throw error
+    if (!data?.length) throw new Error('sem permissão para excluir esta campanha.')
+  },
+  // Modelo por Categoria: regras da campanha (cargos + empresas + indicador + % e R$ de cada categoria).
+  getCampanhaCategoriaRegras: async (campanhaId) => {
+    const { data, error } = await supabase.from('campanha_pv_categoria_regras').select('*').eq('campanha_id', campanhaId).order('criado_em')
+    if (error) throw error
+    return data || []
+  },
+  salvarCampanhaCategoriaRegra: async (id, campanhaId, dados, usuarioEmail = null) => {
+    const { data, error } = await (id
+      ? supabase.from('campanha_pv_categoria_regras').update({ ...dados, atualizado_em: new Date().toISOString(), atualizado_por: usuarioEmail }).eq('id', id)
+      : supabase.from('campanha_pv_categoria_regras').insert({ ...dados, campanha_id: campanhaId, criado_por: usuarioEmail, atualizado_por: usuarioEmail })
+    ).select('id')
+    if (error) throw error
+    if (!data?.length) throw new Error('sem permissão para alterar esta regra.')
+  },
+  excluirCampanhaCategoriaRegra: async (id) => {
+    const { data, error } = await supabase.from('campanha_pv_categoria_regras').delete().eq('id', id).select('id')
+    if (error) throw error
+    if (!data?.length) throw new Error('sem permissão para excluir esta regra.')
+  },
+  // Regras copiadas ao criar a campanha: linhas = [{ ano, mes, unidade, dados }].
+  salvarCampanhaPvRegrasLote: async (campanhaId, linhas, usuarioEmail = null) => {
+    const { error } = await supabase.from('campanha_pv_regras')
+      .insert(linhas.map((l) => ({ ...l, campanha_id: campanhaId, atualizado_por: usuarioEmail })))
     if (error) throw error
   },
 

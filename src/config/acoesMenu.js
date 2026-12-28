@@ -465,6 +465,8 @@ export const ACOES_POR_MENU = [
   { menuPath: 'gestao/dre-gerencial/dre', acoes: [{ value: 'exportar', label: 'Exportar DRE Gerencial (Excel)' }] },
   { menuPath: 'gestao/dre-gerencial/orcada', acoes: [{ value: 'exportar', label: 'Exportar DRE Orçamentária (Excel)' }] },
   { menuPath: 'gestao/dre-gerencial/analise', acoes: [{ value: 'exportar', label: 'Exportar Análise de Resultado (PDF)' }] },
+  // Sintonia Geral de Pós-Vendas: engrenagem (acima do calendário) › Exportar PDF com todas as abas (28/12/2026)
+  { menuPath: 'bi/sintonia-geral', acoes: [{ value: 'exportar', label: 'Exportar PDF (todas as abas)' }] },
   {
     menuPath: 'gestao/orcamentos',
     acoes: [
@@ -764,7 +766,11 @@ export const ACOES_POR_MENU = [
   {
     menuPath: 'bi/campanha/regras',
     acoes: [
+      { value: 'criar_campanha',      label: 'Criar Campanha (tabela inicial)' },
+      { value: 'editar_campanha',     label: 'Editar Campanha (nome, vigência, empresas)' },
+      { value: 'excluir_campanha',    label: 'Excluir Campanha' },
       { value: 'editar',              label: 'Editar e Salvar Regras (Regras-chave, Bônus-alvo, Faixas)' },
+      { value: 'excluir_regra',       label: 'Excluir Regra (Modelo por Categoria)' },
       { value: 'zerar',               label: 'Zerar Valores (só a empresa aberta)' },
       { value: 'zerar_todas',         label: 'Zerar Valores de Todas as Empresas' },
       { value: 'copiar_mes_anterior', label: 'Copiar do Mês Anterior (só a empresa aberta)' },

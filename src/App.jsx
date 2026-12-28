@@ -127,12 +127,14 @@ import BiAgendamentoServicos from './pages/bi/BiAgendamentoServicos'
 import BiAgendamentoServicosManual from './pages/bi/BiAgendamentoServicosManual'
 import BiPlanosManutencao from './pages/bi/BiPlanosManutencao'
 import BiIndicadoresRh from './pages/bi/BiIndicadoresRh'
+import BiSintoniaGeral from './pages/bi/BiSintoniaGeral'
 import BiRpaExecucoes from './pages/bi/BiRpaExecucoes'
 import IndicadoresProdutividade from './pages/pos-vendas/IndicadoresProdutividade'
 import BiPlanosManutencaoManual from './pages/bi/BiPlanosManutencaoManual'
 import BiPossibilidades from './pages/bi/BiPossibilidades'
 import MedidasBi from './pages/bi/MedidasBi'
-import BiCampanha, { CAMPANHA_ABAS_PERMS } from './pages/bi/BiCampanha'
+import { CAMPANHA_ABAS_PERMS } from './pages/bi/BiCampanha'
+import CampanhasPosVenda, { CampanhaPosVendaDetalhe } from './pages/bi/CampanhasPosVenda'
 import PecasCentralAlertas from './pages/pecas/PecasCentralAlertas'
 import PecasEstoque from './pages/pecas/PecasEstoque'
 import PecasClassificacao from './pages/pecas/PecasClassificacao'
@@ -410,6 +412,8 @@ export default function App() {
           { path: '/bi/planos-manutencao', element: <BiPlanosManutencao />, menuPath: 'bi/planos-manutencao' },
           // BI › Geral › Indicadores de RH (23/12/2026): a tela dá o acesso; as abas conferem a própria permissão.
           { path: '/bi/indicadores-rh', element: <BiIndicadoresRh />, menuPath: 'bi/indicadores-rh' },
+          // BI › Gestão Estratégica › Sintonia Geral de Pós-Vendas (27/12/2026): a tela dá o acesso; cada aba confere a sua.
+          { path: '/bi/sintonia-geral', element: <BiSintoniaGeral />, menuPath: 'bi/sintonia-geral' },
           // Controle de Processos dividido em 3 monitores (21/11/2026) — mesmas permissões de antes (Dashboard e Controle)
           { path: '/bi/rpa-execucoes', element: <BiRpaExecucoes sistema="RPA" />, menuPath: ['bi/rpa-execucoes', 'rpa/agendamentos'] },
           { path: '/governanca/processos/rpa', element: <BiRpaExecucoes key="RPA" sistema="RPA" />, menuPath: ['bi/rpa-execucoes', 'rpa/agendamentos'] },
@@ -420,7 +424,8 @@ export default function App() {
           { path: '/pos-vendas/possibilidades', element: <BiPossibilidades />, menuPath: 'bi/possibilidades' },
           { path: '/bi/fontes', element: <Navigate to="/fontes-dados?aba=dealernet" replace /> },
           { path: '/bi/medidas', element: <MedidasBi />, menuPath: 'bi/medidas' },
-          { path: '/bi/campanha', element: <BiCampanha />, menuPath: CAMPANHA_ABAS_PERMS },
+          { path: '/bi/campanha', element: <CampanhasPosVenda />, menuPath: CAMPANHA_ABAS_PERMS },
+          { path: '/bi/campanha/:campanhaId', element: <CampanhaPosVendaDetalhe />, menuPath: CAMPANHA_ABAS_PERMS },
           // Gestor de Peças 2.0 — mesmas telas para Trucks (/pecas, Dealer.net) e Motos (/pecas-motos, MicroWork)
           ...['pecas', 'pecas-motos'].flatMap(m => ROTAS_PECAS.map(([slug, Tela]) => ({ path: `/${m}/${slug}`, element: <Tela />, menuPath: `${m}/${slug}` }))),
         ].map(route => (

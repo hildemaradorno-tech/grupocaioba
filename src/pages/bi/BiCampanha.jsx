@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Trophy, Calculator, BookOpen, BarChart2, Loader2, RefreshCw, Info as InfoIcon, Lock, Unlock, Plus, Trash2, Eraser, Copy, CopyPlus, Settings, FileText, X, ChevronDown, Banknote, Users, Pencil, Wrench, Link2, Unlink, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { ArrowLeft, Trophy, Calculator, BookOpen, BarChart2, Loader2, RefreshCw, Info as InfoIcon, Lock, Unlock, Plus, Trash2, Eraser, Copy, CopyPlus, Settings, FileText, X, ChevronDown, Banknote, Users, Pencil, Wrench, Link2, Unlink, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Bloco3ServicosVisualizacao } from '../kpi/KpiBloco3Servicos'
 import { createPortal } from 'react-dom'
 import { apiService } from '../../services/api'
@@ -7,12 +7,13 @@ import { fetchBloco3Servicos, fetchBloco3Pecas, fetchBloco3PosVenda, pedirQuadro
 import { useSincronizacaoKpi } from '../../hooks/useSincronizacaoKpi'
 import { useAuth } from '../../context/AuthContext'
 import {
-  CAMPANHA, REGRAS_PADRAO, faixasDe, trimestreDoMes, atingimentoBlocoMatriz, montarSemanas, pesoSemana, pesoTotal, pctTxt,
+  CAMPANHA, UNIDADES_MOTOS, REGRAS_PADRAO, faixasDe, trimestreDoMes, atingimentoBlocoMatriz, montarSemanas, pesoSemana, pesoTotal, pctTxt,
   mesclarRegras, metasAprovadasDaUnidade, semanasMatrizDoMes, contribSemanaMatriz, somarQuadrosMatriz,
 } from '../../utils/campanhaPosVenda'
 import { confirmar } from '../../components/AvisoGlobal'
 import BotaoInfo from '../../components/BotaoInfo'
 import { INFO_PAGAMENTO, INFO_RESULTADO } from './campanhaInfo'
+import { blocoAtingido, lerBlocosDaLoja } from './campanhaBlocos'
 
 // BI da Campanha de Bônus do Pós-Venda.
 //   Regras   = em reconstrução (vazia). As regras vigentes continuam vindo de REGRAS_PADRAO e de
@@ -23,7 +24,7 @@ import { INFO_PAGAMENTO, INFO_RESULTADO } from './campanhaInfo'
 // sync da Matriz de KPIs no backend — a tela nunca lê o SharePoint, só essa tabela pequena.
 
 // Seletores do topo (Ano/Mês) no mesmo modelo da Matriz de KPIs.
-const SEL_TOPO = 'bg-white text-slate-700 text-[11px] rounded-md px-2 py-1 border border-slate-300 focus:outline-none focus:border-blue-400 cursor-pointer'
+export const SEL_TOPO = 'bg-white text-slate-700 text-[11px] rounded-md px-2 py-1 border border-slate-300 focus:outline-none focus:border-blue-400 cursor-pointer'
 const MESES = [
   { v: '01', label: 'Janeiro' }, { v: '02', label: 'Fevereiro' }, { v: '03', label: 'Março' },
   { v: '04', label: 'Abril' }, { v: '05', label: 'Maio' }, { v: '06', label: 'Junho' },
@@ -42,7 +43,7 @@ const CORES_FUNCAO = {
 const COR_TOTAL = { meta: '', real: 'bg-blue-50' }
 const corPct = (v) => (v >= 1 ? 'text-emerald-700' : v >= 0.8 ? 'text-amber-700' : 'text-red-600')
 
-const normNome = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()
+export const normNome = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()
 const PREPOSICOES = ['de', 'da', 'do', 'das', 'dos', 'e']
 const nomeProprio = (s) => (s || '').toLowerCase().split(' ')
   .map((w) => (PREPOSICOES.includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ')
@@ -61,7 +62,7 @@ function consultoresDaUnidade(funcionarios, u) {
 // (e sem data de demissão) — quem está de férias continua na campanha. Outros afastamentos (doença,
 // licença…), demitidos e cadastros sem situação ficam fora.
 const SITUACOES_PARTICIPAM = new Set(['1', '9'])
-const trabalhando = (f) => SITUACOES_PARTICIPAM.has(String(f.situacao_funcionario ?? '').trim()) && !f.data_demissao
+export const trabalhando = (f) => SITUACOES_PARTICIPAM.has(String(f.situacao_funcionario ?? '').trim()) && !f.data_demissao
 
 // Funcionários ativos da empresa no agrupamento + departamento da função (menu Funcionários).
 function doAgrupamento(funcionarios, u, funcao) {
@@ -109,12 +110,12 @@ export const CAMPANHA_ABAS = [
 export const CAMPANHA_ABAS_PERMS = CAMPANHA_ABAS.map((a) => a.perm)
 // Abas da tela: Apuração e Resultado viraram UMA aba ("Resultado") com uma tabela só: contribuição e
 // faixa (permissão da Apuração) + colunas de bônus em R$ (permissão do Resultado).
-const ABAS_TELA = [
+export const ABAS_TELA = [
   { k: 'regras', label: 'Regras', icon: BookOpen, perms: ['bi/campanha/regras'] },
   { k: 'resultado', label: 'Resultado', icon: BarChart2, perms: ['bi/campanha/apuracao', 'bi/campanha/resultado'] },
   { k: 'pagamento', label: 'Pagamento', icon: Banknote, perms: ['bi/campanha/pagamento'] },
 ]
-const PERM_EMPRESA = { TRUCKS: 'bi/campanha/empresa-trucks', CG: 'bi/campanha/empresa-cg', DOU: 'bi/campanha/empresa-dou', TL: 'bi/campanha/empresa-tl', CS: 'bi/campanha/empresa-cs' }
+export const PERM_EMPRESA = { TRUCKS: 'bi/campanha/empresa-trucks', CG: 'bi/campanha/empresa-cg', DOU: 'bi/campanha/empresa-dou', TL: 'bi/campanha/empresa-tl', CS: 'bi/campanha/empresa-cs' }
 
 // ── Participantes por cargo (Bônus-alvo - Serviços) ──────────────────────────────────────────────
 // Cada linha do Bônus-alvo define QUEM aparece na Apuração/Resultado/Pagamento: as pessoas da
@@ -123,7 +124,7 @@ const PERM_EMPRESA = { TRUCKS: 'bi/campanha/empresa-trucks', CG: 'bi/campanha/em
 // Grupos criados pelo usuário ("Adicionar cargo") ficam em regras.gruposBonus[unidade][k] =
 // { nome, cargos, meta, supermeta }. Ainda NÃO entram na Apuração/Resultado/Pagamento: o valor é ligado
 // à performance dos blocos 1, 2 e 3, e o Bloco 3 desses cargos será criado depois.
-const pessoaDe = (f) => ({
+export const pessoaDe = (f) => ({
   id: f.id, nome: nomeProprio(f.nome_funcionario), nomeErp: normNome(f.nome_funcionario),
   codigo: f.codigo_sistema_bi ? String(f.codigo_sistema_bi).trim() : null, cargo: f.cargo_nome,
 })
@@ -204,6 +205,8 @@ function aplicarVinculos(regras, unidade, linhasMes) {
       if (f?.alvo && typeof f.alvo === 'object') r = comValor(r, ['funcoes', fn, 'alvo', unidade], f.alvo[u] ?? 0)
       if (f?.supermeta && typeof f.supermeta === 'object') r = comValor(r, ['funcoes', fn, 'supermeta', unidade], f.supermeta[u] ?? null)
       if (f?.participa && typeof f.participa === 'object') r = comValor(r, ['funcoes', fn, 'participa', unidade], f.participa[u] ?? true)
+      // Chefe de Oficina: valor sem separação por empresa (funcoes.chefe.valores).
+      if (fn === 'chefe' && f?.valores && !(regras.linhasProprias || []).includes(fn)) r = comValor(r, ['funcoes', fn, 'valores'], f.valores)
     }
     for (const mapa of MAPAS_BONUS) {
       const v = mapa === 'quadroLinha' ? trocarQuadroDaCasa(o[mapa]?.[u], u, unidade) : o[mapa]?.[u]
@@ -211,6 +214,11 @@ function aplicarVinculos(regras, unidade, linhasMes) {
     }
     // Funções que a origem marcou como "não vale" para esta empresa (Editar › Vale também nas empresas
     // vinculadas): regras.linhasForaVinculo[linha] = ['DOU', …] → somem aqui (como linha excluída).
+    r = { ...r, linhasForaVinculo: o.linhasForaVinculo || {} }
+    for (const k of regras.linhasProprias || []) {
+      // Função excluída na regra compartilhada: quem tem valor próprio nela continua com a sua.
+      if (r.linhasRemovidas?.[unidade]?.[k]) r = comValor(r, ['linhasRemovidas', unidade, k], false)
+    }
     for (const [k, ids] of Object.entries(o.linhasForaVinculo || {})) {
       if ((ids || []).includes(unidade)) r = comValor(r, ['linhasRemovidas', unidade, k], true)
     }
@@ -230,6 +238,48 @@ function aplicarVinculos(regras, unidade, linhasMes) {
     }
   }
   return { regras: r, segue }
+}
+// Caminho inverso (28/12/2026, pedido do usuário): a regra compartilhada pode ser alterada em QUALQUER empresa
+// que a segue. Leva para a linha da origem só o que mudou entre `antes` e `depois` (regras efetivas de
+// `unidade`); as outras lojas passam a ler o valor novo na hora. Funções com valor próprio não entram.
+// dadosOrigem: { [empresa de origem]: regras }. Devolve as origens que mudaram, no mesmo formato.
+function levarParaOrigem(dadosOrigem, segue, antes, depois, unidade) {
+  const dif = (x, y) => JSON.stringify(x ?? null) !== JSON.stringify(y ?? null)
+  const saida = { ...dadosOrigem }
+  const gravar = (o, caminho, v) => { saida[o] = comValor(saida[o], caminho, v) }
+  if (segue.chave && dif(antes.regrasChave, depois.regrasChave)) gravar(segue.chave, ['regrasChave'], depois.regrasChave)
+  if (segue.faixas) {
+    for (const mapa of ['faixasUnidade', 'faixasGarantias']) {
+      if (dif(antes[mapa]?.[unidade], depois[mapa]?.[unidade])) gravar(segue.faixas, [mapa, segue.faixas], depois[mapa]?.[unidade] || [])
+    }
+  }
+  if (segue.bonus) {
+    const o = segue.bonus
+    const proprias = new Set([...(antes.linhasProprias || []), ...(depois.linhasProprias || [])])
+    if (dif(antes.pesosBlocos, depois.pesosBlocos)) gravar(o, ['pesosBlocos'], depois.pesosBlocos)
+    for (const fn of Object.keys(depois.funcoes || {})) {
+      if (proprias.has(fn)) continue
+      const a = antes.funcoes?.[fn], d = depois.funcoes[fn]
+      for (const prop of ['alvo', 'supermeta', 'participa']) {
+        if (d?.[prop] && typeof d[prop] === 'object' && dif(a?.[prop]?.[unidade], d[prop][unidade])) gravar(o, ['funcoes', fn, prop, o], d[prop][unidade] ?? null)
+      }
+      if (fn === 'chefe' && dif(a?.valores, d?.valores)) gravar(o, ['funcoes', fn, 'valores'], d.valores)
+    }
+    for (const mapa of MAPAS_BONUS) {
+      const a = antes[mapa]?.[unidade] || {}, d = depois[mapa]?.[unidade] || {}
+      for (const k of new Set([...Object.keys(a), ...Object.keys(d)])) {
+        if (proprias.has(k.split(':')[0]) || !dif(a[k], d[k])) continue // bonusBloqueado: chave "<linha>:meta"
+        const atual = { ...(saida[o][mapa]?.[o] || {}) }
+        if (d[k] === undefined) delete atual[k]
+        else atual[k] = mapa === 'quadroLinha' ? trocarQuadroDaCasa({ [k]: d[k] }, unidade, o)[k] : d[k]
+        gravar(o, [mapa, o], atual)
+      }
+    }
+    for (const k of Object.keys(depois.linhasForaVinculo || {})) {
+      if (!proprias.has(k) && dif(antes.linhasForaVinculo?.[k], depois.linhasForaVinculo[k])) gravar(o, ['linhasForaVinculo', k], depois.linhasForaVinculo[k])
+    }
+  }
+  return Object.fromEntries(Object.entries(saida).filter(([o, d]) => dif(dadosOrigem[o], d)))
 }
 // Carrega as regras efetivas de uma empresa num mês: { linha (a própria), regras, segue, linhasMes }.
 // Vínculos valem para o período de pagamento inteiro: se a forma de pagamento da empresa de origem é
@@ -258,30 +308,40 @@ function linhasComVinculosDoPeriodo(m, porMes) {
 // Regras efetivas da empresa no mês, pela forma de pagamento: bimestral/trimestral (definida no 1º mês do
 // período) → TODAS as regras do período vêm do 1º mês (os meses seguintes não têm regra própria;
 // periodoDe = mês de onde vieram). Mensal/semanal → as do próprio mês.
-async function carregarRegrasEfetivas(ano, mes, unidade) {
+// campanhaId: null = campanha principal (tabelas fato_campanha_*); senão, a campanha cadastrada (campanha_pv).
+// lancarErro: erro de leitura interrompe (cópia de regras) em vez de virar "sem regras".
+// periodo: Período da campanha do cadastro (campanha_pv.periodo_pagamento); vazio = campanha antiga, vale o das regras.
+export async function carregarRegrasEfetivas(ano, mes, unidade, campanhaId = null, lancarErro = false, periodo = null) {
   const m = Number(mes)
+  if (periodo) {
+    const ini = inicioDoPeriodo(periodo, m)
+    const lido = await carregarRegrasDoMes(ano, ini, unidade, campanhaId, lancarErro)
+    return { ...lido, regras: comValor(lido.regras, ['regrasChave', 'periodicidadePagamento'], periodo), periodoDe: ini !== m ? ini : null }
+  }
   const q0 = inicioTrimestre(m)
   const b0 = inicioBimestre(m)
   if (q0 !== m) {
-    const rq = await carregarRegrasDoMes(ano, q0, unidade)
+    const rq = await carregarRegrasDoMes(ano, q0, unidade, campanhaId, lancarErro)
     if (periodicidadeDe(rq.regras) === 'trimestral') return { ...rq, periodoDe: q0 }
   }
   if (b0 !== m) {
-    const rb = await carregarRegrasDoMes(ano, b0, unidade)
+    const rb = await carregarRegrasDoMes(ano, b0, unidade, campanhaId, lancarErro)
     if (periodicidadeDe(rb.regras) === 'bimestral') return { ...rb, periodoDe: b0 }
   }
-  return { ...(await carregarRegrasDoMes(ano, m, unidade)), periodoDe: null }
+  return { ...(await carregarRegrasDoMes(ano, m, unidade, campanhaId, lancarErro)), periodoDe: null }
 }
-async function carregarRegrasDoMes(ano, mes, unidade) {
+async function carregarRegrasDoMes(ano, mes, unidade, campanhaId, lancarErro) {
+  const seFalhar = (valor) => (err) => { if (lancarErro) throw err; return valor }
   const m = Number(mes)
   const meses = [...new Set([m, inicioTrimestre(m), inicioBimestre(m)])]
   const [linha, ...listas] = await Promise.all([
-    apiService.getCampanhaRegras(ano, mes, unidade).catch(() => null),
-    ...(UNIDADES_VINCULO.includes(unidade) ? meses.map((mm) => apiService.getCampanhaRegrasMes(ano, mm).catch(() => [])) : []),
+    apiService.getCampanhaRegras(ano, mes, unidade, campanhaId).catch(seFalhar(null)),
+    ...(UNIDADES_VINCULO.includes(unidade) ? meses.map((mm) => apiService.getCampanhaRegrasMes(ano, mm, campanhaId).catch(seFalhar([]))) : []),
   ])
   const porMes = Object.fromEntries(meses.map((mm, i) => [mm, listas[i] || []]))
   const linhasMes = UNIDADES_VINCULO.includes(unidade) ? linhasComVinculosDoPeriodo(m, porMes) : []
-  let proprias = mesclarRegras(REGRAS_PADRAO, linha?.dados)
+  // Campanha nova sem regras gravadas começa em branco (não nos valores do regulamento da principal).
+  let proprias = regrasDaLinha(linha, unidade, campanhaId)
   // Na própria empresa (origem), mostra o "Vale também para" do período (o do 1º mês).
   const minha = linhasMes.find((l) => l.unidade === unidade)
   if (minha?.vinculoDe) proprias = { ...proprias, vinculos: minha.dados.vinculos, linhasForaVinculo: minha.dados.linhasForaVinculo }
@@ -289,22 +349,68 @@ async function carregarRegrasDoMes(ano, mes, unidade) {
   return { linha, regras, segue, linhasMes, vinculoDe: minha?.vinculoDe || null }
 }
 
-export default function BiCampanha() {
+// Regras gravadas de uma empresa; sem gravação: padrão do regulamento na campanha principal, em branco nas demais.
+const regrasDaLinha = (linha, unidade, campanhaId) => (campanhaId && !linha?.dados
+  ? regrasZeradas(REGRAS_PADRAO, unidade, CAMPANHA.unidades)
+  : mesclarRegras(REGRAS_PADRAO, linha?.dados))
+// Campanha aberta: { id (null = principal), nome, unidades (ids participantes, com TRUCKS) }.
+const CampanhaCtx = createContext({ id: null, nome: '', unidades: [], periodo: null })
+// Lojas participantes (só CAIOBÁ TRUCKS marcada = todas, pois o Gerente Geral é avaliado em cada loja).
+const lojasDaCampanha = (ids) => {
+  const lojas = CAMPANHA.unidades.filter((x) => ids.includes(x.id))
+  return lojas.length ? lojas : CAMPANHA.unidades
+}
+
+const TODAS_EMPRESAS = 'TODAS'
+// Seletor Empresa do topo com o X de limpar dentro da caixa, antes da seta (também no Modelo por Categoria).
+// onLimpar: volta para todas as empresas; sem ele, o X não aparece.
+export function SeletorEmpresa({ value, onChange, onLimpar = null, children }) {
+  return (
+    <div className="flex items-center gap-2">
+      <label htmlFor="campanha-empresa" className="text-xs text-slate-500 font-medium">Empresa:</label>
+      <div className="relative">
+        <select id="campanha-empresa" value={value} onChange={(e) => onChange(e.target.value)}
+          className={`${SEL_TOPO} min-w-[18rem] appearance-none ${onLimpar ? 'pr-12' : 'pr-7'}`}>
+          {children}
+        </select>
+        {onLimpar && (
+          <button type="button" onClick={onLimpar} title="Limpar: mostrar todas as empresas" aria-label="Limpar: mostrar todas as empresas"
+            className="absolute right-6 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-red-600 hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+      </div>
+    </div>
+  )
+}
+
+export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = null, empresaInicial = null, onVoltar }) {
+  const ctxCampanha = useMemo(() => ({ id: campanhaId, nome: cadastro.nome, unidades: cadastro.unidades, periodo: cadastro.periodo_pagamento || null }), [campanhaId, cadastro])
+  const periodoCampanha = cadastro.periodo_pagamento || null
   const { user, hasPermission, hasActionOrDefault } = useAuth()
   const abasVisiveis = ABAS_TELA.filter((a) => a.perms.some((p) => hasPermission(p)))
   // Visão da aba Resultado (só as liberadas no grupo de acesso); abre em Apuração % quando pode.
   // Aba Resultado (tabela única): com a permissão do Resultado (Bônus R$), mostra também as colunas de
   // bônus ('completo'); só com a da Apuração, só contribuição e faixa ('apuracao').
   const visao = hasPermission('bi/campanha/resultado') ? 'completo' : 'apuracao'
-  const empresasVisiveis = [{ id: 'TRUCKS', nome: 'CAIOBÁ TRUCKS' }, ...CAMPANHA.unidades].filter((x) => hasPermission(PERM_EMPRESA[x.id]))
-  const [aba, setAba] = useState(() => abasVisiveis[0]?.k || 'regras')
+  // Só as lojas (28/12/2026): o Gerente Geral saiu da opção CAIOBÁ TRUCKS e é uma função de Campo Grande.
+  const empresasVisiveis = CAMPANHA.unidades.filter((x) => cadastro.unidades.includes(x.id) && hasPermission(PERM_EMPRESA[x.id]))
+  // Empresas da Caiobá Motos marcadas na campanha: ainda sem regras/apuração (só o aviso no topo).
+  const motosDaCampanha = UNIDADES_MOTOS.filter((x) => cadastro.unidades.includes(x.id))
+  const soMotos = motosDaCampanha.length === cadastro.unidades.length
+  const [aba, setAba] = useState(() => abasVisiveis.find((a) => a.k === abaInicial)?.k || abasVisiveis[0]?.k || 'regras')
   const [slotAcoes, setSlotAcoes] = useState(null) // elemento à direita das abas (Salvar + engrenagem da aba Regras)
-  // Sempre abre SEM empresa: o usuário escolhe no seletor do topo e só então as informações aparecem.
-  const [unidade, setUnidade] = useState('')
+  // Abre em "Todas as empresas" (Resultado e Pagamento mostram uma loja abaixo da outra); com uma só
+  // empresa liberada, abre direto nela.
+  const [selecao, setUnidade] = useState(empresaInicial || TODAS_EMPRESAS)
+  const unicaEmpresa = empresasVisiveis.length === 1 ? empresasVisiveis[0].id : null
+  const todas = !unicaEmpresa && selecao === TODAS_EMPRESAS
+  const unidade = unicaEmpresa || (todas ? '' : selecao)
   // Se a aba/empresa aberta não estiver liberada (permissões carregadas depois), vai para a primeira liberada.
   useEffect(() => {
     if (abasVisiveis.length && !abasVisiveis.some((a) => a.k === aba)) setAba(abasVisiveis[0].k)
-    if (unidade && !empresasVisiveis.some((x) => x.id === unidade)) setUnidade('')
+    if (unidade && !empresasVisiveis.some((x) => x.id === unidade)) setUnidade(TODAS_EMPRESAS)
   }) // eslint-disable-line react-hooks/exhaustive-deps
   const podeAtualizar = true // botão Atualizar Números (só na aba Apuração) liberado para todos — não fica no Grupo de Acessos
   const permRegras = {
@@ -315,11 +421,29 @@ export default function BiCampanha() {
     copiarTodas: hasActionOrDefault('bi/campanha/regras', 'copiar_todas'),
   }
 
-  // Período: ano atual + 10 seguintes. Abre no mês atual; funciona para qualquer mês.
+  // Período: do ano de início da campanha até o de fim (sem fim: ano atual + 10). Abre no mês atual, ou no
+  // mês da vigência mais próximo dele.
   const hoje = new Date()
-  const ANOS = useMemo(() => Array.from({ length: 11 }, (_, i) => String(hoje.getFullYear() + i)), []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [ano, setAno] = useState(String(hoje.getFullYear()))
-  const [mes, setMes] = useState(String(hoje.getMonth() + 1).padStart(2, '0'))
+  const inicioVig = cadastro.vigencia_inicio.slice(0, 7)
+  const fimVig = cadastro.vigencia_fim?.slice(0, 7) || null
+  const ANOS = useMemo(() => {
+    const de = Number(inicioVig.slice(0, 4))
+    const ate = fimVig ? Number(fimVig.slice(0, 4)) : Math.max(de, hoje.getFullYear()) + 10
+    return Array.from({ length: ate - de + 1 }, (_, i) => String(de + i))
+  }, [inicioVig, fimVig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [mesAbertura] = useState(() => {
+    const atual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`
+    return atual < inicioVig ? inicioVig : fimVig && atual > fimVig ? fimVig : atual
+  })
+  const [ano, setAno] = useState(mesAbertura.slice(0, 4))
+  const [mes, setMes] = useState(mesAbertura.slice(5, 7))
+  // Só os meses da vigência aparecem; trocar o ano leva para o mês mais próximo dentro dela.
+  const mesNaVigencia = (a, m) => `${a}-${m}` >= inicioVig && (!fimVig || `${a}-${m}` <= fimVig)
+  const mesesDaVigencia = MESES.filter((m) => mesNaVigencia(ano, m.v))
+  const trocarAno = (a) => {
+    setAno(a)
+    if (!mesNaVigencia(a, mes)) setMes(`${a}-${mes}` < inicioVig ? inicioVig.slice(5) : fimVig.slice(5))
+  }
   const nomeMes = MESES.find((m) => m.v === mes)?.label
 
   // Calendário (fato_calendario) do ano, por unidade — define semanas e dias úteis.
@@ -370,7 +494,7 @@ export default function BiCampanha() {
   useEffect(() => {
     let vivo = true
     if (!unidade) { setRegras(REGRAS_PADRAO); setOrigemRegras(null); setVinculos({ segue: {}, linhasMes: [] }); setRegrasDoPeriodo(null); return undefined }
-    carregarRegrasEfetivas(Number(ano), Number(mes), unidade)
+    carregarRegrasEfetivas(Number(ano), Number(mes), unidade, campanhaId, false, periodoCampanha)
       .then(({ linha, regras: efetivas, segue, linhasMes, vinculoDe, periodoDe }) => {
         if (!vivo) return
         setRegras(efetivas)
@@ -380,12 +504,15 @@ export default function BiCampanha() {
       })
       .catch(() => { if (vivo) { setRegras(REGRAS_PADRAO); setOrigemRegras(null); setVinculos({ segue: {}, linhasMes: [] }); setRegrasDoPeriodo(null) } })
     return () => { vivo = false }
-  }, [ano, mes, unidade, versaoRegras])
+  }, [ano, mes, unidade, versaoRegras, campanhaId, periodoCampanha])
+  // Bimestre/trimestre tem UMA regra só (28/12/2026): pode ser alterada em qualquer mês do período e é sempre
+  // gravada no 1º mês, de onde todos leem.
+  const mesDaRegra = regrasDoPeriodo || Number(mes)
   // Grava as regras da empresa selecionada para o mês escolhido e relê (vínculos podem ter mudado).
   const salvarRegras = async (novas) => {
-    await apiService.salvarCampanhaRegras(Number(ano), Number(mes), unidade, novas, user?.email || null)
+    await apiService.salvarCampanhaRegras(Number(ano), mesDaRegra, unidade, novas, user?.email || null, campanhaId)
     setRegras(novas)
-    setOrigemRegras({ ano: Number(ano), mes: Number(mes), unidade, atualizado_em: new Date().toISOString(), atualizado_por: user?.email || null })
+    setOrigemRegras({ ano: Number(ano), mes: mesDaRegra, unidade, atualizado_em: new Date().toISOString(), atualizado_por: user?.email || null })
     setVersaoRegras((n) => n + 1)
   }
   // "Usar regra própria" num quadro que a empresa segue: tira a empresa do "Vale também para" da origem
@@ -394,12 +521,12 @@ export default function BiCampanha() {
     const origem = vinculos.segue[q]
     if (!origem) return
     // Período bimestral/trimestral: o vínculo que vale está gravado no 1º mês do período da origem.
-    const mesVinculo = (vinculos.linhasMes || []).find((l) => l.unidade === origem)?.vinculoDe || Number(mes)
-    const linhaOrigem = await apiService.getCampanhaRegras(Number(ano), mesVinculo, origem)
+    const mesVinculo = (vinculos.linhasMes || []).find((l) => l.unidade === origem)?.vinculoDe || mesDaRegra
+    const linhaOrigem = await apiService.getCampanhaRegras(Number(ano), mesVinculo, origem, campanhaId)
     const dadosOrigem = linhaOrigem?.dados || {}
     const lista = (dadosOrigem.vinculos?.[q] || []).filter((x) => x !== unidade)
-    await apiService.salvarCampanhaRegras(Number(ano), mesVinculo, origem, comValor(dadosOrigem, ['vinculos', q], lista), user?.email || null)
-    await apiService.salvarCampanhaRegras(Number(ano), Number(mes), unidade, rascunhoAtual, user?.email || null)
+    await apiService.salvarCampanhaRegras(Number(ano), mesVinculo, origem, comValor(dadosOrigem, ['vinculos', q], lista), user?.email || null, campanhaId)
+    await apiService.salvarCampanhaRegras(Number(ano), mesDaRegra, unidade, rascunhoAtual, user?.email || null, campanhaId)
     setVersaoRegras((n) => n + 1)
   }
 
@@ -411,11 +538,11 @@ export default function BiCampanha() {
     let vivo = true
     setFechamento(null)
     if (!unidade) return undefined
-    apiService.getCampanhaFechamento(Number(ano), Number(mes), unidade)
+    apiService.getCampanhaFechamento(Number(ano), Number(mes), unidade, campanhaId)
       .then((f) => { if (vivo) setFechamento(f) })
       .catch(() => { if (vivo) setFechamento(null) })
     return () => { vivo = false }
-  }, [ano, mes, unidade, versaoFech])
+  }, [ano, mes, unidade, versaoFech, campanhaId])
   const foto = fechamento?.status === 'fechado' ? fechamento.dados : null
   const podeFechar = hasActionOrDefault('bi/campanha/apuracao', 'fechar_mes')
   const podeReabrir = hasActionOrDefault('bi/campanha/apuracao', 'reabrir_mes')
@@ -433,12 +560,12 @@ export default function BiCampanha() {
     const m = Number(mes)
     const origens = [...new Set([inicioTrimestre(m), inicioBimestre(m)])].filter((o) => o !== m)
     // Regras efetivas do mês de origem (as Regras-chave podem vir de outra empresa pelo vínculo).
-    Promise.all(origens.map((o) => carregarRegrasEfetivas(Number(ano), o, unidade).catch(() => null)))
+    Promise.all(origens.map((o) => carregarRegrasEfetivas(Number(ano), o, unidade, campanhaId, false, periodoCampanha).catch(() => null)))
       .then((efetivas) => {
         if (vivo) setPeriodicidadeOrigem(Object.fromEntries(origens.map((o, i) => [o, periodicidadeDe(efetivas[i]?.regras || REGRAS_PADRAO)])))
       })
     return () => { vivo = false }
-  }, [ano, mes, unidade, regras])
+  }, [ano, mes, unidade, regras, campanhaId])
   const travaPeriodicidade = useMemo(() => {
     const m = Number(mes)
     const q0 = inicioTrimestre(m), b0 = inicioBimestre(m)
@@ -455,12 +582,13 @@ export default function BiCampanha() {
   // Todas as metas vêm do Planejamento de Metas aprovado (metasAprovadasDaUnidade).
   // Mês fechado: semanas da foto (o calendário pode ter mudado depois).
   const semanasTela = foto?.semanas || semanas
-  const campanha = useMemo(() => ({ ...CAMPANHA, semanas: semanasTela }), [semanasTela])
+  const campanha = useMemo(() => ({ ...CAMPANHA, unidades: lojasDaCampanha(cadastro.unidades), semanas: semanasTela }), [semanasTela, cadastro])
 
   // Funcionários ativos + agrupamento do cargo + departamentos (null = carregando).
   const [funcionarios, setFuncionarios] = useState(null)
   const [erroFunc, setErroFunc] = useState(null)
   const [nomeEmpresa, setNomeEmpresa] = useState({})
+  const [siglaEmpresa, setSiglaEmpresa] = useState({}) // sigla do cadastro de Empresas (ex.: DAF CGR)
   const [cargosLista, setCargosLista] = useState([]) // menu Cargos (seletor de cargos do Bônus-alvo)
   useEffect(() => {
     (async () => {
@@ -469,6 +597,7 @@ export default function BiCampanha() {
           apiService.getFuncionarios(), apiService.getCargos(), apiService.getEmpresas(), apiService.getDepartamentos(),
         ])
         setNomeEmpresa(Object.fromEntries(empresas.map((e) => [e.id, e.empresa_fantasia || e.nome_empresa])))
+        setSiglaEmpresa(Object.fromEntries(empresas.map((e) => [e.id, e.sigla_empresa])))
         setCargosLista(cargos)
         const agrupamentoDoCargo = Object.fromEntries(cargos.map((c) => [c.id, c.nome_agrupamento_cargo]))
         // Rótulo "DEPARTAMENTO (AGRUPAMENTO)", ex.: "OFICINA (SERVIÇOS)" — mesmo formato do cadastro.
@@ -543,7 +672,26 @@ export default function BiCampanha() {
   useEffect(() => { setMsgFech(null) }, [ano, mes, unidade])
   const nomeEmpresaTela = unidade === 'TRUCKS' ? 'CAIOBÁ TRUCKS' : (nomeEmpresa[u.empresaId] || u.nome)
   const fecharMes = async () => {
-    if (!await confirmar(`Fechar ${nomeMes}/${ano} de ${nomeEmpresaTela}?\n\nOs valores da Apuração, do Resultado e do Pagamento deste mês ficam congelados como estão agora, e as Regras do mês ficam travadas. Só quem tem permissão pode reabrir.`)) return
+    // Último mês do período de pagamento: a % dos Blocos 1 e 2 da loja é congelada junto. Sem conseguir
+    // ler a Matriz, não fecha (senão o Pagamento ficaria sem os dois blocos).
+    const mesesPag = mesesDoPeriodo(periodicidadeEfetiva, mes)
+    let blocosPagamento = null
+    if (!ehTrucks && mesesPag[mesesPag.length - 1] === Number(mes)) {
+      setFechando(true)
+      setMsgFech(null)
+      try {
+        blocosPagamento = { meses: mesesPag, ...await lerBlocosDaLoja({ ano, meses: mesesPag, empresaErp: u.empresaErp, forcar: true }) }
+      } catch (err) {
+        setMsgFech(`Mês não fechado: ${err.message || err}. Tente novamente em alguns minutos.`)
+        return
+      } finally {
+        setFechando(false)
+      }
+    }
+    const txtBloco = (v) => (v == null ? 'sem resultado na Matriz (não paga)' : `${pctTxt(v)} (${blocoAtingido(v) ? 'paga' : 'não paga'})`)
+    const avisoBlocos = blocosPagamento
+      ? `\n\nEste mês encerra o período de pagamento. Ficam congelados também:\nBloco 1 - Corporativo: ${txtBloco(blocosPagamento.b1)}\nBloco 2 - Departamental: ${txtBloco(blocosPagamento.b2)}` : ''
+    if (!await confirmar(`Fechar ${nomeMes}/${ano} de ${nomeEmpresaTela}?${avisoBlocos}\n\nOs valores da Apuração, do Resultado e do Pagamento deste mês ficam congelados como estão agora, e as Regras do mês ficam travadas. Só quem tem permissão pode reabrir.`)) return
     setFechando(true)
     setMsgFech(null)
     try {
@@ -553,6 +701,7 @@ export default function BiCampanha() {
         regras,
         participantes,
         blocosMatriz: blocosMatrizVivo,
+        ...(blocosPagamento ? { blocosPagamento } : {}),
         matriz: Object.fromEntries(chavesMatriz.map((k) => [k, coletaFech[k].dados])),
         ...(ehTrucks ? {
           gerentesGerais: gerentesGeraisVivo,
@@ -561,7 +710,7 @@ export default function BiCampanha() {
             .map((r) => ({ data: r.data, empresa: r.empresa, tipo: r.tipo, serv_valor: r.serv_valor, pecas_valor: r.pecas_valor })),
         } : {}),
       }
-      await apiService.fecharCampanhaMes(Number(ano), Number(mes), unidade, fotoNova, user?.email || null)
+      await apiService.fecharCampanhaMes(Number(ano), Number(mes), unidade, fotoNova, user?.email || null, campanhaId)
       setVersaoFech((n) => n + 1)
     } catch (err) {
       setMsgFech(`Não foi possível fechar o mês: ${err.message || err}`)
@@ -584,7 +733,7 @@ export default function BiCampanha() {
     setFechando(true)
     setMsgFech(null)
     try {
-      await apiService.reabrirCampanhaMes(Number(ano), Number(mes), unidade, user?.email || null)
+      await apiService.reabrirCampanhaMes(Number(ano), Number(mes), unidade, user?.email || null, campanhaId)
       setVersaoFech((n) => n + 1)
     } catch (err) {
       setMsgFech(`Não foi possível reabrir o mês: ${err.message || err}`)
@@ -595,38 +744,40 @@ export default function BiCampanha() {
   const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '')
 
   return (
+    <CampanhaCtx.Provider value={ctxCampanha}>
     <div className="p-6 space-y-5 max-w-screen-2xl">
       <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-blue-600" /> Campanha Pós-Venda - DAF
+            <button type="button" onClick={onVoltar} title="Voltar para Campanhas de Pós-Vendas" aria-label="Voltar para Campanhas de Pós-Vendas"
+              className="mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <Trophy className="h-5 w-5 text-blue-600" /> {cadastro.nome}
           </h1>
           {sync.mensagem && <p role="status" className="text-xs text-slate-600 mt-1">{sync.mensagem}</p>}
           {erroDados && <p className="text-xs text-red-600 mt-1">Não foi possível carregar os dados: {erroDados}</p>}
         </div>
         {/* Mesmo modelo do topo da Matriz de KPIs: botão só com o ícone + "Ano:" / "Mês:" ao lado. */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 shrink-0 min-h-8">
           {/* Empresa (antes do Ano) — vale para todas as abas; só as liberadas no grupo de acesso.
               Largura mínima para caber o nome inteiro (ex.: CAIOBÁ TRUCKS - CHAPADÃO). */}
           {empresasVisiveis.length > 0 && (
-            <label className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 font-medium">Empresa:</span>
-              <select className={`${SEL_TOPO} min-w-[18rem] ${unidade ? '' : 'border-blue-400 ring-2 ring-blue-500/20 text-slate-500'}`} value={unidade} onChange={(e) => setUnidade(e.target.value)}>
-                <option value="" disabled>Selecione uma empresa</option>
-                {empresasVisiveis.map((x) => <option key={x.id} value={x.id}>{nomeEmpresa[x.empresaId] || x.nome}</option>)}
-              </select>
-            </label>
+            <SeletorEmpresa value={todas ? TODAS_EMPRESAS : unidade} onChange={setUnidade} onLimpar={!todas && !unicaEmpresa ? () => setUnidade(TODAS_EMPRESAS) : null}>
+              {!unicaEmpresa && <option value={TODAS_EMPRESAS}>Todas as empresas</option>}
+              {empresasVisiveis.map((x) => <option key={x.id} value={x.id}>{nomeEmpresa[x.empresaId] || x.nome}</option>)}
+            </SeletorEmpresa>
           )}
           <label className="flex items-center gap-2">
             <span className="text-xs text-slate-500 font-medium">Ano:</span>
-            <select className={SEL_TOPO} value={ano} onChange={(e) => setAno(e.target.value)}>
+            <select className={SEL_TOPO} value={ano} disabled={ANOS.length === 1} title={ANOS.length === 1 ? 'Ano da vigência da campanha' : undefined} onChange={(e) => trocarAno(e.target.value)}>
               {ANOS.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2">
             <span className="text-xs text-slate-500 font-medium">Mês:</span>
-            <select className={SEL_TOPO} value={mes} onChange={(e) => setMes(e.target.value)}>
-              {MESES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+            <select className={SEL_TOPO} value={mes} disabled={mesesDaVigencia.length === 1} onChange={(e) => setMes(e.target.value)}>
+              {mesesDaVigencia.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
           </label>
         </div>
@@ -670,17 +821,19 @@ export default function BiCampanha() {
         </div>
       </div>
 
-      {!empresasVisiveis.length && (
+      {motosDaCampanha.length > 0 && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+          ⚠️ <b>{motosDaCampanha.map((x) => nomeEmpresa[x.empresaId] || x.nome).join(', ')}</b> {motosDaCampanha.length > 1 ? 'participam' : 'participa'} desta campanha, mas as regras e a apuração da Caiobá Motos ainda não estão disponíveis.
+        </p>
+      )}
+      {!empresasVisiveis.length && !soMotos && (
         <p className={`${CARD} p-6 text-sm text-slate-600`}>
           Nenhuma empresa da campanha está liberada para o seu grupo de acesso. Peça a liberação em Configurações › Grupos de Acessos.
         </p>
       )}
-      {!!empresasVisiveis.length && !unidade && (
-        <div className={`${CARD} p-10 flex flex-col items-center justify-center gap-2 text-center`}>
-          <Trophy className="h-8 w-8 text-slate-300" />
-          <p className="text-sm font-semibold text-slate-700">Selecione uma empresa</p>
-          <p className="text-xs text-slate-500">Escolha a empresa no seletor <b>Empresa</b>, no canto superior direito, para ver as informações da campanha.</p>
-        </div>
+      {!!empresasVisiveis.length && todas && aba === 'regras' && (
+        <RegrasTodas podeEditarRegras={permRegras.editar} slotAcoes={slotAcoes}
+          onSalvar={(destino, dados, m) => apiService.salvarCampanhaRegras(Number(ano), m, destino, dados, user?.email || null, campanhaId)} campanha={campanha} semCalendario={semCalendario} nomeMes={nomeMes} ano={ano} mes={mes} lojas={empresasVisiveis} nomeEmpresa={nomeEmpresa} siglaEmpresa={siglaEmpresa} cargosLista={cargosLista} />
       )}
       {msgFech && <p className="text-xs text-red-600">{msgFech}</p>}
       {!!empresasVisiveis.length && !!unidade && foto && (
@@ -700,15 +853,16 @@ export default function BiCampanha() {
         </div>
       )}
       {!!empresasVisiveis.length && !!unidade && aba === 'regras' && (
-        <AbaRegras slotAcoes={slotAcoes} cargosLista={cargosLista} travaPeriodicidade={travaPeriodicidade} mesFechado={!!foto}
+        <AbaRegras siglaEmpresa={siglaEmpresa} slotAcoes={slotAcoes} cargosLista={cargosLista} mesFechado={!!foto}
           vinculos={vinculos} onDesvincular={desvincularQuadro} regrasDoPeriodo={regrasDoPeriodo}
-          // Mês fechado ou mês seguinte de bimestre/trimestre (regras vêm do 1º mês): só leitura.
-          permRegras={foto || regrasDoPeriodo ? Object.fromEntries(Object.keys(permRegras).map((k) => [k, false])) : permRegras}
-          onSalvarOutra={(destino, dados) => apiService.salvarCampanhaRegras(Number(ano), Number(mes), destino, dados, user?.email || null)} campanha={campanha} unidade={unidade} semCalendario={semCalendario} nomeMes={nomeMes} ano={ano} mes={mes}
+          // Mês fechado: só leitura. Mês seguinte do bimestre/trimestre: edita a regra única (sem zerar/copiar).
+          mesDaRegra={mesDaRegra}
+          permRegras={foto || regrasDoPeriodo ? Object.fromEntries(Object.keys(permRegras).map((k) => [k, k === 'editar' && !foto && permRegras.editar])) : permRegras}
+          onSalvarOutra={(destino, dados) => apiService.salvarCampanhaRegras(Number(ano), mesDaRegra, destino, dados, user?.email || null, campanhaId)} campanha={campanha} unidade={unidade} semCalendario={semCalendario} nomeMes={nomeMes} ano={ano} mes={mes}
           regras={regras} onSalvar={salvarRegras} origemRegras={origemRegras}
           nomeEmpresa={unidade === 'TRUCKS' ? 'CAIOBÁ TRUCKS' : (nomeEmpresa[u.empresaId] || u.nome)} />
       )}
-      {!!empresasVisiveis.length && !!unidade && ['resultado', 'pagamento'].includes(aba) && (
+      {!!empresasVisiveis.length && (!!unidade || todas) && ['resultado', 'pagamento'].includes(aba) && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full max-w-xs">
             <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar funcionário…"
@@ -717,6 +871,18 @@ export default function BiCampanha() {
           </div>
         </div>
       )}
+      {todas && ['resultado', 'pagamento'].includes(aba) && empresasVisiveis.map((x) => (
+        <section key={x.id} className="space-y-3">
+          <h2 className="text-sm font-bold text-slate-900 border-l-4 border-blue-600 pl-2">{nomeEmpresa[x.empresaId] || x.nome}</h2>
+          {aba === 'pagamento' ? (
+            <PagamentoDaLoja key={`${ano}-${mes}-${recarregar}`} ano={ano} mes={mes} unidade={x.id} funcionarios={funcionarios} erroFunc={erroFunc}
+              calendarios={calendarios} versaoDados={recarregar} subAba={subAba} onSubAba={setSubAba} busca={busca} />
+          ) : (
+            <MesPagamento key={`${ano}-${mes}-${recarregar}`} modo={visao} ano={ano} mes={Number(mes)} unidade={x.id} funcionarios={funcionarios} erroFunc={erroFunc}
+              calendarios={calendarios} versaoDados={recarregar} subAba={subAba} onSubAba={setSubAba} busca={busca} />
+          )}
+        </section>
+      ))}
       {!!empresasVisiveis.length && !!unidade && aba === 'pagamento' && (
         <AbaPagamento ano={ano} mes={mes} unidade={unidade} periodicidade={periodicidadeEfetiva} funcionarios={funcionarios} erroFunc={erroFunc}
           calendarios={calendarios} versaoDados={recarregar} versaoFech={versaoFech}
@@ -731,6 +897,7 @@ export default function BiCampanha() {
           metasUnidade={metasUnidade} funcionarios={funcionarios} erroFunc={erroFunc} versaoDados={recarregar} grupos={grupos} semCalculo={semCalculo} />
       )}
     </div>
+    </CampanhaCtx.Provider>
   )
 }
 
@@ -906,10 +1073,32 @@ function AbaApuracao({ campanha, regras, unidade, ehTrucks, diario, consultores,
 // Resultado); aqui só se soma o acumulado do período — sem regra extra de liberação do acumulado.
 // Cada mês do período é calculado com os dados e as regras DAQUELE mês (MesPagamento, invisível).
 // ======================================================================================
-// Blocos 1 (Corporativo) e 2 (Departamental): regras ainda não criadas — não pagam no Pagamento.
-const BLOCOS_1_2_COM_REGRA = false
+// % dos Blocos 1 e 2 da loja no período de pagamento (regra em campanhaBlocos.js). Com o último mês do
+// período fechado, vale a % congelada na foto; senão, a da Matriz agora (parcial).
+// → { carregando, erro, b1, b2, faltam1, faltam2, congelado, tentar }
+function useBlocosDoPeriodo({ ano, meses, unidade, campanhaId, versaoDados, versaoFech }) {
+  const [estado, setEstado] = useState({ carregando: true })
+  const [tentativa, setTentativa] = useState(0)
+  const chaveMeses = meses.join(',')
+  useEffect(() => {
+    let vivo = true
+    setEstado({ carregando: true })
+    const lista = chaveMeses.split(',').map(Number)
+    const empresaErp = CAMPANHA.unidades.find((x) => x.id === unidade)?.empresaErp || null
+    apiService.getCampanhaFechamento(Number(ano), lista[lista.length - 1], unidade, campanhaId)
+      .then((fech) => {
+        const congelado = fech?.status === 'fechado' ? fech.dados?.blocosPagamento : null
+        if (congelado && congelado.meses?.join(',') === chaveMeses) return { ...congelado, congelado: true }
+        return lerBlocosDaLoja({ ano, meses: lista, empresaErp, forcar: versaoDados > 0 || tentativa > 0 })
+      })
+      .then((r) => { if (vivo) setEstado({ carregando: false, ...r }) })
+      .catch((err) => { if (vivo) setEstado({ carregando: false, erro: err.message || String(err) }) })
+    return () => { vivo = false }
+  }, [ano, chaveMeses, unidade, campanhaId, versaoDados, versaoFech, tentativa])
+  return { ...estado, tentar: () => setTentativa((n) => n + 1) }
+}
 
-const PERIODICIDADES = [
+export const PERIODICIDADES = [
   { v: 'semanal', label: 'Semanal' },
   { v: 'mensal', label: 'Mensal' },
   { v: 'bimestral', label: 'Bimestral' },
@@ -921,8 +1110,11 @@ const periodicidadeDe = (regras) => regras?.regrasChave?.periodicidadePagamento 
 const inicioTrimestre = (m) => m - ((m - 1) % 3)
 const inicioBimestre = (m) => m - ((m - 1) % 2)
 
+// 1º mês do período (semanal e mensal: o próprio mês).
+export const inicioDoPeriodo = (periodo, m) => (periodo === 'trimestral' ? inicioTrimestre(m) : periodo === 'bimestral' ? inicioBimestre(m) : m)
+
 // Meses (1–12) do período de pagamento que contém o mês escolhido (calendário fixo).
-function mesesDoPeriodo(periodicidade, mes) {
+export function mesesDoPeriodo(periodicidade, mes) {
   const m = Number(mes)
   if (periodicidade === 'bimestral') { const ini = m - ((m - 1) % 2); return [ini, ini + 1] }
   if (periodicidade === 'trimestral') { const ini = m - ((m - 1) % 3); return [ini, ini + 1, ini + 2] }
@@ -931,20 +1123,28 @@ function mesesDoPeriodo(periodicidade, mes) {
 
 // Um mês do período de pagamento, calculado por inteiro (dados, regras e pessoas daquele mês) sem
 // desenhar nada: usa a mesma Apuração em modo "coleta", que devolve o bônus de cada pessoa.
-function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, versaoDados, onColeta, onSemRegras }) {
+// Com outro modo (aba Resultado de "Todas as empresas"), desenha a tabela da loja; aí uma falha de leitura
+// vira aviso na tela, para não mostrar valores calculados com as regras padrão do sistema.
+function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, versaoDados, onColeta, onSemRegras,
+  modo = 'coleta', subAba = null, onSubAba = null, busca = '' }) {
+  const visivel = modo !== 'coleta'
+  const [erro, setErro] = useState(null)
+  const { id: campanhaId, unidades: participantesIds, periodo: periodoCampanha } = useContext(CampanhaCtx)
   const [diario, setDiario] = useState(null)
   const [metasAprovadas, setMetasAprovadas] = useState(null)
   const [regras, setRegras] = useState(null)
   const [foto, setFoto] = useState(null) // mês fechado: valores congelados
   useEffect(() => {
     let vivo = true
+    const seFalhar = (err) => { if (visivel) throw err; return null }
+    setErro(null)
     setDiario(null)
     setRegras(null)
     Promise.all([
       apiService.getCampanhaDiario(Number(ano), mes),
       apiService.getCampanhaMetasAprovadas(Number(ano), mes),
-      carregarRegrasEfetivas(Number(ano), mes, unidade).catch(() => null), // com os quadros vinculados
-      apiService.getCampanhaFechamento(Number(ano), mes, unidade).catch(() => null),
+      carregarRegrasEfetivas(Number(ano), mes, unidade, campanhaId, visivel, periodoCampanha).catch(seFalhar), // com os quadros vinculados
+      apiService.getCampanhaFechamento(Number(ano), mes, unidade, campanhaId).catch(seFalhar),
     ])
       .then(([linhas, aprovadas, efetivas, fech]) => {
         if (!vivo) return
@@ -955,13 +1155,17 @@ function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, 
         setMetasAprovadas(aprovadas)
         setDiario(f?.diario || linhas)
       })
-      .catch(() => { if (vivo) { setFoto(null); setRegras(REGRAS_PADRAO); setMetasAprovadas(null); setDiario([]) } })
+      .catch((err) => {
+        if (!vivo) return
+        if (visivel) { setErro(err.message || String(err)); return }
+        setFoto(null); setRegras(REGRAS_PADRAO); setMetasAprovadas(null); setDiario([])
+      })
     return () => { vivo = false }
-  }, [ano, mes, unidade, versaoDados])
+  }, [ano, mes, unidade, versaoDados, campanhaId, visivel, periodoCampanha])
 
   const { semanas } = useMemo(() => montarSemanas(Number(ano), mes, calendarios, CAMPANHA), [ano, mes, calendarios])
   const semanasMes = foto?.semanas || semanas
-  const campanha = useMemo(() => ({ ...CAMPANHA, semanas: semanasMes }), [semanasMes])
+  const campanha = useMemo(() => ({ ...CAMPANHA, unidades: lojasDaCampanha(participantesIds), semanas: semanasMes }), [semanasMes, participantesIds])
   const u = campanha.unidades.find((x) => x.id === unidade) || campanha.unidades[0]
   const r = regras || REGRAS_PADRAO
   const { consultores, mecanicos, chefes, gerentes, grupos, semCalculo } = useMemo(
@@ -973,17 +1177,44 @@ function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, 
     [metasAprovadas],
   )
   const blocosMatrizVivo = useMemo(() => ({ q: trimestreDoMes(String(mes).padStart(2, '0')), pesos: r.pesosBlocos }), [mes, r.pesosBlocos])
-  const coleta = useCallback((titulo, dados) => onColeta(mes, titulo, dados), [mes, onColeta])
+  const coleta = useCallback((titulo, dados) => onColeta?.(mes, titulo, dados), [mes, onColeta])
 
-  if (!regras) return null
+  if (erro) return <p className="text-xs text-red-600">Não foi possível carregar esta empresa: {erro}</p>
+  if (!regras) return visivel ? <CarregandoLoja /> : null
   return (
-    <AbaApuracao modo="coleta" onColeta={coleta} campanha={campanha} regras={regras} unidade={unidade} ehTrucks={unidade === 'TRUCKS'}
+    <>
+    {visivel && foto && <p className="text-xs text-slate-600 flex items-center gap-1.5"><Lock className="h-3.5 w-3.5" /> Mês fechado: valores congelados.</p>}
+    <AbaApuracao modo={modo} onColeta={visivel ? null : coleta} subAba={subAba} onSubAba={onSubAba} busca={busca} campanha={campanha} regras={regras} unidade={unidade} ehTrucks={unidade === 'TRUCKS'}
       diario={diario} consultores={consultores} mecanicos={mecanicos} chefes={chefes} gerentes={gerentes}
       gerentesGerais={foto?.gerentesGerais || gerentesGeraisVivo} metasPorUnidade={foto?.metasPorUnidade || metasPorUnidadeVivo}
       blocosMatriz={foto?.blocosMatriz || blocosMatrizVivo} foto={foto}
       ano={ano} mes={String(mes).padStart(2, '0')} metasUnidade={metasUnidade} funcionarios={funcionarios} erroFunc={erroFunc}
       versaoDados={versaoDados} grupos={grupos} semCalculo={semCalculo} />
+    </>
   )
+}
+
+const CarregandoLoja = () => (
+  <div className={`${CARD} p-6 text-xs text-slate-500 flex items-center gap-2`}><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</div>
+)
+
+// Pagamento de uma loja em "Todas as empresas": carrega as regras dela e usa a mesma tela do Pagamento.
+function PagamentoDaLoja({ ano, mes, unidade, ...resto }) {
+  const { id: campanhaId, periodo: periodoCampanha } = useContext(CampanhaCtx)
+  const [regras, setRegras] = useState(null)
+  const [erro, setErro] = useState(null)
+  useEffect(() => {
+    let vivo = true
+    setRegras(null)
+    setErro(null)
+    carregarRegrasEfetivas(Number(ano), Number(mes), unidade, campanhaId, true, periodoCampanha)
+      .then((r) => { if (vivo) setRegras(r.regras) })
+      .catch((err) => { if (vivo) setErro(err.message || String(err)) })
+    return () => { vivo = false }
+  }, [ano, mes, unidade, campanhaId, periodoCampanha])
+  if (erro) return <p className="text-xs text-red-600">Não foi possível carregar esta empresa: {erro}</p>
+  if (!regras) return <CarregandoLoja />
+  return <AbaPagamento {...resto} ano={ano} mes={mes} unidade={unidade} regras={regras} periodicidade={periodicidadeDe(regras)} />
 }
 
 function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc, calendarios, versaoDados, versaoFech = 0,
@@ -1003,6 +1234,9 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
   useEffect(() => { setSemRegras({}) }, [ano, chaveMeses, unidade, versaoDados, versaoFech])
   const onSemRegras = useCallback((m, sem) => setSemRegras((x) => ({ ...x, [m]: sem })), [])
   const mesesSemRegras = meses.filter((m) => semRegras[m])
+  const { id: campanhaId } = useContext(CampanhaCtx)
+  const blocos = useBlocosDoPeriodo({ ano, meses, unidade, campanhaId, versaoDados, versaoFech })
+  const blocosOk = !blocos.carregando && !blocos.erro
 
   const nomeMesN = (m) => MESES[m - 1]?.label
   const hoje = new Date()
@@ -1053,7 +1287,7 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
         </p>
         <p className="text-xs text-slate-500">
           {periodicidade === 'semanal' ? 'Cada semana é paga após o seu fechamento.' : `Valor acumulado do período, pago em ${pagamentoEm}.`}
-          {' '}Periodicidade definida em Regras › Regras-chave.
+          {' '}Período definido no cadastro da campanha.
         </p>
       </div>
 
@@ -1069,6 +1303,35 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
           ⚠️ Sem regras salvas para esta empresa em <b>{mesesSemRegras.map(nomeMesN).join(', ')}</b> — {mesesSemRegras.length > 1 ? 'esses meses não pagam' : 'esse mês não paga'} até as regras serem criadas e salvas na aba Regras.
         </p>
+      )}
+      {/* Blocos 1 e 2: % da loja no período inteiro — com 100% ou mais paga a parte toda; abaixo, nada. */}
+      {blocos.erro ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+          <span>Não foi possível ler os Blocos 1 e 2: {blocos.erro}. O <b>Total a pagar</b> só aparece depois dessa leitura.</span>
+          <button type="button" onClick={blocos.tentar} className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold hover:bg-red-50">Tentar de novo</button>
+        </div>
+      ) : (
+        <div className={`${CARD} px-4 py-3 flex flex-wrap items-center gap-x-8 gap-y-2 text-xs text-slate-600`}>
+          {[['Bloco 1 - Corporativo', blocos.b1, blocos.faltam1], ['Bloco 2 - Departamental', blocos.b2, blocos.faltam2]].map(([rot, v, faltam]) => (
+            <span key={rot} className="inline-flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-slate-700">{rot}:</span>
+              {blocos.carregando ? <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" /> : (
+                <>
+                  <b className="tabular-nums text-slate-900">{v == null ? '—' : pctTxt(v)}</b>
+                  <span className={`text-[10px] font-semibold px-1.5 py-px rounded border ${blocoAtingido(v) ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                    {v == null ? 'Sem resultado' : blocoAtingido(v) ? 'Paga' : 'Não paga'}
+                  </span>
+                  {faltam?.length > 0 && (
+                    <span className="text-[10px] text-amber-700 underline decoration-dotted" title={faltam.join('\n')}>
+                      {faltam.length} {faltam.length > 1 ? 'indicadores sem meta ou resultado' : 'indicador sem meta ou resultado'}
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
+          ))}
+          {blocosOk && <span className="text-slate-400">{blocos.congelado ? 'Congelado no fechamento do período' : `Parcial: ainda pode mudar até fechar ${nomeMesN(ultimo)}`}</span>}
+        </div>
       )}
       {!mesesProntos && (
         <div className={`${CARD} p-6 text-xs text-slate-500 flex items-center gap-2`}>
@@ -1092,8 +1355,8 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
               <thead>
                 <tr className="bg-slate-50 border-t border-slate-200">
                   <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função / Nome</th>
-                  <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 1 - Corporativo</th>
-                  <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 2 - Departamental</th>
+                  <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 1 - Corporativo <BotaoInfo className="align-middle" titulo="Bloco 1 - Corporativo" info={INFO_PAGAMENTO.bloco1} /></th>
+                  <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 2 - Departamental <BotaoInfo className="align-middle" titulo="Bloco 2 - Departamental" info={INFO_PAGAMENTO.bloco2} /></th>
                   <th colSpan={colunas.length} className={`${TH} text-center border-l border-slate-200`}>Bloco 3 - Serviços <BotaoInfo className="ml-1 align-middle" titulo="Bloco 3 - Serviços" info={INFO_PAGAMENTO.bloco3} /></th>
                   <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Total a pagar <BotaoInfo className="align-middle" titulo="Total a pagar" info={INFO_PAGAMENTO.total} /></th>
                 </tr>
@@ -1146,24 +1409,28 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
                       const vals = colunas.map((c) => valor(id, c))
                       // Blocos 1 e 2: soma da parte de cada mês do período em que a pessoa estava.
                       const doMes = meses.filter((m) => !semRegras[m]).map((m) => (coleta[m][titulo]?.linhas || []).find((x) => x.id === id)).filter(Boolean)
-                      // Blocos 1 e 2 ainda SEM regras criadas: não pagam ("—"). Quando as regras existirem,
-                      // ligar BLOCOS_1_2_COM_REGRA — a parte da Meta de cada mês é paga integralmente.
-                      const b1 = BLOCOS_1_2_COM_REGRA && !semCalc && doMes.length ? doMes.reduce((a2, l) => a2 + (l.b1 || 0), 0) : null
-                      const b2 = BLOCOS_1_2_COM_REGRA && !semCalc && doMes.length ? doMes.reduce((a2, l) => a2 + (l.b2 || 0), 0) : null
+                      // Só paga com o bloco da loja em 100% ou mais no período (tudo ou nada).
+                      const parteBloco = (k) => (!blocosOk || semCalc || !doMes.length ? null
+                        : blocoAtingido(blocos[k]) ? doMes.reduce((a2, l) => a2 + (l[k] || 0), 0) : 0)
+                      const b1 = parteBloco('b1')
+                      const b2 = parteBloco('b2')
+                      const dicaBloco = (k) => (b1 == null ? undefined
+                        : !blocoAtingido(blocos[k]) ? 'A loja não chegou a 100% neste bloco no período'
+                          : 'Parte da Meta dos meses em que o bônus da pessoa foi liberado')
                       const total = vals.reduce((a2, v) => a2 + (v || 0), 0) + (b1 || 0) + (b2 || 0)
                       return (
                         <tr key={id} className="border-b border-slate-100">
                           <td className="p-2 font-medium text-slate-800" title={nome}>
                             <span className="block truncate">{nome}</span>
                           </td>
-                          <td className={`${TD} ${b1 > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`} title={BLOCOS_1_2_COM_REGRA ? 'Bloco 1 - Corporativo: parte da Meta paga integralmente' : 'Bloco 1 - Corporativo: regras ainda não criadas'}>{b1 == null ? VAZIO : moedaBR(b1)}</td>
-                          <td className={`${TD} ${b2 > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`} title={BLOCOS_1_2_COM_REGRA ? 'Bloco 2 - Departamental: parte da Meta paga integralmente' : 'Bloco 2 - Departamental: regras ainda não criadas'}>{b2 == null ? VAZIO : moedaBR(b2)}</td>
+                          <td className={`${TD} ${b1 > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`} title={dicaBloco('b1')}>{b1 == null ? VAZIO : moedaBR(b1)}</td>
+                          <td className={`${TD} ${b2 > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`} title={dicaBloco('b2')}>{b2 == null ? VAZIO : moedaBR(b2)}</td>
                           {vals.map((v, i) => (
                             <td key={colunas[i].k} className={`${TD} ${v > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
                               {v == null ? VAZIO : moedaBR(v)}
                             </td>
                           ))}
-                          <td className={`${TD} font-bold ${COR_TOTAL.real} ${total > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>{semCalc ? VAZIO : moedaBR(total)}</td>
+                          <td className={`${TD} font-bold ${COR_TOTAL.real} ${total > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>{semCalc || !blocosOk ? VAZIO : moedaBR(total)}</td>
                         </tr>
                       )
                     })}
@@ -1328,13 +1595,13 @@ function LinkRegraFuncao({ titulo, chaveBonus, pesoB3, regras: regrasP = null, u
                 <Item rotulo="Valores vêm de">{origem}</Item>
                 {empresas && <Item rotulo="Empresas do resultado">soma de {empresas}</Item>}
                 <Item rotulo="Apuração">{cfg.mensal ? 'Mensal (sem valor semanal)' : `Semanal (${nSem} semanas no mês)`}</Item>
-                <Item rotulo="Forma de pagamento">{formaPag}</Item>
+                <Item rotulo="Período da campanha">{formaPag}</Item>
                 <Item rotulo="Bônus-alvo do mês">Meta {moedaBR(alvo.meta)}{alvo.supermeta ? ` · Supermeta ${moedaBR(alvo.supermeta)}` : ''}</Item>
                 {parteB3 !== 1 && <Item rotulo="Parte do Bloco 3">{pctTxt(parteB3)} = {moedaBR(alvo.meta * parteB3)} (Meta)</Item>}
                 {!cfg.mensal && <Item rotulo="Base por semana (Meta)">{moedaBR((alvo.meta * parteB3) / nSem)}</Item>}
                 <Item rotulo="Atingimento mínimo do mês">{minimo?.ativo ? `${pctTxt(Number(minimo.valor) || 0)} (abaixo disso, não libera)` : 'não se aplica'}</Item>
               </div>
-              {/* Blocos 1 e 2: parte da Meta do mês paga integralmente (sem faixas), conforme a divisão do bônus. */}
+              {/* Blocos 1 e 2: parte da Meta, tudo ou nada pelo resultado da loja no período de pagamento. */}
               {parteB3 !== 1 && (
                 <div>
                   <p className="font-semibold text-slate-700 mb-1">Blocos 1 e 2</p>
@@ -1344,7 +1611,7 @@ function LinkRegraFuncao({ titulo, chaveBonus, pesoB3, regras: regrasP = null, u
                       <Item key={k} rotulo={rot}>
                         {pctTxt(peso)} da Meta = {moedaBR(alvo.meta * peso)}
                         <span className="block text-[10px] font-normal text-slate-400">
-                          {BLOCOS_1_2_COM_REGRA ? 'pago integralmente (sem faixas), na forma de pagamento' : 'regras ainda não criadas — não paga por enquanto'}
+                          paga inteiro se a loja fizer 100% ou mais no período; abaixo disso, não paga
                         </span>
                       </Item>
                     )
@@ -1523,8 +1790,9 @@ function ColetaBonus({ titulo, cor, campanha, linhas, carregando, pesoB3, faixas
     semanas: campanha.semanas.map((sm) => sm.label),
     linhas: linhas.map((p) => {
       const r = bonusDaLinha(p, { pesoB3, faixas, regras, unidade, chaveBonus, nSem })
-      // Blocos 1 e 2: parte da Meta do mês, paga integralmente (sem faixas), só por mês.
-      const meta = bonusAlvoDe(regras, p.unidadeBonus ? 'TRUCKS' : unidade, p.chaveBonus || chaveBonus).meta
+      // Blocos 1 e 2: parte da Meta do mês (sem faixas); quem não liberou o bônus do mês perde também esta
+      // parte. Se a loja atingiu ou não cada bloco é conferido no Pagamento, pelo período inteiro.
+      const meta = r.bloqueio || p.alerta ? 0 : bonusAlvoDe(regras, p.unidadeBonus ? 'TRUCKS' : unidade, p.chaveBonus || chaveBonus).meta
       const b1 = meta * (Number(regras?.pesosBlocos?.companhia) || 0)
       const b2 = meta * (Number(regras?.pesosBlocos?.departamento) || 0)
       return { id: p.id, nome: p.nome, semanas: r.calc.map((c) => c.valor), total: r.total, b1, b2 }
@@ -1667,15 +1935,15 @@ function SecaoSemCalculo({ titulo, pessoas: todasPessoas, campanha }) {
 }
 
 // Limite de espera por chamada à Matriz: sem resposta em 60 s, a linha fica "—" em vez de travar a tabela.
-const comLimiteTempo = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), 60_000))])
+export const comLimiteTempo = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), 60_000))])
 // Quadros do Bloco 3 - Serviços sem pessoa: a Matriz exige a empresa (casa) e cada um tem seu parâmetro.
-const PARAM_EMPRESA_QUADRO = { 'SETOR DE MECÂNICA': 'empresaOficina', 'CHEFE DE OFICINA': 'empresaChefeOficina', 'SETOR FUNILARIA/PINTURA': 'empresaFunilaria', 'SETOR GARANTIA': 'empresaGarantia' }
+export const PARAM_EMPRESA_QUADRO = { 'SETOR DE MECÂNICA': 'empresaOficina', 'CHEFE DE OFICINA': 'empresaChefeOficina', 'SETOR FUNILARIA/PINTURA': 'empresaFunilaria', 'SETOR GARANTIA': 'empresaGarantia' }
 // Endpoint da Matriz de cada quadro (abas Bloco 3 - Serviços / Bloco 3 - Peças).
 const fetchDoQuadro = (bloco, quadro) => (bloco === 'pecas' ? fetchBloco3Pecas
   : (['CONSULTOR DE SERVIÇOS', 'CONSULTOR DE PLANO DE MANUTENÇÃO', 'MECÂNICO', 'MECÂNICO SÊNIOR LÍDER', 'SETOR DE AGENDAMENTO DE SERVIÇOS', ...Object.keys(PARAM_EMPRESA_QUADRO)].includes(quadro) ? fetchBloco3Servicos : fetchBloco3PosVenda))
 // Quadros sem pessoa nem empresa que a Matriz monta sozinhos (?apenas=): não espera Consultor/Mecânico.
 // MECÂNICO SÊNIOR LÍDER (25/11/2026): fixo em Chapadão do Sul, sem pessoa nem seletor de empresa.
-const QUADROS_APENAS = new Set(['CONSULTOR DE PLANO DE MANUTENÇÃO', 'SETOR DE AGENDAMENTO DE SERVIÇOS', 'MECÂNICO SÊNIOR LÍDER'])
+export const QUADROS_APENAS = new Set(['CONSULTOR DE PLANO DE MANUTENÇÃO', 'SETOR DE AGENDAMENTO DE SERVIÇOS', 'MECÂNICO SÊNIOR LÍDER'])
 
 const SEM_VALORES_FOTO = [] // função sem valores na foto do mês fechado (referência fixa)
 
@@ -2033,7 +2301,7 @@ const lerMoeda = (txt) => {
   const n = limpo.includes(',') ? parseFloat(limpo.replace(/\./g, '').replace(',', '.')) : parseFloat(limpo)
   return isNaN(n) ? 0 : n
 }
-function MoedaInput({ value, onChange, disabled = false, vazio = false, rotulo }) {
+export function MoedaInput({ value, onChange, disabled = false, vazio = false, rotulo }) {
   const [texto, setTexto] = useState(null) // null = fora de edição (mostra formatado)
   return (
     <span className="inline-flex items-center gap-1">
@@ -2049,7 +2317,7 @@ function MoedaInput({ value, onChange, disabled = false, vazio = false, rotulo }
 }
 
 // Percentual: mostra 50,00 %; edita em número (50 ou 50,5) e guarda em fração (0.5).
-function PctInput({ value, onChange, rotulo }) {
+export function PctInput({ value, onChange, rotulo }) {
   const [texto, setTexto] = useState(null)
   const fmt = (v) => ((Number(v) || 0) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (
@@ -2078,7 +2346,8 @@ function comValor(obj, caminho, valor) {
 // Funções com bônus-alvo (alvo[unidade]) guardam a Supermeta em supermeta[unidade] (sem valor salvo,
 // vale 120% da Meta, como no regulamento). Chefe e Gerente Geral usam o valor fixo das faixas 100 e 120.
 // Linhas excluídas na aba Regras (engrenagem › Excluir) ficam em regras.linhasRemovidas[unidade][linha] = true.
-const linhaRemovida = (regras, unidade, k) => !!regras?.linhasRemovidas?.[unidade]?.[k]
+// linhasForaVinculo inclui a própria origem quando a função compartilhada foi criada por outra loja sem ela.
+const linhaRemovida = (regras, unidade, k) => !!regras?.linhasRemovidas?.[unidade]?.[k] || (regras?.linhasForaVinculo?.[k] || []).includes(unidade)
 
 // Nome editado (engrenagem › Editar) das funções fixas fica em regras.nomesLinha[unidade][linha];
 // grupos criados guardam o nome no próprio grupo.
@@ -2131,6 +2400,7 @@ const lerCaminho = (obj, caminho) => caminho.reduce((o, k) => (o == null ? undef
 // descreve como as regras funcionam, sem depender da empresa ou do mês escolhido (valores reais
 // ficam nas tabelas da aba; aqui só exemplos).
 function ComoFunciona() {
+  const { nome } = useContext(CampanhaCtx)
   // Abre/fecha ao clicar no título; sempre começa fechado.
   const [aberto, setAberto] = useState(false)
   const passo = 'flex gap-3'
@@ -2140,7 +2410,7 @@ function ComoFunciona() {
     <section className={`rounded-lg border border-emerald-300 shadow-sm p-5 bg-gradient-to-br from-emerald-50 to-green-50/40 ${aberto ? 'space-y-4' : ''}`}>
       <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
         className="w-full flex items-center justify-between gap-3 text-left">
-        <h2 className="text-base font-bold text-emerald-900">🏆 Como funciona a Campanha Pós-Venda - DAF</h2>
+        <h2 className="text-base font-bold text-emerald-900">🏆 Como funciona: {nome}</h2>
         <ChevronDown className={`h-4 w-4 text-emerald-700 transition-transform ${aberto ? 'rotate-180' : ''}`} />
       </button>
       {aberto && (<>
@@ -2190,7 +2460,8 @@ function ComoFunciona() {
           <div>
             <b>💰 Valor da semana.</b> O bônus-alvo do mês (Meta ou Supermeta, tabela <b>Bônus-alvo - Serviços</b>) é dividido
             entre os blocos da Matriz de KPIs — por exemplo, Bloco 1 - Corporativo 20%, Bloco 2 - Departamental 30% e
-            Bloco 3 - Serviços 50%. As partes do Bloco 1 e do Bloco 2 são pagas <b>integralmente</b>, por mês. A parte do
+            Bloco 3 - Serviços 50%. As partes do Bloco 1 e do Bloco 2 são <b>tudo ou nada</b>: a sua loja
+            precisa fazer <b>100% ou mais</b> no bloco, somando todo o período de pagamento; abaixo disso, a parte dele não é paga. A parte do
             Bloco 3, dividida pela quantidade de semanas do mês, é o bônus-alvo da semana, e segue as faixas:
             bônus da semana = <b>% aplicado sobre o bônus × bônus-alvo da semana</b>.
           </div>
@@ -2198,8 +2469,8 @@ function ComoFunciona() {
         <li className={passo}>
           <span className={num}>6</span>
           <div>
-            <b>➕ Pagamento.</b> O bônus é a <b>soma das semanas</b>. O valor acumulado
-            é pago conforme a <b>forma de pagamento</b> definida nas Regras-chave: semanal, mensal, bimestral ou trimestral.
+            <b>➕ Pagamento.</b> O bônus é a <b>soma das semanas</b> do Bloco 3 mais as partes dos Blocos 1 e 2 que a loja atingiu. O valor acumulado
+            é pago conforme o <b>período da campanha</b>: semanal, mensal, bimestral ou trimestral.
           </div>
         </li>
       </ol>
@@ -2215,6 +2486,7 @@ function ComoFunciona() {
         <span className={num}>7</span>
         <div>
           ⚠️ Quando ativada nas Regras-chave, as bonificações só são liberadas se o <b>% de atingimento do mês</b> alcançar o mínimo definido.
+          Abaixo do mínimo, o mês não paga nenhum dos três blocos.
         </div>
       </div>
       </>)}
@@ -2247,7 +2519,7 @@ const QUADROS_BLOCO3 = {
     'SUPERVISÃO DE PEÇAS/ENCARREGADO ESTOQUE', 'ESTOQUISTA/AUXILIAR PEÇAS'],
 }
 // Quadros que a Matriz consegue filtrar por pessoa (parâmetro do backend) — só neles existe "Individual".
-const FILTRO_PESSOA = { 'CONSULTOR DE SERVIÇOS': 'consultor', 'MECÂNICO': 'mecanico', 'VENDEDOR DE PEÇAS': 'vendedor' }
+export const FILTRO_PESSOA = { 'CONSULTOR DE SERVIÇOS': 'consultor', 'MECÂNICO': 'mecanico', 'VENDEDOR DE PEÇAS': 'vendedor' }
 // Configuração efetiva do quadro de uma linha: a salva ou o padrão; "individual" só vale se o quadro permitir.
 // Quadros renomeados na Matriz: regras já salvas com o nome antigo continuam valendo.
 const QUADRO_RENOMEADO = { 'OFICINA': 'SETOR DE MECÂNICA', 'AGENDAMENTO DE SERVIÇOS': 'SETOR DE AGENDAMENTO DE SERVIÇOS', 'GERENTE DE QUALIDADE': 'GERENTE DE PROCESSOS E QUALIDADE' }
@@ -2308,7 +2580,7 @@ function cargosPadraoDaLinha(k, regras, unidade, cargosLista) {
 // unidades / empresasIniciais: "Empresas que compõem o resultado" (só nos quadros por empresa, ex.:
 // SETOR GARANTIA) — a função soma os valores das empresas marcadas; ao menos uma.
 function EditorCargos({ cargosLista, empresaPadrao = '', quadroInicial, novo, linha, grupo, selecionados, onCancelar, onSalvar, onRemover, semQuadro = false,
-  unidades = [], empresasIniciais = [], seguidoras = [], foraIniciais = [], semanalInicial = true }) {
+  unidades = [], empresasIniciais = [], seguidoras = [], foraIniciais = [], semanalInicial = true, exigeUma = false }) {
   // Resultado semanal (faixa e bônus semana a semana) ou só mensal (pelo Total do mês).
   const [semanal, setSemanal] = useState(!!semanalInicial)
   // Empresas que seguem o Bônus-alvo desta (vínculo): em quais delas esta função também vale.
@@ -2356,7 +2628,7 @@ function EditorCargos({ cargosLista, empresaPadrao = '', quadroInicial, novo, li
     .filter((o) => !termo || o.k.includes(termo) || normNome(o.agrupamento).includes(termo))
     .sort((a, b) => (marcados.has(b.k) - marcados.has(a.k)) || a.nome.localeCompare(b.nome))
   const alternar = (k) => setMarcados((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n })
-  const podeSalvar = !!nome.trim() && marcados.size > 0
+  const podeSalvar = !!nome.trim() && marcados.size > 0 && !(exigeUma && seguidoras.length && !valeEm.length)
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancelar() }}>
       <div role="dialog" aria-modal="true" aria-label="Cargos da função" className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-xl bg-white shadow-2xl">
@@ -2398,7 +2670,7 @@ function EditorCargos({ cargosLista, empresaPadrao = '', quadroInicial, novo, li
           {/* Vale também nas empresas vinculadas (só na origem de um Bônus-alvo compartilhado). */}
           {seguidoras.length > 0 && (
             <div className="text-xs space-y-2 rounded-md border border-violet-200 bg-violet-50/60 p-3">
-              <span className="flex items-center gap-1 font-semibold text-violet-900"><Link2 className="h-3.5 w-3.5" /> Vale também nas empresas vinculadas</span>
+              <span className="flex items-center gap-1 font-semibold text-violet-900"><Link2 className="h-3.5 w-3.5" /> Vale também em</span>
               <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                 {seguidoras.map((id) => (
                   <label key={id} className="inline-flex items-center gap-2 text-slate-700">
@@ -2407,7 +2679,7 @@ function EditorCargos({ cargosLista, empresaPadrao = '', quadroInicial, novo, li
                   </label>
                 ))}
               </div>
-              <p className="text-[11px] text-slate-500">Desmarcada, a função não aparece naquela empresa (Regras, Resultado e Pagamento).</p>
+              <p className="text-[11px] text-slate-500">A regra é a mesma em todas as marcadas. Desmarcada, a função não aparece naquela empresa (Regras, Resultado e Pagamento).</p>
             </div>
           )}
           {temEmpresasResultado && unidades.length > 0 && (
@@ -2505,7 +2777,7 @@ function bloqueioAtingimentoMinimo(regras, totalMes) {
 // Botão de engrenagem com um menu de ações (fecha ao clicar fora ou Esc).
 // flutuante: menu aberto por cima da página, alinhado à esquerda do botão (dentro de tabela com
 // rolagem, o menu comum ficaria cortado). Fecha ao rolar a página.
-function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais ações', compacto = false }) {
+export function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais ações', compacto = false }) {
   const [aberto, setAberto] = useState(false)
   const [pos, setPos] = useState(null)
   const ref = useRef(null)
@@ -2531,7 +2803,7 @@ function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais ações', com
   const alternar = () => {
     if (!aberto && flutuante && ref.current) {
       const r = ref.current.getBoundingClientRect()
-      setPos({ top: r.bottom + 4, left: r.left })
+      setPos({ top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 184) }) // w-44 + margem: não sai da tela
     }
     setAberto((v) => !v)
   }
@@ -2560,16 +2832,551 @@ function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais ações', com
   )
 }
 
-function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {}, mesFechado = false, onSalvarOutra,
+// ── Peças da aba Regras usadas em uma empresa (AbaRegras) e em "Todas as empresas" (RegrasTodas) ──
+// Edição de um quadro das Regras: engrenagem → abre os campos; aberto → Salvar e Cancelar.
+function BotoesEditarQuadro({ nome, aberto, alterado, salvando, onAlternar, onCancelar }) {
+  if (!aberto) {
+    return (
+      <button type="button" onClick={onAlternar} disabled={salvando} title={`Editar ${nome}`} aria-label={`Editar ${nome}`}
+        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-blue-700 disabled:opacity-50">
+        <Settings className="h-4 w-4" />
+      </button>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" onClick={onCancelar} disabled={salvando}
+        className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
+      <button type="button" onClick={onAlternar} disabled={salvando || !alterado} title={alterado ? `Salvar ${nome}` : 'Nada foi alterado'}
+        className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+        {salvando && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Salvar
+      </button>
+    </span>
+  )
+}
+const textoPeriodo = (meses, ano) => `${meses.map((m) => MESES[m - 1]?.label.slice(0, 3).toUpperCase()).join('/')}/${ano}`
+const novaChaveGrupo = () => `g${Date.now().toString(36)}`
+const novaFaixa = (lista) => {
+  const ultima = lista[lista.length - 1]
+  return { id: `f${Date.now().toString(36)}`, min: ultima ? Math.round((ultima.min + 0.1) * 10000) / 10000 : 0.8, paga: 1, base: 'meta' }
+}
+// A regra é uma só para o período: com algum mês dele fechado em alguma das empresas, não pode mudar.
+async function exigirMesesAbertos({ ano, meses, empresas, campanhaId, nomeUn }) {
+  const pares = empresas.flatMap((u) => meses.map((m) => ({ u, m })))
+  const fechs = await Promise.all(pares.map(({ u, m }) => apiService.getCampanhaFechamento(Number(ano), m, u, campanhaId)))
+  const fechados = pares.filter((_, i) => fechs[i]?.status === 'fechado')
+  if (fechados.length) throw new Error(`mês fechado em ${fechados.map(({ u, m }) => `${nomeUn(u)} (${MESES[m - 1]?.label})`).join(', ')}; reabra para mudar a regra`)
+}
+// Janela Editar / Adicionar cargo → regras da empresa com a função alterada (ou criada com a chave k).
+function aplicarEdicaoCargo(regras, unidade, ed, { nome, cargos, quadro, empresas, foraVinculo, semanal }, k) {
+  let r = regras
+  const por = (caminho, v) => { r = comValor(r, caminho, v) }
+  if (semanal != null) por(['resultadoSemanal', unidade, k], semanal) // resultado semanal × só mensal
+  if (!ed.area) por(['quadroLinha', unidade, k], quadro)
+  if (empresas) por(['empresasResultado', unidade, k], empresas) // empresas que compõem o resultado
+  if (foraVinculo) por(['linhasForaVinculo', k], foraVinculo) // outras empresas em que a função NÃO vale
+  if (ed.novo) por(['gruposBonus', unidade, k], { nome, cargos, meta: 0, supermeta: null, ...(ed.area ? { area: ed.area } : {}) })
+  else if (ed.linha.grupo) por(['gruposBonus', unidade, k], { ...(regras.gruposBonus?.[unidade]?.[k] || {}), nome, cargos })
+  else {
+    por(ed.linha.cargos, cargos)
+    if (nome && nome !== ed.linha.nome) por(['nomesLinha', unidade, k], nome)
+  }
+  return r
+}
+// Tabela de faixas de pagamento (sempre ao menos uma faixa).
+function TabelaFaixas({ lista, onMudar }) {
+  const mudar = (id, campo, v) => onMudar(lista.map((x) => (x.id === id ? { ...x, [campo]: v } : x)))
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs border-collapse">
+        <thead>
+          <tr className="bg-slate-50 border-y border-slate-200">
+            <th className={`${TH} w-10`} aria-label="Remover" />
+            <th className={`${TH} text-left`}>Atingimento ≥</th>
+            <th className={`${TH} text-left`}>e menor que</th>
+            <th className={`${TH} text-left`}>% aplicado sobre o bônus</th>
+            <th className={`${TH} text-left`}>Aplicar sobre</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-b border-slate-100 text-slate-500">
+            <td className="p-2" />
+            <td className="p-2">—</td>
+            <td className="p-2 tabular-nums">&lt; {lista.length ? pctTxt(lista[0].min) : '—'}</td>
+            <td className="p-2 tabular-nums">0,00%</td>
+            <td className="p-2" />
+          </tr>
+          {lista.map((f, i) => {
+            const prox = lista[i + 1]
+            return (
+              <tr key={f.id} className="border-b border-slate-100 last:border-0">
+                <td className="p-1.5 text-center">
+                  <button type="button" onClick={() => onMudar(lista.filter((x) => x.id !== f.id))} disabled={lista.length <= 1}
+                    title="Remover esta faixa" aria-label={`Remover faixa a partir de ${pctTxt(f.min)}`}
+                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-40 disabled:cursor-not-allowed">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </td>
+                <td className="p-1.5"><PctInput rotulo="Atingimento maior ou igual a" value={f.min} onChange={(v) => mudar(f.id, 'min', v)} /></td>
+                <td className="p-2 tabular-nums text-slate-600 whitespace-nowrap">{prox ? <>&lt; {pctTxt(prox.min)}</> : 'sem limite'}</td>
+                <td className="p-1.5"><PctInput rotulo="% aplicado sobre o bônus" value={f.paga} onChange={(v) => mudar(f.id, 'paga', v)} /></td>
+                <td className="p-1.5">
+                  <select aria-label="Aplicar o percentual sobre" value={f.base || 'meta'} onChange={(e) => mudar(f.id, 'base', e.target.value)}
+                    className="text-xs p-1.5 border border-slate-200 rounded bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
+                    <option value="meta">Meta</option>
+                    <option value="supermeta">Supermeta</option>
+                  </select>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// Linhas a gravar quando se edita em "Todas as empresas": { [empresa]: regras }. lojas = [{ id, regras (antes), segue }],
+// rascunhos = { [id]: regras (depois) }, lidas = { [id]: regras gravadas } das empresas de origem.
+// Cada loja alterada grava a sua linha; o que é da regra compartilhada vai também para a linha da origem.
+function linhasParaGravar(lojas, rascunhos, lidas) {
+  const mudadas = lojas.filter((d) => JSON.stringify(d.regras) !== JSON.stringify(rascunhos[d.id]))
+  const saida = Object.fromEntries(mudadas.map((d) => [d.id, rascunhos[d.id]]))
+  for (const d of mudadas) {
+    const origens = [...new Set(Object.values(d.segue || {}))]
+    if (!origens.length) continue
+    Object.assign(saida, levarParaOrigem(Object.fromEntries(origens.map((o) => [o, saida[o] || lidas[o]])), d.segue, d.regras, rascunhos[d.id], d.id))
+  }
+  return saida
+}
+
+// Aba Regras em "Todas as empresas": todos os cargos da campanha numa tabela só, com a empresa embaixo do
+// nome. Cargo com a mesma regra em várias lojas ocupa uma linha; regra diferente, linha própria.
+// Editável (28/12/2026): alterar uma linha muda todas as empresas listadas nela.
+function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, campanha, semCalendario, nomeMes, ano, mes, lojas, nomeEmpresa, siglaEmpresa = {}, cargosLista }) {
+  const { id: campanhaId, unidades: participantes, periodo: periodoCampanha } = useContext(CampanhaCtx)
+  const [dados, setDados] = useState(null) // null = carregando
+  const [erro, setErro] = useState(null)
+  const [rascunhos, setRascunhos] = useState({}) // { [empresa]: regras em edição }
+  const [secaoAberta, setSecaoAberta] = useState(null) // quadro em edição: null | 'chave' | 'bonus' | 'faixas'
+  const [salvando, setSalvando] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [editor, setEditor] = useState(null) // { novo: true } | { f } (linha da tabela)
+  const [versao, setVersao] = useState(0)
+  const ids = lojas.map((x) => x.id).join(',')
+  useEffect(() => {
+    let vivo = true
+    setDados(null)
+    setErro(null)
+    setSecaoAberta(null)
+    Promise.all(ids.split(',').map((id) => carregarRegrasEfetivas(Number(ano), Number(mes), id, campanhaId, true, periodoCampanha).then((r) => ({ id, ...r }))))
+      .then((l) => { if (vivo) { setRascunhos(Object.fromEntries(l.map((d) => [d.id, d.regras]))); setDados(l) } })
+      .catch((err) => { if (vivo) setErro(err.message || String(err)) })
+    return () => { vivo = false }
+  }, [ano, mes, ids, campanhaId, versao, periodoCampanha])
+  useEffect(() => { setMsg(null) }, [ano, mes, ids, campanhaId])
+  if (erro) return <p className="text-xs text-red-600">Não foi possível carregar as regras: {erro}</p>
+  if (!dados) return <CarregandoLoja />
+
+  const nomeUn = (id) => CAMPANHA.unidades.find((x) => x.id === id)?.nome || id
+  const nomeLoja = (id) => { const x = lojas.find((l) => l.id === id); return nomeEmpresa[x?.empresaId] || x?.nome || id }
+  const comRegras = dados.filter((d) => d.linha?.dados || Object.keys(d.segue || {}).length)
+  const semRegras = dados.filter((d) => !comRegras.includes(d))
+  const ras = (id) => rascunhos[id]
+  const alterado = comRegras.some((d) => JSON.stringify(d.regras) !== JSON.stringify(ras(d.id)))
+  // Junta as lojas com conteúdo igual, na ordem em que aparecem: [{ lojas: [ids], itens }]. O agrupamento usa as
+  // regras GRAVADAS (não as em edição), para a linha não pular enquanto se digita.
+  const juntar = (itens) => {
+    const m = new Map()
+    for (const { loja, chave: ch, item } of itens) {
+      const chave = JSON.stringify(ch)
+      if (!m.has(chave)) m.set(chave, { chave, lojas: [], itens: [] })
+      m.get(chave).lojas.push(loja)
+      m.get(chave).itens.push(item)
+    }
+    return [...m.values()]
+  }
+  const txtLojas = (l) => (l.length === lojas.length && l.length > 1 ? 'Todas as empresas' : l.map((id) => siglaEmpresa[lojas.find((x) => x.id === id)?.empresaId] || nomeLoja(id)).join(' · '))
+  const cargosDe = (regras, id, l) => {
+    const salvos = l.cargos ? lerCaminho(regras, l.cargos) : null
+    return Array.isArray(salvos) ? salvos : cargosPadraoDaLinha(l.k, regras, id, cargosLista)
+  }
+  const assinatura = (regras, id, l) => {
+    const cfg = cfgQuadroDaLinha(regras, id, l.k)
+    return [l.nome, bonusAlvoDe(regras, id, l.k), cfg.quadro, cfg.individual, !!cfg.mensal, cfg.empresas?.length > 1 ? cfg.empresas : null, cargosDe(regras, id, l), regras.pesosBlocos]
+  }
+  const funcoes = juntar(comRegras.flatMap(({ id, regras }) => linhasBonus(ras(id), id, CAMPANHA.unidades).map((l) => {
+    const gravada = linhasBonus(regras, id, CAMPANHA.unidades).find((x) => x.k === l.k)
+    return { loja: id, chave: gravada ? assinatura(regras, id, gravada) : ['nova', l.k], item: { id, l, nomeGravado: gravada?.nome || l.nome } }
+  })))
+  // Mesma função junta, mesmo quando a regra muda de uma loja para outra.
+  const ordem = [...new Set(funcoes.map((f) => f.itens[0].nomeGravado))]
+  funcoes.sort((x, y) => ordem.indexOf(x.itens[0].nomeGravado) - ordem.indexOf(y.itens[0].nomeGravado))
+  const agrupar = (de) => juntar(comRegras.map(({ id, regras }) => ({ loja: id, chave: de(regras, id), item: id })))
+  const chaves = agrupar((g) => [g.regrasChave?.atingimentoMinimo, periodicidadeDe(g)])
+  const divisoes = agrupar((g) => g.pesosBlocos || {})
+  const faixas = agrupar((g, id) => (faixasDe(g, id) || []).map(({ min, paga, base }) => [min, paga, base === 'supermeta' ? 1 : 0]))
+  const semCal = lojas.filter((x) => semCalendario?.includes(x.id))
+
+  // ── Edição ──
+  const aberto = (q) => podeEditarRegras && secaoAberta === q
+  // mudar: aplica fn(regras, id) nas empresas da linha/quadro.
+  const mudar = (idsMudar, fn) => { setRascunhos((x) => ({ ...x, ...Object.fromEntries(idsMudar.map((id) => [id, fn(x[id], id)])) })); setMsg(null) }
+  const travaDe = (regras, id, k, campo) => {
+    const t = regras.bonusBloqueado?.[id] || {}
+    const meta = !!t[`${k}:meta`] || t[k] === true
+    return campo === 'meta' ? meta : meta || !!t[`${k}:super`]
+  }
+  const mudarValor = (f, campo, v) => mudar(f.lojas, (g, id) => {
+    const { l } = f.itens.find((x) => x.id === id)
+    let novo = g
+    if (travaDe(g, id, l.k, campo)) { // trava antiga ("sem valor") sai ao digitar
+      const t = { ...(g.bonusBloqueado?.[id] || {}) }
+      delete t[l.k]; delete t[`${l.k}:super`]
+      if (campo === 'meta') delete t[`${l.k}:meta`]
+      novo = comValor(novo, ['bonusBloqueado', id], t)
+    }
+    return comValor(novo, l[campo], v)
+  })
+  const segueDe = (id) => dados.find((d) => d.id === id)?.segue?.bonus || null
+  const propria = (id, k) => !!segueDe(id) && (ras(id).linhasProprias || []).includes(k)
+  const existeNaOrigem = (id, k) => {
+    const g = dados.find((d) => d.id === id)?.linhasMes?.find((x) => x.unidade === segueDe(id))?.dados
+    return !!(REGRAS_PADRAO.funcoes?.[k] || g?.gruposBonus?.[segueDe(id)]?.[k])
+  }
+  const podeExcluir = (f) => f.itens.every(({ id, l }) => !propria(id, l.k) || !existeNaOrigem(id, l.k))
+  const excluir = async (f) => {
+    if (!await confirmar(`Excluir a função "${f.itens[0].l.nome}" e as metas dela?\n\nEla sai de: ${f.lojas.map(nomeUn).join(', ')}. Clique em Salvar para gravar.`)) return
+    setSecaoAberta('bonus')
+    mudar(f.lojas, (g, id) => {
+      const { l } = f.itens.find((x) => x.id === id)
+      if (!l.grupo) return comValor(g, ['linhasRemovidas', id, l.k], true)
+      const resto = { ...(g.gruposBonus?.[id] || {}) }
+      delete resto[l.k]
+      const sem = comValor(g, ['gruposBonus', id], resto)
+      return propria(id, l.k) ? { ...sem, linhasProprias: sem.linhasProprias.filter((k) => k !== l.k) } : sem
+    })
+  }
+  // Empresas que dividem o mesmo Bônus-alvo (origem + quem segue).
+  const raiz = (id) => segueDe(id) || id
+  const grupoDe = (id) => {
+    const o = raiz(id)
+    const linha = dados.flatMap((d) => d.linhasMes || []).find((x) => x.unidade === o)
+    const lista = [o, ...(linha?.dados?.vinculos?.bonus || [])]
+    return UNIDADES_VINCULO.filter((x) => lista.includes(x) && participantes.includes(x))
+  }
+  const linhaEditada = editor?.f || null
+  // "Vale também em" só quando a linha é uma função compartilhada (mesma chave, sem valor próprio).
+  const compartilhada = !!linhaEditada && linhaEditada.itens.every(({ id, l }) => l.k === linhaEditada.itens[0].l.k && !propria(id, l.k) && raiz(id) === raiz(linhaEditada.lojas[0]))
+  const seguidorasEditor = editor?.novo ? comRegras.map((d) => d.id) : compartilhada ? grupoDe(linhaEditada.lojas[0]) : []
+  const salvarEditor = (d) => {
+    setEditor(null)
+    setSecaoAberta('bonus')
+    const { foraVinculo: fora, ...resto } = d
+    if (!editor.novo) {
+      mudar(linhaEditada.lojas, (g, id) => {
+        const { l } = linhaEditada.itens.find((x) => x.id === id)
+        // Quadro da própria casa (ex.: Gerente Filial - Dourados) continua o de cada loja.
+        const quadro = l.k === linhaEditada.itens[0].l.k ? trocarQuadroDaCasa({ q: resto.quadro }, linhaEditada.lojas[0], id).q : resto.quadro
+        return aplicarEdicaoCargo(g, id, { linha: l }, { ...resto, quadro, foraVinculo: fora }, l.k)
+      })
+      return
+    }
+    const k = novaChaveGrupo()
+    const marcadas = seguidorasEditor.filter((id) => !(fora || []).includes(id))
+    // Cria uma vez por regra compartilhada (na origem, se marcada; senão na 1ª loja marcada) e marca onde não vale.
+    for (const o of new Set(marcadas.map(raiz))) {
+      const doGrupo = marcadas.filter((id) => raiz(id) === o)
+      const base = doGrupo.includes(o) ? o : doGrupo[0]
+      // Empresa do grupo sem acesso para este usuário acompanha a regra.
+      const foraGrupo = grupoDe(base).filter((id) => (fora || []).includes(id))
+      mudar([base], (g, id) => aplicarEdicaoCargo(g, id, { novo: true }, { ...resto, foraVinculo: foraGrupo }, k))
+    }
+  }
+  const mesRegraDe = (id) => dados.find((d) => d.id === id)?.periodoDe || Number(mes)
+  const mesesDaRegra = mesesDoPeriodo(periodicidadeDe(comRegras[0]?.regras), mesRegraDe(comRegras[0]?.id))
+  const periodoTxt = textoPeriodo(mesesDaRegra, ano)
+  const pbDe = (id) => ras(id).pesosBlocos || {}
+  const somaDivisao = (id) => ['companhia', 'departamento', 'individual'].reduce((t, k) => t + (Number(pbDe(id)[k]) || 0), 0)
+  const salvar = async () => {
+    if (!await confirmar(`Gravar as mudanças da regra da campanha?\n\nValem para ${periodoTxt}, em todas as empresas de cada linha ou quadro alterado.`)) return false
+    setSalvando(true)
+    setMsg(null)
+    try {
+      const mudadas = comRegras.filter((d) => JSON.stringify(d.regras) !== JSON.stringify(ras(d.id)))
+      const origens = [...new Set(mudadas.flatMap((d) => Object.values(d.segue || {})))]
+      const lidas = {}
+      for (const o of origens) {
+        const m = mesRegraDe(mudadas.find((d) => Object.values(d.segue || {}).includes(o)).id)
+        const linha = await apiService.getCampanhaRegras(Number(ano), m, o, campanhaId)
+        if (!linha?.dados) throw new Error(`as regras de ${nomeUn(o)} não foram encontradas`)
+        lidas[o] = mesclarRegras(REGRAS_PADRAO, linha.dados)
+      }
+      const gravar = linhasParaGravar(comRegras, rascunhos, lidas)
+      // Todas as empresas que leem alguma das linhas gravadas.
+      const afetadas = [...new Set(Object.keys(gravar).flatMap((id) => [id, ...grupoDe(id)]))]
+      await exigirMesesAbertos({ ano, meses: mesesDaRegra, empresas: afetadas, campanhaId, nomeUn })
+      const mesDe = (id) => (comRegras.some((d) => d.id === id) ? mesRegraDe(id) : mesRegraDe(mudadas.find((d) => Object.values(d.segue || {}).includes(id)).id))
+      // Regra compartilhada (origens) primeiro; depois a linha de cada loja.
+      for (const id of Object.keys(gravar).sort((x, y) => origens.includes(y) - origens.includes(x))) await onSalvar(id, gravar[id], mesDe(id))
+      setMsg({ erro: false, txt: `Salvo — ${periodoTxt}.` })
+      setVersao((n) => n + 1)
+      return true
+    } catch (err) {
+      setMsg({ erro: true, txt: `Não foi possível salvar: ${err.message || err}` })
+      return false
+    } finally {
+      setSalvando(false)
+    }
+  }
+  const alternarSecao = async (q) => {
+    if (secaoAberta && alterado) { await salvar(); return } // grava e fecha (a tela relê as regras)
+    setSecaoAberta(secaoAberta === q ? null : q)
+  }
+  const cancelar = () => { setRascunhos(Object.fromEntries(dados.map((d) => [d.id, d.regras]))); setMsg(null); setSecaoAberta(null) }
+  const botoesQuadro = (q) => podeEditarRegras && (
+    <BotoesEditarQuadro nome={QUADROS_VINCULO[q]} aberto={aberto(q)} alterado={alterado} salvando={salvando} onAlternar={() => alternarSecao(q)} onCancelar={cancelar} />
+  )
+  const barra = msg && <span className={`text-xs ${msg.erro ? 'text-red-600' : 'text-emerald-700'}`}>{msg.txt}</span>
+  const NUM = 'p-2 text-right tabular-nums whitespace-nowrap'
+  const nSemanas = campanha.semanas.length || 1
+  const parte = (v, peso, porSemana = null) => (v == null ? '—' : (
+    <>
+      {moedaBR((Number(v) || 0) * (Number(peso) || 0))}
+      {porSemana != null && <span className="block text-[10px] text-slate-400">{porSemana ? `${moedaBR(((Number(v) || 0) * (Number(peso) || 0)) / nSemanas)}/sem` : 'mensal'}</span>}
+    </>
+  ))
+  return (
+    <div className="space-y-5">
+      {slotAcoes ? createPortal(barra, slotAcoes) : barra}
+      <ComoFunciona />
+      {!podeEditarRegras && <p className="text-xs text-slate-500">🔒 Somente visualização — seu grupo de acesso não pode editar as regras.</p>}
+      {semRegras.length > 0 && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+          ⚠️ Sem regras salvas para <b>{semRegras.map((d) => nomeLoja(d.id)).join(', ')}</b> neste mês.
+        </p>
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+        <section className={`${CARD} p-4 space-y-3`}>
+          <h2 className="text-sm font-bold text-slate-900">Semanas de {nomeMes}/{ano}</h2>
+          {semCal.length > 0 && (
+            <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+              Calendário de {ano} não gerado para {semCal.map((x) => x.nome).join(', ')} — usando seg–sex = 1 e sábado = 0,5 até ser gerado.
+            </p>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-y border-slate-200">
+                  <th className={`${TH} text-left`}>Semana</th>
+                  <th className={`${TH} text-left`}>Período</th>
+                  {lojas.map((x) => <th key={x.id} className={`${TH} text-right`} title={`Dias úteis — ${nomeLoja(x.id)}`}>{x.nome}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {campanha.semanas.map((sm) => (
+                  <tr key={sm.id} className="border-b border-slate-100">
+                    <td className="p-2 font-semibold text-slate-700 whitespace-nowrap">Sem {sm.id.slice(1)}</td>
+                    <td className="p-2 text-slate-600 whitespace-nowrap">{sm.label}</td>
+                    {lojas.map((x) => <td key={x.id} className="p-2 text-right tabular-nums">{diasFmt(pesoSemana(sm, x.id))}</td>)}
+                  </tr>
+                ))}
+                <tr className="bg-slate-50 font-semibold">
+                  <td className="p-2 text-slate-900" colSpan={2}>Total do mês (dias úteis)</td>
+                  {lojas.map((x) => <td key={x.id} className="p-2 text-right tabular-nums">{diasFmt(pesoTotal(campanha, x.id))}</td>)}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section className={`${CARD} p-4 space-y-3`}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900">Regras-chave</h2>
+            {botoesQuadro('chave')}
+          </div>
+          {chaves.map((g) => {
+            const m = ras(g.lojas[0]).regrasChave?.atingimentoMinimo || {}
+            const mudarMinimo = (campo, v) => mudar(g.lojas, (x) => comValor(x, ['regrasChave', 'atingimentoMinimo', campo], v))
+            const pagamento = periodicidadeDe(ras(g.lojas[0]))
+            return (
+              <fieldset key={g.chave} disabled={!aberto('chave')} className="min-w-0">
+                <p className="mb-1 text-[10px] text-slate-500">{txtLojas(g.lojas)}</p>
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-y border-slate-200">
+                      <th className={`${TH} text-left`}>Regra</th><th className={`${TH} text-left`}>Valor</th><th className={`${TH} text-center w-28`}>Considerar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-slate-100">
+                      <td className="p-2 text-slate-700">Para liberar as bonificações, o <b>% de atingimento do mês</b> precisa ser de no mínimo</td>
+                      <td className="p-1.5"><PctInput rotulo="% de atingimento mínimo para liberar as bonificações" value={m.valor} onChange={(v) => mudarMinimo('valor', v)} /></td>
+                      <td className="p-2 text-center"><Interruptor ligado={!!m.ativo} rotulo="Considerar a regra de atingimento mínimo" onChange={(v) => mudarMinimo('ativo', v)} /></td>
+                    </tr>
+                    <tr>
+                      <td className="p-2 text-slate-700"><b>Período da campanha</b><span className="block text-[10px] text-slate-500 mt-0.5">Definido no cadastro da campanha</span></td>
+                      <td className="p-2 font-semibold text-slate-800">{PERIODICIDADES.find((x) => x.v === pagamento)?.label}</td>
+                      <td className="p-2 text-center"><span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap">{mesesDoPeriodo(pagamento, mes).map((x) => MESES[x - 1]?.label.slice(0, 3).toUpperCase()).join('/')}</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </fieldset>
+            )
+          })}
+        </section>
+      </div>
+      <section className={`${CARD} p-4 space-y-3`}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">Bônus-alvo - Serviços</h2>
+          {botoesQuadro('bonus')}
+        </div>
+        <div className="space-y-3 min-w-0">
+        {divisoes.map((g) => {
+          const soma = somaDivisao(g.lojas[0])
+          const certo = Math.abs(soma - 1) < 0.0001
+          return (
+            <fieldset key={g.chave} disabled={!aberto('bonus')} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600 min-w-0">
+              <span className="font-semibold text-slate-700">Divisão do bônus{divisoes.length > 1 ? ` (${txtLojas(g.lojas)})` : ''}:</span>
+              {[['companhia', 'Bloco 1 - Corporativo'], ['departamento', 'Bloco 2 - Departamental'], ['individual', 'Bloco 3 - Serviços']].map(([k, rot]) => (
+                <label key={k} className="inline-flex items-center gap-1.5"><span>{rot}</span>
+                  <PctInput rotulo={`% do bônus para o ${rot}`} value={pbDe(g.lojas[0])[k] ?? 0} onChange={(v) => mudar(g.lojas, (x) => comValor(x, ['pesosBlocos', k], v))} />
+                </label>
+              ))}
+              <span className={`font-semibold ${certo ? 'text-emerald-700' : 'text-red-600'}`}>= {pctTxt(soma)} {certo ? '✔' : '(precisa somar 100%)'}</span>
+            </fieldset>
+          )
+        })}
+        {!funcoes.length ? <p className="text-xs text-slate-500">Nenhuma função com bônus nas empresas.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-t border-slate-200">
+                  <th rowSpan={2} className={`${TH} w-9 border-b border-slate-200`} aria-label="Ações" />
+                  <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função</th>
+                  <th colSpan={4} className={`${TH} text-center border-l border-slate-200`}>Meta</th>
+                  <th colSpan={4} className={`${TH} text-center border-l border-slate-200`}>Supermeta</th>
+                </tr>
+                <tr className="bg-slate-50 border-b border-slate-200">
+                  {['meta', 'super'].map((g) => (
+                    <React.Fragment key={g}>
+                      <th className={`${TH} text-right border-l border-slate-200`}>Total</th>
+                      <th className={`${TH} text-right`} title="Bloco 1 - Corporativo">B1</th>
+                      <th className={`${TH} text-right`} title="Bloco 2 - Departamental">B2</th>
+                      <th className={`${TH} text-right bg-blue-50/60`} title="Bloco 3 - Serviços">B3</th>
+                    </React.Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {funcoes.map((f) => {
+                  const { id, l } = f.itens[0]
+                  const g = ras(id)
+                  const cfg = cfgQuadroDaLinha(g, id, l.k)
+                  const cargos = cargosDe(g, id, l)
+                  const pb = pbDe(id)
+                  const soma = cfg.empresas?.length > 1 ? cfg.empresas : null
+                  return (
+                    <tr key={f.chave} className="border-b border-slate-100 last:border-0">
+                      <td className="p-1.5 text-center">
+                        {podeEditarRegras && <MenuEngrenagem flutuante compacto titulo={`Ações — ${l.nome}`} itens={[
+                          { rotulo: 'Editar', icone: Pencil, onClick: () => setEditor({ f }), dica: `Editar em ${f.lojas.map(nomeUn).join(', ')}` },
+                          // Valor próprio de uma loja: lá, na empresa, é "Voltar à regra de todas".
+                          ...(podeExcluir(f) ? [{ rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => excluir(f), dica: `Excluir de ${f.lojas.map(nomeUn).join(', ')}` }] : []),
+                        ]} />}
+                      </td>
+                      <td className="p-2 font-medium text-slate-700">
+                        {l.nome}
+                        <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500" title={cargos.join('\n') || 'Nenhum cargo'}>
+                          <Users className="h-3 w-3" /> Cargos ({cargos.length})
+                        </span>
+                        <span className="block text-[10px] font-normal text-slate-500" title={f.lojas.map(nomeLoja).join('\n')}>{txtLojas(f.lojas)}</span>
+                        <span className={`block text-[10px] font-normal ${cfg.quadro ? 'text-slate-400' : 'text-amber-600'}`}>
+                          {cfg.quadro ? `Bloco 3 - Serviços / ${nomeProprio(cfg.quadro)}${cfg.individual ? ' · individual' : ''}` : 'Sem quadro do Bloco 3'}
+                          {soma && ` · soma ${soma.map(nomeUn).join(' + ')}`}
+                        </span>
+                      </td>
+                      {['meta', 'supermeta'].map((campo) => {
+                        const v = !l[campo] || travaDe(g, id, l.k, campo) ? null : (lerCaminho(g, l[campo]) ?? null)
+                        return (
+                          <React.Fragment key={campo}>
+                            <td className="p-1.5 text-right border-l border-slate-100">
+                              {l[campo] && <MoedaInput rotulo={`${campo === 'meta' ? 'Meta' : 'Supermeta'} — ${l.nome}`} disabled={!aberto('bonus')} value={v} onChange={(x) => mudarValor(f, campo, x)} />}
+                            </td>
+                            <td className={`${NUM} text-slate-600`}>{parte(v, pb.companhia)}</td>
+                            <td className={`${NUM} text-slate-600`}>{parte(v, pb.departamento)}</td>
+                            <td className={`${NUM} text-blue-800 bg-blue-50/40`}>{parte(v, pb.individual, !cfg.mensal)}</td>
+                          </React.Fragment>
+                        )
+                      })}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        </div>
+        {podeEditarRegras && (
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setEditor({ novo: true })} disabled={salvando}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-blue-700 border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed">
+              <Plus className="h-3.5 w-3.5" /> Adicionar cargo
+            </button>
+            {botoesQuadro('bonus')}
+          </div>
+        )}
+      </section>
+      {editor && (
+        <EditorCargos cargosLista={cargosLista} novo={!!editor.novo} linha={linhaEditada?.itens[0].l || null}
+          quadroInicial={linhaEditada ? cfgQuadroDaLinha(ras(linhaEditada.lojas[0]), linhaEditada.lojas[0], linhaEditada.itens[0].l.k) : { bloco: 'servicos', quadro: '', individual: false }}
+          grupo={linhaEditada?.itens[0].l.grupo ? ras(linhaEditada.lojas[0]).gruposBonus?.[linhaEditada.lojas[0]]?.[linhaEditada.itens[0].l.k] : null}
+          selecionados={linhaEditada ? cargosDe(ras(linhaEditada.lojas[0]), linhaEditada.lojas[0], linhaEditada.itens[0].l) : []}
+          // Quadro que soma empresas: só editável com a linha de uma empresa (cada loja tem a sua soma).
+          unidades={!linhaEditada || linhaEditada.lojas.length > 1 ? [] : campanha.unidades}
+          empresasIniciais={linhaEditada ? (empresasResultadoDe(ras(linhaEditada.lojas[0]), linhaEditada.lojas[0], linhaEditada.itens[0].l.k) || [linhaEditada.lojas[0]]) : []}
+          seguidoras={seguidorasEditor} exigeUma foraIniciais={linhaEditada ? (ras(linhaEditada.lojas[0]).linhasForaVinculo?.[linhaEditada.itens[0].l.k] || []) : []}
+          semanalInicial={linhaEditada ? !cfgQuadroDaLinha(ras(linhaEditada.lojas[0]), linhaEditada.lojas[0], linhaEditada.itens[0].l.k).mensal : true}
+          onCancelar={() => setEditor(null)} onSalvar={salvarEditor} />
+      )}
+      <section className={`${CARD} p-4 space-y-3`}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">Faixas de pagamento</h2>
+          {botoesQuadro('faixas')}
+        </div>
+        {faixas.map((g) => {
+          const lista = faixasDe(ras(g.lojas[0]), g.lojas[0]) || []
+          const gravarLista = (v) => mudar(g.lojas, (x, id) => comValor(x, ['faixasUnidade', id], v))
+          return (
+            <fieldset key={g.chave} disabled={!aberto('faixas')} className="space-y-2 min-w-0">
+              <p className="text-[10px] text-slate-500">{txtLojas(g.lojas)}</p>
+              <TabelaFaixas lista={lista} onMudar={gravarLista} />
+              {podeEditarRegras && (
+                <button type="button" onClick={() => gravarLista([...lista, novaFaixa(lista)])} title={aberto('faixas') ? undefined : 'Clique na engrenagem para editar'}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-blue-700 border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed">
+                  <Plus className="h-3.5 w-3.5" /> Adicionar faixa
+                </button>
+              )}
+            </fieldset>
+          )
+        })}
+      </section>
+    </div>
+  )
+}
+
+function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFechado = false, onSalvarOutra, mesDaRegra,
   vinculos = { segue: {}, linhasMes: [] }, onDesvincular = null, regrasDoPeriodo = null, slotAcoes, campanha, unidade, semCalendario, nomeMes, ano, mes, regras, onSalvar, origemRegras, nomeEmpresa }) {
+  const { id: campanhaId, unidades: participantesIds } = useContext(CampanhaCtx)
   const unidades = unidade === 'TRUCKS' ? campanha.unidades : campanha.unidades.filter((u) => u.id === unidade)
   const semCal = unidades.filter((u) => semCalendario.includes(u.id))
 
+  // Meses em que a regra vale: o trimestre/bimestre inteiro, ou só o mês.
+  const periodoTxt = textoPeriodo(mesesDoPeriodo(periodicidadeDe(regras), mesDaRegra), ano)
   // Rascunho do Bônus-alvo: acompanha as regras carregadas do mês; salvar grava para o mês escolhido.
   const [rascunho, setRascunho] = useState(regras)
   const [salvando, setSalvando] = useState(false)
   const [msg, setMsg] = useState(null)
-  // Cadeado de cada quadro (Regras-chave, Bônus-alvo, Faixas): quadro aberto = editável; fechar grava.
+  // Edição por quadro (Regras-chave, Bônus-alvo, Faixas): engrenagem abre, Salvar grava e fecha.
   // secaoAberta: null (tudo travado) | 'chave' | 'bonus' | 'faixas' | 'todas' (Zerar / Copiar do mês
   // anterior mexem em tudo). Fecha ao trocar empresa/mês ou depois de gravar.
   const [secaoAberta, setSecaoAberta] = useState(null)
@@ -2582,7 +3389,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
     const v = lerCaminho(rascunho, l.supermeta)
     return v // só o valor digitado (sem preencher 120% da Meta automaticamente)
   }
-  // Qualquer mudança no rascunho (inclusive Zerar / Copiar do mês anterior) abre o cadeado: para gravar,
+  // Qualquer mudança no rascunho (inclusive Zerar / Copiar do mês anterior) abre a edição: para gravar,
   // basta fechá-lo.
   const alterar = (caminho, v) => { setRascunho((r) => comValor(r, caminho, v)); setMsg(null); setSecaoAberta((x) => x || 'todas') }
   // Bônus-alvo é do mês: por semana = valor ÷ nº de semanas do mês (5 semanas ÷ 5, 4 semanas ÷ 4).
@@ -2601,40 +3408,20 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
     if (Array.isArray(salvo)) return salvo
     return cargosPadraoDaLinha(l.k, rascunho, unidade, cargosLista)
   }
-  const salvarCargos = (ed, { nome, cargos, quadro, empresas, foraVinculo, semanal }) => {
-    // Resultado semanal × só mensal (janela Editar).
-    const gravarSemanal = (k) => { if (semanal != null) alterar(['resultadoSemanal', unidade, k], semanal) }
-    if (!ed.novo) gravarSemanal(ed.linha.k)
-    if (ed.novo) {
-      const k = `g${Date.now().toString(36)}`
-      gravarSemanal(k)
-      alterar(['gruposBonus', unidade, k], { nome, cargos, meta: 0, supermeta: null, ...(ed.area ? { area: ed.area } : {}) })
-      // Loja que segue o Bônus-alvo de outra: a função nova é só desta empresa (fica em linhasProprias).
-      if (segueBonus) alterar(['linhasProprias'], [...linhasProprias, k])
-      if (!ed.area) alterar(['quadroLinha', unidade, k], quadro)
-      if (empresas) alterar(['empresasResultado', unidade, k], empresas)
-      if (foraVinculo) alterar(['linhasForaVinculo', k], foraVinculo)
-      return
-    }
-    alterar(['quadroLinha', unidade, ed.linha.k], quadro)
-    // Empresas vinculadas em que esta função NÃO vale (janela Editar, só na origem do Bônus-alvo).
-    if (foraVinculo) alterar(['linhasForaVinculo', ed.linha.k], foraVinculo)
-    // Empresas que compõem o resultado (janela Editar, só em quadro por empresa).
-    if (empresas) alterar(['empresasResultado', unidade, ed.linha.k], empresas)
-    if (ed.linha.grupo) {
-      const atual = rascunho.gruposBonus?.[unidade]?.[ed.linha.k] || {}
-      alterar(['gruposBonus', unidade, ed.linha.k], { ...atual, nome, cargos })
-      return
-    }
-    alterar(ed.linha.cargos, cargos)
-    if (nome && nome !== ed.linha.nome) alterar(['nomesLinha', unidade, ed.linha.k], nome)
+  const salvarCargos = (ed, dados) => {
+    const k = ed.novo ? novaChaveGrupo() : ed.linha.k
+    setRascunho((r) => aplicarEdicaoCargo(r, unidade, ed, dados, k))
+    setMsg(null)
+    setSecaoAberta((x) => x || 'bonus')
   }
   // (Sem "Copiar para os próximos meses": em bimestre/trimestre as regras do 1º mês já valem no período.)
 
   // Excluir uma linha do Bônus-alvo: grupo criado é apagado; função fixa é marcada como removida
   // (some da tabela e da Apuração/Resultado/Pagamento desta empresa e mês). Vale depois de Salvar.
   const excluirLinha = async (l) => {
-    if (!await confirmar(`Excluir a função "${l.nome}" e as metas dela do Bônus-alvo?\n\nEla deixa de aparecer na Apuração, no Resultado e no Pagamento desta empresa (${nomeMes}/${ano}). Feche o cadeado do quadro para gravar.`)) return
+    const outras = lojasDaFuncao(l).iguais
+    const onde = outras.length ? `Este cargo também está em ${outras.map(nomeUn).join(', ')} e será excluído de todas.` : 'Ela deixa de aparecer nesta empresa.'
+    if (!await confirmar(`Excluir a função "${l.nome}" e as metas dela do Bônus-alvo?\n\n${onde}\n\nVale para Resultado e Pagamento (${periodoTxt}). Clique em Salvar para gravar.`)) return
     if (l.grupo) { removerGrupo(l.k); return }
     alterar(['linhasRemovidas', unidade, l.k], true)
   }
@@ -2663,11 +3450,66 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       </td>
     )
   })
+  // Regra compartilhada: empresas que usam o mesmo quadro (a de origem e as do "Vale também para"), sem esta.
+  const nomeUn = (id) => campanha.unidades.find((x) => x.id === id)?.nome || id
+  const siglaUn = (id) => siglaEmpresa[CAMPANHA.unidades.find((x) => x.id === id)?.empresaId] || nomeUn(id)
+  const linhasMes = vinculos.linhasMes || []
+  const grupoDoQuadro = (q) => {
+    const origem = vinculos.segue?.[q]
+    const lista = origem ? [origem, ...(linhasMes.find((x) => x.unidade === origem)?.dados?.vinculos?.[q] || [])] : (rascunho.vinculos?.[q] || [])
+    return UNIDADES_VINCULO.filter((id) => id !== unidade && participantesIds.includes(id) && lista.includes(id))
+  }
+  // Funções de cada uma das outras lojas (regras gravadas), para avisar onde mais o cargo está.
+  const funcoesOutras = useMemo(() => UNIDADES_VINCULO.filter((id) => id !== unidade && participantesIds.includes(id)).map((id) => {
+    const linha = linhasMes.find((x) => x.unidade === id)
+    if (!linha) return { id, proprias: [], linhas: [] }
+    const { regras: efetivas } = aplicarVinculos(regrasDaLinha(linha, id, campanhaId), id, linhasMes)
+    return { id, proprias: efetivas.linhasProprias || [], linhas: linhasBonus(efetivas, id, CAMPANHA.unidades) }
+  }), [vinculos, unidade, participantesIds, campanhaId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // iguais: lojas em que é a MESMA regra (mudou aqui, muda lá); separadas: mesmo cargo com valor próprio.
+  const lojasDaFuncao = (l) => {
+    const grupo = grupoDoQuadro('bonus')
+    const minha = (rascunho.linhasProprias || []).includes(l.k)
+    const iguais = [], separadas = []
+    for (const o of funcoesOutras) {
+      if (!minha && grupo.includes(o.id) && !o.proprias.includes(l.k) && o.linhas.some((x) => x.k === l.k)) iguais.push(o.id)
+      else if (o.linhas.some((x) => normNome(x.nome) === normNome(l.nome))) separadas.push(o.id)
+    }
+    return { iguais, separadas }
+  }
+  // Quadros compartilhados que mudaram → { nomes dos quadros, empresas afetadas }.
+  const alcanceDaMudanca = () => {
+    const mudou = (x, y) => JSON.stringify(x ?? null) !== JSON.stringify(y ?? null)
+    const segueB = vinculos.segue?.bonus
+    const semOutros = ({ regrasChave: _c, faixasUnidade: _f, faixasGarantias: _g, vinculos: _v, empresasResultado: _e, ...resto }) => resto // eslint-disable-line no-unused-vars
+    const quadros = [
+      mudou(regras.regrasChave, rascunho.regrasChave) && 'chave',
+      (segueB ? Object.keys(levarParaOrigem({ [segueB]: {} }, { bonus: segueB }, regras, rascunho, unidade)).length > 0 : mudou(semOutros(regras), semOutros(rascunho))) && 'bonus',
+      (mudou(regras.faixasUnidade, rascunho.faixasUnidade) || mudou(regras.faixasGarantias, rascunho.faixasGarantias)) && 'faixas',
+    ].filter((q) => q && grupoDoQuadro(q).length)
+    return { quadros, empresas: UNIDADES_VINCULO.filter((id) => quadros.some((q) => grupoDoQuadro(q).includes(id))) }
+  }
   const salvar = async () => {
+    const alcance = alcanceDaMudanca()
+    if (alcance.quadros.length && !await confirmar(`Gravar a mudança em todas as empresas?\n\nEm ${alcance.quadros.map((q) => QUADROS_VINCULO[q]).join(', ')} a regra é a mesma para ${[unidade, ...alcance.empresas].map(nomeUn).join(', ')}. O que foi alterado aqui vale para todas (nos cargos, só onde o cargo existe e não tem valor próprio).`)) return false
     setSalvando(true)
     try {
+      await exigirMesesAbertos({ ano, meses: mesesDoPeriodo(periodicidadeDe(regras), mesDaRegra), empresas: [unidade, ...alcance.empresas], campanhaId, nomeUn })
+      // Quadros que esta empresa segue: a mudança é gravada na regra compartilhada (linha da origem, relida agora).
+      const origens = [...new Set(Object.values(vinculos.segue || {}))]
+      if (origens.length) {
+        const dados = {}
+        for (const o of origens) {
+          const linha = await apiService.getCampanhaRegras(Number(ano), mesDaRegra, o, campanhaId)
+          if (!linha?.dados) throw new Error(`as regras de ${nomeUn(o)} não foram encontradas em ${nomeMes}/${ano}`)
+          dados[o] = mesclarRegras(REGRAS_PADRAO, linha.dados)
+        }
+        for (const [o, novas] of Object.entries(levarParaOrigem(dados, vinculos.segue, regras, rascunho, unidade))) {
+          await onSalvarOutra(o, novas)
+        }
+      }
       await onSalvar(rascunho)
-      setMsg({ erro: false, txt: `Salvo para ${nomeEmpresa} — ${nomeMes}/${ano}.` })
+      setMsg({ erro: false, txt: `Salvo para ${alcance.empresas.length ? [unidade, ...alcance.empresas].map(nomeUn).join(', ') : nomeEmpresa} — ${periodoTxt}.` })
       return true
     } catch (err) {
       setMsg({ erro: true, txt: `Não foi possível salvar: ${err.message || err}` })
@@ -2676,20 +3518,16 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       setSalvando(false)
     }
   }
-  // Cadeado de um quadro: fechado = campos travados; abrir libera só esse quadro (se outro estava aberto
+  // Edição de um quadro: fechado = campos travados; abrir libera só esse quadro (se outro estava aberto
   // com mudanças, grava antes); fechar grava as regras (se algo mudou) e trava. Se a gravação falhar,
   // continua aberto com a mensagem de erro.
-  // Quadro que esta empresa segue (vínculo de outra empresa) fica só leitura aqui.
-  const podeEditar = (s) => !vinculos.segue?.[s] && (secaoAberta === 'todas' || secaoAberta === s)
-  // Bônus-alvo seguido de outra empresa: só as funções com valor próprio (linhasProprias) são editáveis,
-  // com o cadeado do quadro aberto.
+  // Quadro compartilhado também é editável aqui: a mudança vale para todas as empresas dele (salvar).
+  const podeEditar = (s) => secaoAberta === 'todas' || secaoAberta === s
   const segueBonus = !!vinculos.segue?.bonus
   const linhasProprias = new Set(rascunho.linhasProprias || [])
-  const bonusAberto = secaoAberta === 'todas' || secaoAberta === 'bonus'
-  const abertoSecao = (s) => (s === 'bonus' && segueBonus ? bonusAberto : podeEditar(s))
-  const podeEditarLinha = (l) => permRegras.editar && (segueBonus ? bonusAberto && linhasProprias.has(l.k) : podeEditar('bonus'))
+  const podeEditarLinha = () => permRegras.editar && podeEditar('bonus')
   const alternarSecao = async (s) => {
-    if (abertoSecao(s)) {
+    if (podeEditar(s)) {
       if (alterado && !(await salvar())) return
       setSecaoAberta(null)
       return
@@ -2707,7 +3545,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   const zerarValores = () => {
     setRascunho(regrasZeradas(rascunho, unidade, campanha.unidades))
     setSecaoAberta('todas')
-    setMsg({ erro: false, txt: 'Valores zerados — feche um cadeado para gravar.' })
+    setMsg({ erro: false, txt: 'Valores zerados — clique em Salvar para gravar.' })
   }
 
   // Zerar valores de TODAS as empresas (CG, DOU, TL, CS e CAIOBÁ TRUCKS) no mês/ano selecionado:
@@ -2715,15 +3553,15 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   // não são afetados.
   const [zerandoTodas, setZerandoTodas] = useState(false)
   const zerarTodas = async () => {
-    const empresas = [...campanha.unidades.map((x) => ({ id: x.id, nome: x.nome })), { id: 'TRUCKS', nome: 'CAIOBÁ TRUCKS' }]
+    const empresas = campanha.unidades.map((x) => ({ id: x.id, nome: x.nome })).filter((x) => participantesIds.includes(x.id))
     if (!await confirmar(`Zerar Regras-chave, Bônus-alvo e Faixas de TODAS as empresas (${empresas.map((x) => x.nome).join(', ')}) em ${nomeMes}/${ano}?\n\nOs valores são apagados e gravados na hora. Outros meses não são afetados.`)) return
     setZerandoTodas(true)
     setMsg(null)
     try {
       for (const e of empresas) {
         if (e.id === unidade) continue
-        const linha = await apiService.getCampanhaRegras(Number(ano), Number(mes), e.id)
-        await onSalvarOutra(e.id, regrasZeradas(mesclarRegras(REGRAS_PADRAO, linha?.dados), e.id, campanha.unidades))
+        const linha = await apiService.getCampanhaRegras(Number(ano), Number(mes), e.id, campanhaId)
+        await onSalvarOutra(e.id, regrasZeradas(regrasDaLinha(linha, e.id, campanhaId), e.id, campanha.unidades))
       }
       // A empresa aberta grava pelo Salvar normal (atualiza a tela junto).
       await onSalvar(regrasZeradas(rascunho, unidade, campanha.unidades))
@@ -2744,7 +3582,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
     setCopiando(true)
     setMsg(null)
     try {
-      const linha = await apiService.getCampanhaRegras(anterior.ano, anterior.mes, unidade)
+      const linha = await apiService.getCampanhaRegras(anterior.ano, anterior.mes, unidade, campanhaId)
       if (!linha?.dados) {
         setMsg({ erro: true, txt: `Nada salvo em ${nomeMesAnterior} para ${nomeEmpresa}.` })
         return
@@ -2752,7 +3590,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       setRascunho(mesclarRegras(REGRAS_PADRAO, linha.dados))
       setSecaoAberta('todas')
       const deOnde = linha.unidade === 'GERAL' ? 'regra geral' : nomeEmpresa
-      setMsg({ erro: false, txt: `Copiado de ${MESES[Number(linha.mes) - 1]?.label}/${linha.ano} (${deOnde}) — feche um cadeado para gravar.` })
+      setMsg({ erro: false, txt: `Copiado de ${MESES[Number(linha.mes) - 1]?.label}/${linha.ano} (${deOnde}) — clique em Salvar para gravar.` })
     } catch (err) {
       setMsg({ erro: true, txt: `Não foi possível copiar: ${err.message || err}` })
     } finally {
@@ -2775,8 +3613,8 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       const funcoes = ['consultor', 'mecanico', 'box', 'prog', 'gerente']
       const travasOrigem = rascunho.bonusBloqueado?.[unidade] || {}
       for (const destino of outrasEmpresas) {
-        const linha = await apiService.getCampanhaRegras(Number(ano), Number(mes), destino.id)
-        let r = mesclarRegras(REGRAS_PADRAO, linha?.dados)
+        const linha = await apiService.getCampanhaRegras(Number(ano), Number(mes), destino.id, campanhaId)
+        let r = regrasDaLinha(linha, destino.id, campanhaId)
         for (const k of funcoes) {
           if (!rascunho.funcoes?.[k]) continue
           r = comValor(r, ['funcoes', k, 'alvo', destino.id], rascunho.funcoes[k].alvo?.[unidade] ?? 0)
@@ -2792,7 +3630,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
         r = comValor(r, ['faixasGarantias', destino.id], rascunho.faixasGarantias?.[unidade] || [])
         await onSalvarOutra(destino.id, r)
       }
-      setMsg({ erro: false, txt: `Copiado e salvo em ${nomes} (${nomeMes}/${ano}).${alterado ? ' Esta empresa ainda precisa fechar o cadeado para gravar as próprias mudanças.' : ''}` })
+      setMsg({ erro: false, txt: `Copiado e salvo em ${nomes} (${nomeMes}/${ano}).${alterado ? ' Esta empresa ainda precisa do Salvar para gravar as próprias mudanças.' : ''}` })
     } catch (err) {
       setMsg({ erro: true, txt: `Não foi possível copiar para todas: ${err.message || err}` })
     } finally {
@@ -2800,39 +3638,23 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
     }
   }
 
-  // Cadeado no título de cada quadro editável (fechar grava a aba desta empresa/mês; como só o quadro
-  // aberto pode ter mudado, é a mudança dele que vai para o banco).
-  const NOMES_SECAO = { chave: 'Regras-chave', bonus: 'Bônus-alvo', faixas: 'Faixas de pagamento' }
-  const cadeadoSecao = (s) => {
-    // Quadro seguido: edita-se na empresa de origem — menos o Bônus-alvo com funções de valor próprio.
-    // Bônus-alvo seguido continua com cadeado: funções com valor próprio e funções só desta loja.
-    if (!permRegras.editar || (vinculos.segue?.[s] && s !== 'bonus')) return null
-    const aberto = abertoSecao(s)
-    const nome = NOMES_SECAO[s]
-    return (
-      <button type="button" onClick={() => alternarSecao(s)} disabled={salvando} aria-pressed={aberto}
-        title={salvando ? 'Salvando…' : !aberto ? `Abrir ${nome} para editar` : alterado ? `Fechar e salvar ${nome}` : `Fechar ${nome} (nada para salvar)`}
-        aria-label={!aberto ? `Abrir ${nome} para editar` : `Fechar e salvar ${nome}`}
-        className={`inline-flex items-center justify-center rounded-md border p-1.5 disabled:opacity-50 ${aberto
-          ? 'border-amber-400 bg-amber-50 text-amber-700 hover:bg-amber-100'
-          : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
-        {salvando && aberto ? <Loader2 className="h-4 w-4 animate-spin" /> : aberto ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-      </button>
-    )
-  }
+  // Engrenagem no título de cada quadro: abre a edição; aberto mostra Salvar e Cancelar.
+  const cancelar = () => { setRascunho(regras); setMsg(null); setSecaoAberta(null) }
+  const botoesSecao = (s) => permRegras.editar && (
+    <BotoesEditarQuadro nome={QUADROS_VINCULO[s]} aberto={podeEditar(s)} alterado={alterado} salvando={salvando} onAlternar={() => alternarSecao(s)} onCancelar={cancelar} />
+  )
 
   // Vínculo do quadro (embaixo do título de cada quadro):
   //  · esta empresa SEGUE outra → aviso "Segue a regra de X" + "Cadastro independente" (desvincula);
-  //  · senão → "Vale também para": empresas marcadas passam a seguir este quadro (grava ao fechar o cadeado).
+  //  · senão → "Vale também para": empresas marcadas passam a seguir este quadro (grava no Salvar).
   //    Fica de fora quem já segue outra origem neste quadro, ou quem é origem dele para outras empresas.
-  const nomeUn = (id) => campanha.unidades.find((x) => x.id === id)?.nome || id
   // Valor próprio por função (loja que segue o Bônus-alvo de outra): a função passa a usar os valores
-  // desta empresa — começa com os que estava seguindo — e o cadeado do quadro abre para editar; ao
+  // desta empresa — começa com os que estava seguindo — e o quadro abre para editar; ao
   // fechar, grava. "Voltar a seguir" desfaz.
   const usarValorProprioLinha = (l) => {
     alterar(['linhasProprias'], [...linhasProprias, l.k])
     setSecaoAberta('bonus')
-    setMsg({ erro: false, txt: `"${l.nome}" com valor próprio — edite e feche o cadeado do Bônus-alvo para gravar.` })
+    setMsg({ erro: false, txt: `"${l.nome}" com valor próprio — edite e clique em Salvar para gravar.` })
   }
   // Dados da empresa de origem do Bônus-alvo (para saber se uma função existe lá).
   const origemBonusDados = segueBonus ? (vinculos.linhasMes || []).find((x) => x.unidade === vinculos.segue.bonus)?.dados : null
@@ -2842,13 +3664,13 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
     removerGrupo(l.k)
     alterar(['linhasProprias'], [...linhasProprias].filter((k) => k !== l.k))
     setSecaoAberta('bonus')
-    setMsg({ erro: false, txt: `"${l.nome}" excluída — feche o cadeado do Bônus-alvo para gravar.` })
+    setMsg({ erro: false, txt: `"${l.nome}" excluída — clique em Salvar para gravar.` })
   }
   const voltarASeguirLinha = async (l) => {
     if (!await confirmar(`"${l.nome}" volta a usar os valores de ${nomeUn(vinculos.segue.bonus)} nesta empresa?`)) return
     alterar(['linhasProprias'], [...linhasProprias].filter((k) => k !== l.k))
     setSecaoAberta('bonus')
-    setMsg({ erro: false, txt: `"${l.nome}" volta a seguir ${nomeUn(vinculos.segue.bonus)} — feche o cadeado do Bônus-alvo para gravar.` })
+    setMsg({ erro: false, txt: `"${l.nome}" volta a seguir ${nomeUn(vinculos.segue.bonus)} — clique em Salvar para gravar.` })
   }
   const [desvinculando, setDesvinculando] = useState(null)
   const usarRegraPropria = async (q) => {
@@ -2866,13 +3688,19 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   const controleVinculo = (q) => {
     if (!UNIDADES_VINCULO.includes(unidade)) return null
     const origem = vinculos.segue?.[q]
-    // Quadro seguido: só o botão "Cadastro independente" (a origem aparece ao passar o mouse).
+    // Quadro compartilhado: com quem + o botão "Cadastro independente".
     if (origem) {
-      if (!permRegras.editar || mesFechado) return null
+      const aviso = (
+        <span className="inline-flex items-center gap-1 text-[11px] text-violet-800"><Link2 className="h-3.5 w-3.5 shrink-0" />
+          <span>Mesma regra de <b>{grupoDoQuadro(q).map(nomeUn).join(', ')}</b>: o que mudar aqui muda em todas.</span>
+        </span>
+      )
+      if (!permRegras.editar || mesFechado) return aviso
       return (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {aviso}
           <button type="button" onClick={() => usarRegraPropria(q)} disabled={!!desvinculando}
-            title={`Segue a regra de ${nomeUn(origem)} — clique para cadastrar este quadro de forma independente nesta empresa`}
+            title="Separar: este quadro passa a ter regra só desta empresa, sem afetar as outras"
             className="inline-flex items-center gap-1 rounded border border-violet-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50">
             {desvinculando === q ? <Loader2 className="h-3 w-3 animate-spin" /> : <Unlink className="h-3 w-3" />} Cadastro independente
           </button>
@@ -2880,7 +3708,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       )
     }
     const marcadas = rascunho.vinculos?.[q] || []
-    const outras = UNIDADES_VINCULO.filter((id) => id !== unidade)
+    const outras = UNIDADES_VINCULO.filter((id) => id !== unidade && participantesIds.includes(id))
     // Quem já segue outra origem neste quadro / quem é origem dele.
     const segueOutra = (id) => (vinculos.linhasMes || []).find((l) => l.unidade !== unidade && l.unidade !== id && (l.dados?.vinculos?.[q] || []).includes(id))?.unidade
     const ehOrigem = (id) => ((vinculos.linhasMes || []).find((l) => l.unidade === id)?.dados?.vinculos?.[q] || []).length > 0
@@ -2898,7 +3726,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
           return (
             <label key={id} className={`inline-flex items-center gap-1 ${bloqueada ? 'text-slate-400' : ''}`}
               title={outra ? `${nomeUn(id)} já segue ${nomeUn(outra)} neste quadro` : origemDeOutras ? `${nomeUn(id)} é origem deste quadro para outras empresas`
-                : doPeriodo ? `Definido em ${MESES[doPeriodo - 1]?.label} (1º mês do período)` : !editavel ? 'Abra o cadeado do quadro para mudar' : undefined}>
+                : doPeriodo ? `Definido em ${MESES[doPeriodo - 1]?.label} (1º mês do período)` : !editavel ? 'Clique na engrenagem do quadro para mudar' : undefined}>
               <input type="checkbox" className="h-3.5 w-3.5" checked={marcadas.includes(id)} disabled={!editavel || bloqueada} onChange={() => alternar(id)} />
               {nomeUn(id)}{outra ? ` (segue ${nomeUn(outra)})` : ''}
             </label>
@@ -2908,19 +3736,14 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
     )
   }
 
+  // "Só esta empresa" não existe quando ela usa a regra compartilhada (iria para todas).
+  const segueAlgo = Object.keys(vinculos.segue || {}).length > 0
   const botoesSalvar = (
     <div className="flex items-center gap-2">
       {msg && <span className={`text-xs ${msg.erro ? 'text-red-600' : 'text-emerald-700'}`}>{msg.txt}</span>}
-      {permRegras.editar && secaoAberta && alterado && (
-        // Descartar: desfaz as mudanças não gravadas e fecha os cadeados.
-        <button type="button" onClick={() => { setRascunho(regras); setMsg(null); setSecaoAberta(null) }} title="Descartar alterações" aria-label="Descartar alterações"
-          className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200">
-          <Trash2 className="h-4 w-4" />
-        </button>
-      )}
       <MenuEngrenagem itens={[
         {
-          permitido: permRegras.zerar && permRegras.editar,
+          permitido: permRegras.zerar && permRegras.editar && !segueAlgo,
           rotulo: 'Zerar valores (só esta empresa)', icone: Eraser, onClick: zerarValores,
           dica: `Limpa Regras-chave, Bônus-alvo (Meta/Supermeta em branco) e Faixas desta empresa só em ${nomeMes}/${ano}`,
         },
@@ -2930,7 +3753,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
           desabilitado: zerandoTodas,
           dica: `Zera e grava todas as empresas só em ${nomeMes}/${ano}`,
         },
-        { permitido: permRegras.copiarMes && permRegras.editar, rotulo: 'Copiar do mês anterior (só esta empresa)', icone: copiando ? Loader2 : Copy, onClick: copiarMesAnterior, desabilitado: copiando, dica: `Copiar as regras de ${nomeMesAnterior} desta empresa` },
+        { permitido: permRegras.copiarMes && permRegras.editar && !segueAlgo, rotulo: 'Copiar do mês anterior (só esta empresa)', icone: copiando ? Loader2 : Copy, onClick: copiarMesAnterior, desabilitado: copiando, dica: `Copiar as regras de ${nomeMesAnterior} desta empresa` },
         {
           permitido: permRegras.copiarTodas,
           rotulo: 'Copiar valores para todas as empresas', icone: copiandoTodas ? Loader2 : CopyPlus, onClick: copiarParaTodas,
@@ -2948,65 +3771,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
   // Faixa = atingimento >= "De" e < início da faixa seguinte (a última não tem limite).
   // Ordem fixa (1ª, 2ª, 3ª, 4ª faixa) — sem reordenar pelo valor, senão a linha "pula" enquanto se digita.
   const faixas = faixasDe(rascunho, unidade) || []
-  // Operações numa lista de faixas gravada em `caminho` (Serviços: faixasUnidade[aba]; Garantias:
-  // faixasGarantias[aba]). Quantidade livre: "+" acrescenta no fim; lixeira remove.
-  const setFaixaEm = (caminho, lista, id, campo, v) => alterar(caminho, lista.map((x) => (x.id === id ? { ...x, [campo]: v } : x)))
-  const adicionarFaixaEm = (caminho, lista) => {
-    const ultima = lista[lista.length - 1]
-    const nova = { id: `f${Date.now().toString(36)}`, min: ultima ? Math.round((ultima.min + 0.1) * 10000) / 10000 : 0.8, paga: 1, base: 'meta' }
-    alterar(caminho, [...lista, nova])
-  }
-  const removerFaixaEm = (caminho, lista, id) => alterar(caminho, lista.filter((x) => x.id !== id))
-  const adicionarFaixa = () => adicionarFaixaEm(['faixasUnidade', unidade], faixas)
-  // Tabela de faixas. podeFicarVazia: Garantias pode remover todas; Serviços mantém ao menos uma.
-  const tabelaFaixas = (lista, caminho, podeFicarVazia = false) => (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs border-collapse">
-        <thead>
-          <tr className="bg-slate-50 border-y border-slate-200">
-            <th className={`${TH} w-10`} aria-label="Remover" />
-            <th className={`${TH} text-left`}>Atingimento ≥</th>
-            <th className={`${TH} text-left`}>e menor que</th>
-            <th className={`${TH} text-left`}>% aplicado sobre o bônus</th>
-            <th className={`${TH} text-left`}>Aplicar sobre</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-b border-slate-100 text-slate-500">
-            <td className="p-2" />
-            <td className="p-2">—</td>
-            <td className="p-2 tabular-nums">&lt; {lista.length ? pctTxt(lista[0].min) : '—'}</td>
-            <td className="p-2 tabular-nums">0,00%</td>
-            <td className="p-2" />
-          </tr>
-          {lista.map((f, i) => {
-            const prox = lista[i + 1]
-            return (
-              <tr key={f.id} className="border-b border-slate-100 last:border-0">
-                <td className="p-1.5 text-center">
-                  <button type="button" onClick={() => removerFaixaEm(caminho, lista, f.id)} disabled={!podeFicarVazia && lista.length <= 1}
-                    title="Remover esta faixa" aria-label={`Remover faixa a partir de ${pctTxt(f.min)}`}
-                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-40 disabled:cursor-not-allowed">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </td>
-                <td className="p-1.5"><PctInput rotulo="Atingimento maior ou igual a" value={f.min} onChange={(v) => setFaixaEm(caminho, lista, f.id, 'min', v)} /></td>
-                <td className="p-2 tabular-nums text-slate-600 whitespace-nowrap">{prox ? <>&lt; {pctTxt(prox.min)}</> : 'sem limite'}</td>
-                <td className="p-1.5"><PctInput rotulo="% aplicado sobre o bônus" value={f.paga} onChange={(v) => setFaixaEm(caminho, lista, f.id, 'paga', v)} /></td>
-                <td className="p-1.5">
-                  <select aria-label="Aplicar o percentual sobre" value={f.base || 'meta'} onChange={(e) => setFaixaEm(caminho, lista, f.id, 'base', e.target.value)}
-                    className="text-xs p-1.5 border border-slate-200 rounded bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
-                    <option value="meta">Meta</option>
-                    <option value="supermeta">Supermeta</option>
-                  </select>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
+  const adicionarFaixa = () => alterar(['faixasUnidade', unidade], [...faixas, novaFaixa(faixas)])
   // Empresas que compõem o resultado: a função soma os valores das empresas marcadas (ex.: garantista
   // de Campo Grande responde por Campo Grande + Chapadão do Sul). Gravado em empresasResultado[unidade][linha]
   // = ['CG', 'CS']; sem escolha salva, vale a própria empresa.
@@ -3070,17 +3835,13 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
                   // Função criada só nesta loja (não existe na origem): Excluir em vez de "Voltar a seguir".
                   const soDaLoja = propria && l.grupo && !origemBonusDados?.gruposBonus?.[vinculos.segue.bonus]?.[l.k]
                   // Loja que segue o Bônus-alvo de outra: por função, "Usar valor próprio" / "Voltar a seguir".
-                  const itensEngrenagem = !segueBonus ? [
+                  const itensEngrenagem = !permRegras.editar ? [] : [
                     { rotulo: 'Editar', icone: Pencil, onClick: () => setEditorCargos({ linha: l }), dica: 'Editar descrição, quadro do Bloco 3, empresas do resultado e cargos desta função' },
-                    { rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => excluirLinha(l), dica: `Excluir a função "${l.nome}" e as metas dela` },
-                  ] : !permRegras.editar ? [] : propria ? [
-                    ...(bonusAberto ? [{ rotulo: 'Editar', icone: Pencil, onClick: () => setEditorCargos({ linha: l }), dica: 'Editar descrição, quadro do Bloco 3, empresas do resultado e cargos desta função (só nesta empresa)' }] : []),
-                    soDaLoja
-                      ? { rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => excluirFuncaoDaLoja(l), dica: `Excluir a função "${l.nome}" desta empresa` }
-                      : { rotulo: `Voltar a seguir ${nomeUn(vinculos.segue.bonus)}`, icone: Link2, onClick: () => voltarASeguirLinha(l), dica: `Esta função volta a usar os valores de ${nomeUn(vinculos.segue.bonus)}` },
-                  ] : [
-                    { rotulo: 'Usar valor próprio nesta função', icone: Unlink, onClick: () => usarValorProprioLinha(l), dica: `Só esta função deixa de seguir ${nomeUn(vinculos.segue.bonus)} nesta empresa; as demais continuam seguindo` },
+                    ...(!propria || soDaLoja ? [{ rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => (soDaLoja ? excluirFuncaoDaLoja(l) : excluirLinha(l)), dica: `Excluir a função "${l.nome}" e as metas dela` }] : []),
+                    ...(segueBonus && !propria ? [{ rotulo: 'Usar valor próprio nesta função', icone: Unlink, onClick: () => usarValorProprioLinha(l), dica: 'Só esta função deixa de acompanhar as outras empresas; as demais continuam iguais' }] : []),
+                    ...(propria && !soDaLoja ? [{ rotulo: 'Voltar à regra de todas', icone: Link2, onClick: () => voltarASeguirLinha(l), dica: `Esta função volta a usar os valores de ${nomeUn(vinculos.segue.bonus)}` }] : []),
                   ]
+                  const onde = lojasDaFuncao(l)
                   return (
                     <tr key={l.k} className={`border-b border-slate-100 last:border-0 ${propria ? 'bg-violet-50/40' : ''}`}>
                       <td className="p-1.5 text-center">
@@ -3101,6 +3862,17 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
                             className="ml-2 inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-blue-700">
                             <Users className="h-3 w-3" /> Cargos ({cargosDaLinha(l).length})
                           </button>
+                        )}
+                        <span className="block text-[10px] font-normal text-slate-500" title={nomeEmpresa}>{siglaUn(unidade)}</span>
+                        {onde.iguais.length > 0 && (
+                          <span className="block text-[10px] font-normal text-violet-700" title="É a mesma regra: alterar ou excluir aqui vale para todas">
+                            Também em {onde.iguais.map(siglaUn).join(' · ')} — alterar aqui muda em todas
+                          </span>
+                        )}
+                        {onde.separadas.length > 0 && (
+                          <span className="block text-[10px] font-normal text-slate-400" title="Mesmo cargo, com regra separada: a mudança aqui não altera lá">
+                            Também em {onde.separadas.map(siglaUn).join(' · ')} — com regra separada
+                          </span>
                         )}
                         {/* Bloco/quadro da Matriz de KPIs desta função (escolhido na janela de Cargos). */}
                         {!garantias && (() => {
@@ -3144,7 +3916,6 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       {!permRegras.editar && (
         <p className="text-xs text-slate-500">
           {mesFechado ? `🔒 Somente visualização — ${nomeMes}/${ano} está fechado para esta empresa (reabra o mês para editar).`
-            : regrasDoPeriodo ? `🔒 Regras do período definidas em ${MESES[regrasDoPeriodo - 1]?.label} (forma de pagamento ${periodicidadeDe(regras)}) — para mudar, edite em ${MESES[regrasDoPeriodo - 1]?.label}.`
               : '🔒 Somente visualização — seu grupo de acesso não pode editar as regras.'}
         </p>
       )}
@@ -3199,7 +3970,7 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       <section className={`${CARD} p-4 space-y-3`}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">Regras-chave</h2>
-          {cadeadoSecao('chave')}
+          {botoesSecao('chave')}
         </div>
         {controleVinculo('chave')}
         <fieldset disabled={!podeEditar('chave')} className="min-w-0">
@@ -3239,45 +4010,14 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
                   </tr>
                 )
               })()}
-              {/* Periodicidade do pagamento (aba Pagamento): o bônus continua apurado por semana; aqui
-                  só se define de quanto em quanto tempo o acumulado é pago — sem regra extra de
-                  liberação do acumulado. Gravado em regrasChave.periodicidadePagamento. */}
+              {/* Período da campanha: escolhido ao criar a campanha (cadastro); aqui é só leitura. */}
               <tr className="border-b border-slate-100 last:border-0">
-                <td className="p-2 text-slate-700">
-                  <b>Forma de pagamento</b> do bônus
-                  {travaPeriodicidade && (
-                    <span className="block text-[10px] text-slate-500 mt-0.5">
-                      Definido em {MESES[travaPeriodicidade.mesOrigem - 1]?.label} (1º mês do {travaPeriodicidade.periodicidade === 'trimestral' ? 'trimestre' : 'bimestre'})
-                    </span>
-                  )}
-                </td>
-                <td className="p-1.5 text-left">
-                  {/* Só o mês de ORIGEM escolhe: Trimestral só em jan/abr/jul/out, Bimestral só em
-                      jan/mar/mai/jul/set/nov. Meses seguintes de um período ficam travados. */}
-                  <span className="inline-flex flex-col items-start gap-0.5">
-                    <span className="inline-flex items-center gap-1">
-                      <select aria-label="Periodicidade do pagamento" disabled={!!travaPeriodicidade}
-                        value={travaPeriodicidade ? travaPeriodicidade.periodicidade : periodicidadeDe(rascunho)}
-                        onChange={(e) => alterar(['regrasChave', 'periodicidadePagamento'], e.target.value)}
-                        className="w-24 text-xs p-1.5 border border-slate-200 rounded bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:bg-slate-50 disabled:text-slate-500">
-                        {PERIODICIDADES.map((p) => {
-                          const mm = Number(mes)
-                          const foraDaOrigem = !travaPeriodicidade && ((p.v === 'trimestral' && inicioTrimestre(mm) !== mm) || (p.v === 'bimestral' && inicioBimestre(mm) !== mm))
-                          return <option key={p.v} value={p.v} disabled={foraDaOrigem}>{p.label}</option>
-                        })}
-                      </select>
-                    </span>
-                  </span>
-                </td>
+                <td className="p-2 text-slate-700"><b>Período da campanha</b><span className="block text-[10px] text-slate-500 mt-0.5">Definido no cadastro da campanha</span></td>
+                <td className="p-2 font-semibold text-slate-800">{PERIODICIDADES.find((x) => x.v === periodicidadeDe(regras))?.label}</td>
                 <td className="p-2 text-center">
-                  <span className="inline-flex items-center gap-1">
-                    {/* Meses que fazem parte do período escolhido, ex.: OUT/NOV/DEZ */}
-                    <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap"
-                      title="Meses que fazem parte deste período de pagamento">
-                      {mesesDoPeriodo(travaPeriodicidade ? travaPeriodicidade.periodicidade : periodicidadeDe(rascunho), mes)
-                        .map((x) => MESES[x - 1]?.label.slice(0, 3).toUpperCase()).join('/')}
-                    </span>
-                    {travaPeriodicidade && <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+                  <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap"
+                    title="Meses que fazem parte do período">
+                    {mesesDoPeriodo(periodicidadeDe(regras), mes).map((x) => MESES[x - 1]?.label.slice(0, 3).toUpperCase()).join('/')}
                   </span>
                 </td>
               </tr>
@@ -3291,12 +4031,10 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
       <section className={`${CARD} p-4 space-y-3`}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className="text-sm font-bold text-slate-900">Bônus-alvo - Serviços</h2>
-          {cadeadoSecao('bonus')}
+          {botoesSecao('bonus')}
         </div>
         {controleVinculo('bonus')}
-        {/* Bônus-alvo seguido: a tabela continua ativa (engrenagem "Usar valor próprio" e campos das funções
-            próprias); os demais campos ficam travados um a um. */}
-        <fieldset disabled={segueBonus ? !permRegras.editar : !podeEditar('bonus')} className="space-y-3 min-w-0">
+        <fieldset disabled={!permRegras.editar} className="space-y-3 min-w-0">
         {/* Divisão do bônus entre os blocos da Matriz (iguais para todas as funções; gravado em
             regras.pesosBlocos). A parte de cada bloco é a base de cálculo daquele bloco — hoje só o
             Bloco 3 tem dados (Resultado e Pagamento usam a parte do Bloco 3). */}
@@ -3315,17 +4053,16 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
         </fieldset>
         {tabelaBonus(linhasServicos)}
         </fieldset>
-        {/* Novo grupo de cargos (não existe em CAIOBÁ TRUCKS, que só tem o Gerente Geral) + o cadeado do
+        {/* Novo grupo de cargos (não existe em CAIOBÁ TRUCKS, que só tem o Gerente Geral) + os botões do
             quadro (fora do fieldset travado, para continuar clicável). */}
         <div className="flex items-center gap-2">
           {unidade !== 'TRUCKS' && (
-            <button type="button" onClick={() => setEditorCargos({ novo: true })} disabled={!permRegras.editar || !abertoSecao('bonus')}
-              title={!abertoSecao('bonus') ? 'Abra o cadeado para adicionar' : segueBonus ? 'Cria uma função só desta empresa (as demais continuam seguindo)' : undefined}
+            <button type="button" onClick={() => setEditorCargos({ novo: true })} disabled={!permRegras.editar || salvando}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-blue-700 border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed">
               <Plus className="h-3.5 w-3.5" /> Adicionar cargo
             </button>
           )}
-          {cadeadoSecao('bonus')}
+          {botoesSecao('bonus')}
         </div>
       </section>
     </div>
@@ -3335,30 +4072,30 @@ function AbaRegras({ cargosLista = [], travaPeriodicidade = null, permRegras = {
           grupo={editorCargos.linha?.grupo ? rascunho.gruposBonus?.[unidade]?.[editorCargos.linha.k] : null}
           selecionados={editorCargos.linha ? cargosDaLinha(editorCargos.linha) : []}
           unidades={campanha.unidades} empresasIniciais={editorCargos.linha ? empresasDaLinha(editorCargos.linha) : [unidade]}
-          seguidoras={vinculos.segue?.bonus || vinculos.vinculoDe ? [] : (rascunho.vinculos?.bonus || [])}
+          seguidoras={vinculos.vinculoDe || (editorCargos.linha && linhasProprias.has(editorCargos.linha.k)) ? [] : grupoDoQuadro('bonus')}
           foraIniciais={editorCargos.linha ? (rascunho.linhasForaVinculo?.[editorCargos.linha.k] || []) : []}
           semanalInicial={editorCargos.linha ? !quadroDaLinha(editorCargos.linha).mensal : true}
           onCancelar={() => setEditorCargos(null)}
-          onRemover={editorCargos.linha?.grupo ? () => { removerGrupo(editorCargos.linha.k); setEditorCargos(null) } : null}
+          onRemover={editorCargos.linha?.grupo && !linhasProprias.has(editorCargos.linha.k) ? () => { const l = editorCargos.linha; setEditorCargos(null); excluirLinha(l) } : null}
           onSalvar={(dados) => { salvarCargos(editorCargos, dados); setEditorCargos(null) }} />
       )}
 
       <section className={`${CARD} p-4 space-y-3`}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className="text-sm font-bold text-slate-900">Faixas de pagamento</h2>
-          {cadeadoSecao('faixas')}
+          {botoesSecao('faixas')}
         </div>
         {controleVinculo('faixas')}
         <fieldset disabled={!podeEditar('faixas')} className="space-y-3 min-w-0">
-        {tabelaFaixas(faixas, ['faixasUnidade', unidade])}
+        <TabelaFaixas lista={faixas} onMudar={(v) => alterar(['faixasUnidade', unidade], v)} />
         </fieldset>
         <div className="flex items-center gap-2">
           <button type="button" onClick={adicionarFaixa} disabled={!permRegras.editar || !podeEditar('faixas')}
-            title={podeEditar('faixas') ? undefined : 'Abra o cadeado para adicionar'}
+            title={podeEditar('faixas') ? undefined : 'Clique na engrenagem para editar'}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-blue-700 border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed">
             <Plus className="h-3.5 w-3.5" /> Adicionar faixa
           </button>
-          {cadeadoSecao('faixas')}
+          {botoesSecao('faixas')}
         </div>
       </section>
       </fieldset>

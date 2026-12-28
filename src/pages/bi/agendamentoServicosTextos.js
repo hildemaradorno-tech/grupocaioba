@@ -8,7 +8,7 @@ const ARQ_AGEND = 'ROF037_AGENDAMENTOSERVICO'
 const ARQ_CAMPANHA = 'RCR038_CampanhaCRM_Clientes_Excel'
 const ARQ_CONTATO = 'RCR017_LISTAPORDATACONTATOENCERRAMENTO'
 // Caiobá Motos (10/12/2026): API do MicroWork, somada à Trucks nas abas Por Data Agendamento e Por Data da O.S.
-const ARQ_MW_AGEND = 'API MicroWork — relatório de Agendamentos da Oficina (Motos)'
+const ARQ_MW_AGEND = 'API MicroWork — relatório de Agendamentos da Oficina (Motos; cadastro em Fonte de Dados › MicroWork: API - AGENDAMENTOS)'
 const ARQ_MW_OS = 'API MicroWork — Relatório Geral de O.S. (Motos)'
 
 // "Regras" e "Colunas utilizadas" do manual. Formato, uma informação por linha:
@@ -89,12 +89,12 @@ const REGRAS_AGENDA = [
   '• O filtro Data vale para a data do agendamento (DtAgendamento), não para a O.S. nem para o contato',
   '• Fonte: ROF037 (Trucks) e relatório de agendamentos do MicroWork (Motos), somados',
   '• Um agendamento com vários serviços aparece em várias linhas do ROF037 e conta uma vez',
-  '• Agendamentos cancelados (status CAN) ficam fora',
+  '• Agendamentos cancelados (status CAN) contam em Agendamentos realizados, Ativos e Passivos (desde 28/12/2026) e têm card próprio',
   '• Ativo = tipo Ativo · Passivo = Receptivo, Presencial ou Internet',
   'Regras dos agendamentos — Caiobá Motos (MicroWork):',
   '• O filtro Data vale para a data da recepção (datainiciorecepcao)',
   '• Cada agendamento conta uma vez (idoficinaagendamento)',
-  '• CANCELADO fica fora',
+  '• CANCELADO conta em Agendamentos realizados, Ativos e Passivos, e no card Agendamentos cancelados',
   '• Ativo = ATIVO · Passivo = RECEPTIVO, PASSANTE ou INTERNO',
 ].join('\n')
 const REGRAS_DESFECHO = [
@@ -245,6 +245,13 @@ export const INFO = {
     filtros: `${REGRAS_OS}\n${REGRAS_AGEND}`,
     colunas: `${COL_OS}\n${COL_AGEND}`,
   },
+  osCanceladas: {
+    objetivo: 'Mostrar quantas O.S. abertas no período foram canceladas (ficam fora de Quant. O.S., das taxas e do faturamento).',
+    fonte: ARQ_OS,
+    calculo: 'O.S. do ROF001 com Data Criacao no período e Situacao Tipo OS "Cancelada", cada uma contada uma vez por Empresa + OS Numero. São as mesmas do filtro Canceladas da Consulta de O.S. Filtro Empresas pela coluna Empresa.',
+    filtros: REGRAS_OS,
+    colunas: COL_OS,
+  },
   osAgNaoLigado: {
     objetivo: 'Mostrar quantas O.S. foram abertas para veículos que estavam no agendamento, mas não foram abertas pelo agendamento.',
     fonte: `${ARQ_OS}
@@ -292,21 +299,21 @@ ${COL_AGEND}`,
   agTaxaConversao: {
     objetivo: 'Medir quanto dos agendamentos marcados para o período virou O.S.',
     origem: 'Card Agendamentos comparecidos ÷ card Agendamentos realizados.',
-    calculo: `Agendamentos comparecidos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período e sem CAN; comparecido = esse agendamento tem OSNumero.\n${META}`,
+    calculo: `Agendamentos comparecidos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período, inclusive os cancelados (CAN); comparecido = esse agendamento tem OSNumero.\n${META}`,
     filtros: `${REGRAS_AGENDA}\n${REGRAS_DESFECHO}`,
     colunas: COL_AGENDA,
   },
   agTaxaConversaoAtivo: {
     objetivo: 'Medir quanto dos agendamentos realizados no período foram ativos (feitos pela agenda, ligando para o cliente).',
     origem: 'Card Agendamentos ativos ÷ card Agendamentos realizados.',
-    calculo: `Agendamentos ativos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período e sem CAN; ativo = esse agendamento com AgendamentoTipo = Ativo.\n${META}`,
+    calculo: `Agendamentos ativos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período, inclusive os cancelados (CAN); ativo = esse agendamento com AgendamentoTipo = Ativo.\n${META}`,
     filtros: `${REGRAS_AGENDA}\n${REGRAS_DESFECHO}`,
     colunas: COL_AGENDA,
   },
   agTaxaConversaoPassivo: {
     objetivo: 'Medir quanto dos agendamentos realizados no período foram passivos (o cliente procurou: telefone, presencial ou internet).',
     origem: 'Card Agendamentos passivos ÷ card Agendamentos realizados.',
-    calculo: `Agendamentos passivos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período e sem CAN; passivo = esse agendamento com AgendamentoTipo = Receptivo, Presencial ou Internet.\n${META}`,
+    calculo: `Agendamentos passivos ÷ Agendamentos realizados × 100. Os dois saem do ROF037: realizado = agendamento com DtAgendamento no período, inclusive os cancelados (CAN); passivo = esse agendamento com AgendamentoTipo = Receptivo, Presencial ou Internet.\n${META}`,
     filtros: `${REGRAS_AGENDA}\n${REGRAS_DESFECHO}`,
     colunas: COL_AGENDA,
   },
@@ -320,7 +327,7 @@ ${COL_AGEND}`,
   agTotal: {
     objetivo: 'Mostrar quantos agendamentos estavam marcados para o período.',
     fonte: FONTE_AGENDA,
-    calculo: 'Linhas do ROF037 com DtAgendamento no período e StatusAgendamento FIM (atendido), NSW (no-show) ou AGE/CON/RAG (a comparecer) — o CAN (cancelado) fica fora. Diferente do ROF026 e do RCR014, que não trazem os no-shows. O ROF037 repete o agendamento em uma linha por serviço: cada agendamento conta uma vez por EmpresaNome + CodCliente + data/hora do agendamento + Chassi. Filtro Empresas pela EmpresaNome.',
+    calculo: 'Linhas do ROF037 com DtAgendamento no período e StatusAgendamento FIM (atendido), NSW (no-show), AGE/CON/RAG (a comparecer) ou CAN (cancelado) — todos os agendamentos do período, como no relatório. Diferente do ROF026 e do RCR014, que não trazem os no-shows. O ROF037 repete o agendamento em uma linha por serviço: cada agendamento conta uma vez por EmpresaNome + CodCliente + data/hora do agendamento + Chassi. Filtro Empresas pela EmpresaNome.',
     filtros: REGRAS_AGENDA,
     colunas: COL_AGENDA,
   },
@@ -350,6 +357,13 @@ ${COL_AGEND}`,
     fonte: FONTE_AGENDA,
     calculo: 'Dos Agendamentos realizados, os sem OSNumero e com StatusAgendamento = NSW no ROF037.',
     filtros: `${REGRAS_AGENDA}\n${REGRAS_DESFECHO}`,
+    colunas: COL_AGENDA,
+  },
+  agCancelados: {
+    objetivo: 'Mostrar quantos dos agendamentos do período foram cancelados (eles estão dentro de Agendamentos realizados).',
+    fonte: FONTE_AGENDA,
+    calculo: 'Linhas do ROF037 com DtAgendamento no período e StatusAgendamento = CAN, um agendamento por EmpresaNome + CodCliente + data/hora do agendamento + Chassi. Comparecidos + a comparecer + Não comparecidos (No-Show) + cancelados = Agendamentos realizados. São os mesmos do filtro Cancelados da Consulta de agendamentos.',
+    filtros: REGRAS_AGENDA,
     colunas: COL_AGENDA,
   },
   agAExecutar: {
@@ -488,6 +502,7 @@ const MOTOS = {
   osAgendamento: `${MW_LIGA}.`,
   agAtivos: 'O.S. ligadas a agendamento ATIVO.',
   agPassivos: 'O.S. ligadas a agendamento RECEPTIVO, PASSANTE ou INTERNO.',
+  osCanceladas: 'O.S. do Relatório Geral de O.S. com datahoraemissao no período e situação CANCELADA (todas as linhas da O.S.), uma vez por empresa + número.',
   osAgNaoLigado: 'Mesmos três casos, pelo chassi, com os agendamentos do MicroWork (sem CANCELADO).',
   gaugeAgNaoLigado: 'Mesmos três casos, pelo chassi, com os agendamentos do MicroWork.',
   conversaoTotal: 'Total = valortotal; Peças = itens Mercadoria; Serviços = Total − Peças.',
@@ -497,12 +512,13 @@ const MOTOS = {
   agTaxaConversaoAtivo: 'Ativo = tipo ATIVO.',
   agTaxaConversaoPassivo: 'Passivo = tipo RECEPTIVO, PASSANTE ou INTERNO.',
   agTaxaNoShow: 'No-show = situação NÃO COMPARECEU ou REAGENDADO.',
-  agTotal: 'Agendamentos com datainiciorecepcao no período, um por idoficinaagendamento, sem CANCELADO.',
+  agTotal: 'Agendamentos com datainiciorecepcao no período, um por idoficinaagendamento, inclusive CANCELADO (o mesmo total do relatório).',
   agAtivosAgenda: 'Os de tipo ATIVO.',
   agPassivosAgenda: 'Os de tipo RECEPTIVO, PASSANTE ou INTERNO.',
   agVirouOs: 'Situação BAIXADO ou marcado com "OS" no MicroWork.',
   agNoShow: 'Situação NÃO COMPARECEU ou REAGENDADO (o cliente não veio na data marcada).',
   agAExecutar: 'Situação ABERTO, ainda sem O.S.',
+  agCancelados: 'Situação CANCELADO, um por idoficinaagendamento.',
   agConversaoTotal: `${MW_LIGA}. Total = valortotal; Peças = itens Mercadoria; Serviços = Total − Peças. Agendamento que compareceu sem O.S. encontrada conta como comparecido, mas fica sem valor.`,
   agConversaoAtivos: 'Só os agendamentos ATIVO que compareceram.',
   agConversaoPassivos: 'Só os agendamentos RECEPTIVO, PASSANTE ou INTERNO que compareceram.',
@@ -615,6 +631,12 @@ export const INFO_BI = {
     fonte: FONTE_BI_OS_AG, colunas: COL_BI_OS_TIPO,
     filtros: { fora: [...FORA_OS_AG, 'Agendamentos ativos'], dentro: [TIPO_PASSIVO] },
   },
+  osCanceladas: {
+    formula: 'O.S. canceladas = O.S. abertas no período que foram canceladas',
+    detalhe: 'Ficam fora de Quant. O.S. por data de abertura, das taxas e do faturamento.',
+    fonte: FONTE_BI_OS, colunas: COL_BI_OS,
+    filtros: { fora: ['O.S. não canceladas'], dentro: ['Trucks: Situacao Tipo OS = Cancelada', 'Motos: situação CANCELADA', 'O.S. que aparece em várias linhas do relatório conta uma vez só'] },
+  },
   osAgNaoLigado: {
     formula: 'O.S. não aberta pelo agendamento = O.S. sem agendamento ligado a ela, mas de veículo que estava agendado',
     fonte: FONTE_BI_OS_AG,
@@ -660,17 +682,17 @@ export const INFO_BI = {
   agTotal: {
     formula: 'Agendamentos realizados = agendamentos marcados para o período',
     fonte: FONTE_BI_AG, colunas: COL_BI_AG,
-    filtros: { fora: FORA_AG, dentro: ['Agendamentos comparecidos, a comparecer e não comparecidos (No-Show)', REPETIDO] },
+    filtros: { dentro: ['Agendamentos comparecidos, a comparecer, não comparecidos (No-Show) e cancelados', REPETIDO] },
   },
   agAtivosAgenda: {
     formula: 'Agendamentos ativos = agendamentos do período em que a equipe procurou o cliente',
     fonte: FONTE_BI_AG, colunas: COL_BI_AG_TIPO,
-    filtros: { fora: [...FORA_AG, 'Agendamentos passivos'], dentro: [TIPO_ATIVO] },
+    filtros: { fora: ['Agendamentos passivos'], dentro: [TIPO_ATIVO, 'Agendamentos ativos cancelados'] },
   },
   agPassivosAgenda: {
     formula: 'Agendamentos passivos = agendamentos do período em que o cliente procurou a oficina',
     fonte: FONTE_BI_AG, colunas: COL_BI_AG_TIPO,
-    filtros: { fora: [...FORA_AG, 'Agendamentos ativos'], dentro: [TIPO_PASSIVO] },
+    filtros: { fora: ['Agendamentos ativos'], dentro: [TIPO_PASSIVO, 'Agendamentos passivos cancelados'] },
   },
   agVirouOs: {
     formula: 'Agendamentos comparecidos = agendamentos do período em que o cliente veio e a O.S. foi aberta',
@@ -681,6 +703,12 @@ export const INFO_BI = {
     formula: 'Não comparecidos (No-Show) = agendamentos do período em que o cliente não veio',
     fonte: FONTE_BI_AG, colunas: COL_BI_AG_VEIO,
     filtros: { fora: [...FORA_AG, 'Agendamentos que viraram O.S.'], dentro: ['Motos: agendamentos reagendados (o cliente não veio na data marcada)'] },
+  },
+  agCancelados: {
+    formula: 'Agendamentos cancelados = agendamentos do período que foram cancelados',
+    detalhe: 'Estão dentro de Agendamentos realizados: comparecidos + a comparecer + Não comparecidos (No-Show) + cancelados = Agendamentos realizados.',
+    fonte: FONTE_BI_AG, colunas: COL_BI_AG,
+    filtros: { fora: ['Agendamentos não cancelados'], dentro: ['Trucks: StatusAgendamento = CAN', 'Motos: situação CANCELADO'] },
   },
   agAExecutar: {
     formula: 'Agendamentos a comparecer = agendamentos do período sem O.S. e sem No-Show',
@@ -799,7 +827,7 @@ const VISOES_AGENDAMENTOS = {
 const TABELA_AG_CLIENTE = {
   itens: [
     ['O que mostra', 'Uma linha por cliente (Cód. cliente + nome do cliente), dos clientes com mais agendamentos para os com menos, e uma linha de Total no fim. Nas Motos o MicroWork não traz o código: o cliente é agrupado só pelo nome.'],
-    ['Colunas', 'Cliente, Cód. cliente, Empresa (todas em que o cliente agendou no período), Último agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), Taxa de Agendamento Ativo (Ativos ÷ Agendamentos), Taxa de Agendamento Passivo (Passivos ÷ Agendamentos), Taxa de Agendamento Comparecidos (comparecidos ÷ Agendamentos), Taxa de No-show (No-Show ÷ Agendamentos), Faturamento Total e Ticket médio das O.S. geradas.'],
+    ['Colunas', 'Cliente, Cód. cliente, Empresa (todas em que o cliente agendou no período), Último agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), Agendamentos cancelados, Taxa de Agendamento Ativo (Ativos ÷ Agendamentos), Taxa de Agendamento Passivo (Passivos ÷ Agendamentos), Taxa de Agendamento Comparecidos (comparecidos ÷ Agendamentos), Taxa de No-show (No-Show ÷ Agendamentos), Faturamento Total e Ticket médio das O.S. geradas.'],
     ['Busca', 'Campo de busca por cliente, código ou empresa; o Total passa a somar só os clientes encontrados.'],
     ['Regras', 'As mesmas dos cards e indicadores da aba; sem busca, o Total é igual aos cards do Dashboard.'],
   ],
@@ -807,7 +835,7 @@ const TABELA_AG_CLIENTE = {
 const TABELA_AGENDAMENTOS = {
   itens: [
     ['O que mostra', 'Visualização Por Data Agendamento: uma linha por data do agendamento, em ordem de data (da mais antiga para a mais recente), e uma linha de Total no fim.'],
-    ['Colunas', 'Data do agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), Taxa de Agendamento Ativo (Ativos ÷ Agendamentos), Taxa de Agendamento Passivo (Passivos ÷ Agendamentos), Taxa de Agendamento Comparecidos (comparecidos ÷ Agendamentos), Taxa de No-show (No-Show ÷ Agendamentos), Faturamento Total e Ticket médio das O.S. geradas.'],
+    ['Colunas', 'Data do agendamento, Agendamentos, Ativos, Passivos, Agendamentos comparecidos, Agendamentos a comparecer, Agendamentos Não comparecidos (No-Show), Agendamentos cancelados, Taxa de Agendamento Ativo (Ativos ÷ Agendamentos), Taxa de Agendamento Passivo (Passivos ÷ Agendamentos), Taxa de Agendamento Comparecidos (comparecidos ÷ Agendamentos), Taxa de No-show (No-Show ÷ Agendamentos), Faturamento Total e Ticket médio das O.S. geradas.'],
     ['Regras', 'As mesmas dos cards e indicadores da aba, calculadas por data do agendamento; o Total é igual aos cards.'],
   ],
 }
@@ -815,7 +843,7 @@ const TABELA_AGENDAMENTOS = {
 const TABELA_CONSULTA_AGEND = {
   itens: [
     ['Para que serve', 'Consultar os agendamentos (ROF037 da Trucks e MicroWork das Motos) um a um e conferir os cards da aba. Vale o filtro Data (data do agendamento, DtAgendamento) e o filtro Empresas da tela.'],
-    ['Filtros', 'Todos (sem cancelados) — igual ao card Agendamentos realizados · Ativos · Ativos de campanha · Ativos sem campanha · Passivos (Receptivo, Presencial, Internet; nas Motos, Receptivo, Passante e Interno) · Com mais de um serviço (o mesmo agendamento tem 2 ou mais serviços no ROF037, uma linha por serviço; sem os cancelados) · Cancelados (status CAN, fora dos cards). Quantidade de cada um no botão; busca por cliente, chassi, placa, agendador ou O.S.'],
+    ['Filtros', 'Todos — igual ao card Agendamentos realizados (inclui os cancelados) · Ativos · Ativos de campanha · Ativos sem campanha · Passivos (com os cancelados, como nos cards; Receptivo, Presencial, Internet; nas Motos, Receptivo, Passante e Interno) · Com mais de um serviço (o mesmo agendamento tem 2 ou mais serviços no ROF037, uma linha por serviço; sem os cancelados) · Cancelados (status CAN) — igual ao card Agendamentos cancelados. Quantidade de cada um no botão; busca por cliente, chassi, placa, agendador ou O.S.'],
     ['Um agendamento por linha', 'O ROF037 repete o agendamento em várias linhas (uma por serviço); a consulta mostra uma vez (empresa + cliente + data/hora + chassi, a mesma regra dos cards) e junta os serviços na coluna Serviço / Tipo de O.S. (OficinaServico_TMODes); a coluna Nº de serviços mostra quantos são.'],
     ['Colunas do ROF037', 'Data agendada (DtAgendamento), Criado em (AgendamentoHistorico_Data), Empresa (EmpresaNome), Cód. cliente (CodCliente), Cliente, Chassi, Placa, Modelo (ModeloVeiculo), Tipo (AgendamentoTipo), Agendador, Status (StatusAgendamento), O.S. (OSNumero), Abertura da O.S. (DataAbertura), Serviço (OficinaServico_TMODes — os vários serviços do mesmo agendamento ficam juntos, separados por /), Nº de serviços (quantos serviços diferentes o agendamento tem), Observação (OBSAgendamento), Cancelado em (DataCancelamento), Motivo do cancelamento (MotivoCancelamento).'],
     ['Colunas do MicroWork (Motos)', 'Data agendada (datainiciorecepcao), Empresa (fantasiaempresa), Cliente (proprietario), Chassi, Placa, Modelo, Tipo (tipodeagendamento), Agendador (usuariobaseagendamento), Status (oficinaagendamentosituacao), O.S. e Abertura da O.S. (da O.S. ligada pelo chassi), Serviço / Tipo de O.S. (tipoos) e Motivo do cancelamento. Criado em, Cód. cliente, Observação, Cancelado em e as colunas de campanha ficam sem informação: o relatório não traz.'],
@@ -830,7 +858,7 @@ const TABELA_CONSULTA_AGEND = {
 const TABELA_CONSULTA_OS = {
   itens: [
     ['Para que serve', 'Consultar as O.S. (ROF001 da Trucks e MicroWork das Motos) uma a uma e conferir os cards da aba. Vale o filtro Data (data de abertura, Data Criacao) e o filtro Empresas da tela.'],
-    ['Filtros', 'Todas (sem canceladas) — igual ao card Quant. O.S. por data de abertura · Com agendamento — igual ao card O.S. com agendamento · Agendamento ativo · Agendamento ativo de campanha · Agendamento passivo (Receptivo, Presencial, Internet; nas Motos, Receptivo, Passante e Interno) · Sem agendamento · Estava no agendamento, não aberta por ele — igual ao card O.S. estava no agendamento, não aberta por ele · Pendentes de autorização (alerta ⚠) · Canceladas (fora dos cards). Quantidade de cada um no botão; busca por O.S., chassi, consultor, agendador, empresa ou número da campanha.'],
+    ['Filtros', 'Todas (sem canceladas) — igual ao card Quant. O.S. por data de abertura · Com agendamento — igual ao card O.S. com agendamento · Agendamento ativo · Agendamento ativo de campanha · Agendamento passivo (Receptivo, Presencial, Internet; nas Motos, Receptivo, Passante e Interno) · Sem agendamento · Estava no agendamento, não aberta por ele — igual ao card O.S. estava no agendamento, não aberta por ele · Pendentes de autorização (alerta ⚠) · Canceladas — igual ao card O.S. canceladas (fora dos outros cards). Quantidade de cada um no botão; busca por O.S., chassi, consultor, agendador, empresa ou número da campanha.'],
     ['Uma O.S. por linha', 'O ROF001 tem várias linhas por O.S.; a consulta mostra uma vez (Empresa + OS Numero) com os valores somados de todas as linhas — a mesma regra dos cards.'],
     ['Colunas do ROF001', 'Data de abertura (Data Criacao), Empresa, O.S. (OS Numero), Situação (Situacao Tipo OS), Tipo O.S. (Tipo OS Sigla), Chassi, Consultor (Consultor Nome), Agendador (só informativo — não é usado na conta), Peças (Produto), Serviços (Servico), Desconto e Total.'],
     ['Colunas do MicroWork (Motos)', 'Data de abertura (datahoraemissao), Empresa (fantasiaempresa), O.S. (numero), Situação (ossituacao), Tipo O.S. (ostipo — vários tipos na mesma O.S. ficam juntos, separados por /), Chassi, Consultor (pessoaconsultor), Agendador (do agendamento ligado), Peças (itens Mercadoria), Serviços (Total − Peças) e Total (valortotal). Veio de agendamento? = Sim quando a O.S. foi ligada a um agendamento pelo chassi. Desconto, data de criação do agendamento e campanha: o relatório não traz.'],
@@ -849,7 +877,7 @@ const VISOES_PASSAGENS = {
 const TABELA_OS_CLIENTE = {
   itens: [
     ['O que mostra', 'Uma linha por cliente, dos clientes com mais O.S. para os com menos, e uma linha de Total no fim. Cliente = Proprietario Veiculo do ROF001 (Trucks) e pessoa do MicroWork (Motos); o agrupamento é pelo nome.'],
-    ['Colunas', 'Cliente, Empresa (todas em que o cliente abriu O.S. no período), Última O.S. (data de abertura), Quant. O.S., O.S. com agendamento, Agendamentos ativos, Agendamentos passivos, Taxa de Agendamento (O.S. com agendamento ÷ Quant. O.S.), Taxa de Agendamento Ativo (ativos ÷ O.S. com agendamento), Taxa de Agendamento Passivo (passivos ÷ O.S. com agendamento), Faturamento Total e Ticket médio das O.S. com agendamento.'],
+    ['Colunas', 'Cliente, Empresa (todas em que o cliente abriu O.S. no período), Última O.S. (data de abertura), Quant. O.S., O.S. com agendamento, Agendamentos ativos, Agendamentos passivos, O.S. canceladas (fora das outras colunas), Taxa de Agendamento (O.S. com agendamento ÷ Quant. O.S.), Taxa de Agendamento Ativo (ativos ÷ O.S. com agendamento), Taxa de Agendamento Passivo (passivos ÷ O.S. com agendamento), Faturamento Total e Ticket médio das O.S. com agendamento.'],
     ['Busca', 'Campo de busca por cliente ou empresa; o Total passa a somar só os clientes encontrados.'],
     ['Regras', 'As mesmas dos cards e indicadores da aba; sem busca, o Total é igual aos cards do Dashboard.'],
   ],
@@ -857,7 +885,7 @@ const TABELA_OS_CLIENTE = {
 const TABELA_PASSAGENS = {
   itens: [
     ['O que mostra', 'Visualização Por Data da O.S.: uma linha por data de abertura da O.S., em ordem de data (da mais antiga para a mais recente), e uma linha de Total no fim.'],
-    ['Colunas', 'Data de abertura, Quant. O.S., O.S. com agendamento, Agendamentos ativos e passivos, Taxa de Agendamento (O.S. com agendamento ÷ Quant. O.S.), Taxa de Agendamento Ativo (ativos ÷ O.S. com agendamento), Taxa de Agendamento Passivo (passivos ÷ O.S. com agendamento), Faturamento Total e Ticket médio das O.S. com agendamento.'],
+    ['Colunas', 'Data de abertura, Quant. O.S., O.S. com agendamento, Agendamentos ativos e passivos, O.S. canceladas (fora das outras colunas), Taxa de Agendamento (O.S. com agendamento ÷ Quant. O.S.), Taxa de Agendamento Ativo (ativos ÷ O.S. com agendamento), Taxa de Agendamento Passivo (passivos ÷ O.S. com agendamento), Faturamento Total e Ticket médio das O.S. com agendamento.'],
     ['Regras', 'As mesmas dos cards e indicadores da aba, calculadas por data de abertura; o Total é igual aos cards.'],
   ],
 }
@@ -882,19 +910,6 @@ export const CALCULO_INDICADOR = {
 // Uma aba por título; dentro, um subtítulo por indicador, card, quadro e tabela (chave do INFO, ou um bloco
 // { itens } para tabela/alerta), na ordem da tela.
 export const MANUAL_ABAS_CARDS = [
-  ['Aba Por Campanhas', [
-    ['Indicador — Taxa de Agendamento', 'taxaAgendamento'],
-    ['Indicador — Taxa de Contatos Encerrados', 'taxaEncerrados'],
-    ['Indicador — Taxa de Conversão', 'taxaConversao'],
-    ['Indicador — Taxa de No-show', 'taxaNoShow'],
-    ['Card — Campanhas geradas', 'campanhas'],
-    ['Card — Contatos gerados', 'contatos'],
-    ['Card — Contatos agendados', 'agendados'],
-    ['Card — Contatos encerrados', 'encerrados'],
-    ['Card — Contatos a realizar', 'faltaContatar'],
-    ['Quadro — Contatos agendados', 'quadroAgendados'],
-    ['Quadro — Motivo de Encerramento', 'motivos'],
-  ]],
   ['Aba Por Data Agendamento', [
     ['Visualizações da aba', VISOES_AGENDAMENTOS],
     ['Indicador — Taxa de Agendamento Ativo', 'agTaxaConversaoAtivo'],
@@ -907,6 +922,7 @@ export const MANUAL_ABAS_CARDS = [
     ['Card — Agendamentos comparecidos', 'agVirouOs'],
     ['Card — Agendamentos Não comparecidos (No-Show)', 'agNoShow'],
     ['Card — Agendamentos a comparecer', 'agAExecutar'],
+    ['Card — Agendamentos cancelados', 'agCancelados'],
     ['Card — Conversão — Total', 'agConversaoTotal'],
     ['Card — Conversão — Ativos', 'agConversaoAtivos'],
     ['Card — Conversão — Passivos', 'agConversaoPassivos'],
@@ -926,12 +942,26 @@ export const MANUAL_ABAS_CARDS = [
     ['Card — Agendamentos ativos', 'agAtivos'],
     ['Card — Agendamentos passivos', 'agPassivos'],
     ['Card — O.S. estava no agendamento, não aberta por ele', 'osAgNaoLigado'],
+    ['Card — O.S. canceladas', 'osCanceladas'],
     ['Card — Conversão — Total', 'conversaoTotal'],
     ['Card — Conversão — Ativos', 'conversaoAtivos'],
     ['Card — Conversão — Passivos', 'conversaoPassivos'],
     ['Tabela — Por Cliente', TABELA_OS_CLIENTE],
     ['Tabela — Por Data da O.S.', TABELA_PASSAGENS],
     ['Tabela — Consulta de O.S.', TABELA_CONSULTA_OS],
+  ]],
+  ['Aba Por Campanhas', [
+    ['Indicador — Taxa de Agendamento', 'taxaAgendamento'],
+    ['Indicador — Taxa de Contatos Encerrados', 'taxaEncerrados'],
+    ['Indicador — Taxa de Conversão', 'taxaConversao'],
+    ['Indicador — Taxa de No-show', 'taxaNoShow'],
+    ['Card — Campanhas geradas', 'campanhas'],
+    ['Card — Contatos gerados', 'contatos'],
+    ['Card — Contatos agendados', 'agendados'],
+    ['Card — Contatos encerrados', 'encerrados'],
+    ['Card — Contatos a realizar', 'faltaContatar'],
+    ['Quadro — Contatos agendados', 'quadroAgendados'],
+    ['Quadro — Motivo de Encerramento', 'motivos'],
   ]],
   ['Aba Campanhas Geradas', [
     ['Tabela — Campanhas geradas', TABELA_CAMPANHAS],

@@ -633,9 +633,11 @@ export default function SidebarLayout() {
                 {canViewSection('_bi.kpis') && <FlyItem to="/kpi/matriz" icon={BarChart2} onClose={closeFlyout}>Matriz de KPIs - DAF</FlyItem>}
                 {canView('kpi/matriz-honda') && <FlyItem to="/kpi/matriz-honda" icon={BarChart2} onClose={closeFlyout}>Matriz de KPIs - Honda</FlyItem>}
                 {/* Campanha Pós-Venda logo abaixo da Matriz de KPIs (usa os blocos da Matriz). */}
-                {['bi/campanha/regras', 'bi/campanha/apuracao', 'bi/campanha/resultado', 'bi/campanha/pagamento'].some(canView) && <FlyItem to="/bi/campanha" icon={Trophy} onClose={closeFlyout}>Campanha Pós-Venda - DAF</FlyItem>}
+                {['bi/campanha/regras', 'bi/campanha/apuracao', 'bi/campanha/resultado', 'bi/campanha/pagamento'].some(canView) && <FlyItem to="/bi/campanha" icon={Trophy} onClose={closeFlyout}>Campanhas de Pós-Vendas</FlyItem>}
                 {/* Indicadores de RH (Turnover) — veio do agrupamento Geral (retirado em 23/12/2026). */}
                 {canView('bi/indicadores-rh') && <FlyItem to="/bi/indicadores-rh" icon={Users} onClose={closeFlyout}>Indicadores de RH</FlyItem>}
+                {/* Sintonia Geral de Pós-Vendas (27/12/2026) — réplica do Power BI, compara as casas do grupo. */}
+                {canView('bi/sintonia-geral') && <FlyItem to="/bi/sintonia-geral" icon={Trophy} onClose={closeFlyout}>Sintonia Geral de Pós-Vendas</FlyItem>}
                 <div className="mx-3 my-2 border-t border-blue-800/50" />
               </>
             )}

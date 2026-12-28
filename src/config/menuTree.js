@@ -176,7 +176,8 @@ export const MENU_TREE = [
               { key: 'auditoria-externa/ciclos', label: 'Ciclos de Auditoria' },
               { key: 'auditoria-externa/divergencias', label: 'Divergências' },
               { key: 'auditoria-externa/plano-acao', label: 'Plano de Ação' },
-              { key: 'auditoria-externa/tipos-acao', label: 'Tipos de Ação' },
+              // virtual (28/12/2026): abre pelo botão engrenagem das telas da Auditoria Externa
+          { key: 'auditoria-externa/tipos-acao', label: 'Tipos de Ação', virtual: true },
               // virtual (10/12/2026): veio de Configurações; abre pelo botão engrenagem das telas da Auditoria Externa
               { key: 'auditoria-externa/tipos-divergencia', label: 'Tipos de Divergência', virtual: true },
             ],
@@ -436,7 +437,7 @@ export const MENU_TREE = [
           // Precisa de pelo menos 1 aba E 1 empresa para usar a tela.
           {
             key: '_bi.campanha',
-            label: 'Campanha Pós-Venda - DAF',
+            label: 'Campanhas de Pós-Vendas',
             navTo: 'bi/campanha',
             children: [
               { key: 'bi/campanha/regras', label: 'Aba Regras' },
@@ -444,7 +445,6 @@ export const MENU_TREE = [
               { key: 'bi/campanha/apuracao', label: 'Aba Resultado — Apuração (contribuição e faixa)' },
               { key: 'bi/campanha/resultado', label: 'Aba Resultado — Bônus R$ (colunas de bônus e cálculo)' },
               { key: 'bi/campanha/pagamento', label: 'Aba Pagamento' },
-              { key: 'bi/campanha/empresa-trucks', label: 'Empresa CAIOBÁ TRUCKS (Gerente Geral)' },
               { key: 'bi/campanha/empresa-cg', label: 'Empresa Campo Grande' },
               { key: 'bi/campanha/empresa-dou', label: 'Empresa Dourados' },
               { key: 'bi/campanha/empresa-tl', label: 'Empresa Três Lagoas' },
@@ -463,6 +463,24 @@ export const MENU_TREE = [
               { key: 'bi/indicadores-rh/resumo', label: 'Aba Resumo' },
               { key: 'bi/indicadores-rh/indicadores', label: 'Aba Turnover' },
               { key: 'bi/indicadores-rh/funcionarios', label: 'Aba Funcionários' },
+            ],
+          },
+          {
+            // Sintonia Geral de Pós-Vendas (27/12/2026) — réplica do Power BI do mesmo nome; mesmos dados da Sintonia do
+            // Dia, comparando as casas. A key da tela dá o acesso; cada aba é uma permissão própria.
+            key: '_bi.sintonia-geral',
+            label: 'Sintonia Geral de Pós-Vendas',
+            navTo: 'bi/sintonia-geral',
+            children: [
+              { key: 'bi/sintonia-geral', label: 'Tela BI — Sintonia Geral de Pós-Vendas' },
+              { key: 'bi/sintonia-geral/classificacao', label: 'Aba Classificação' },
+              { key: 'bi/sintonia-geral/fechamento', label: 'Aba Fechamento' },
+              { key: 'bi/sintonia-geral/meta-grupo', label: 'Aba Meta Grupo' },
+              { key: 'bi/sintonia-geral/meta-geral', label: 'Aba Meta Geral' },
+              { key: 'bi/sintonia-geral/atacado', label: 'Aba Balcão Peças' },
+              { key: 'bi/sintonia-geral/servicos', label: 'Aba Serviços' },
+              { key: 'bi/sintonia-geral/realizados', label: 'Aba Realizados' },
+              { key: 'bi/sintonia-geral/desempenho', label: 'Aba Desempenho' },
             ],
           },
         ],

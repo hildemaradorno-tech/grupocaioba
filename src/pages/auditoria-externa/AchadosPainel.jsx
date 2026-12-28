@@ -89,6 +89,28 @@ export default function AchadosPainel() {
     return Array.from(m, ([id, nome]) => ({ id, nome })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
   }, [achadosVisiveis])
 
+  // Os filtros ficam salvos no navegador (localStorage) e sobrevivem por semanas. Um valor
+  // salvo nas caixas de seleção que não existe mais nas opções deixava a caixa mostrando
+  // "Todas"/"Todos" mas o filtro continuava valendo e escondia as divergências. Depois de
+  // carregar, descarta esses valores e chaves antigas do filtro (28/12/2026). Motivo e
+  // Impactos são campos de texto (sempre visíveis) e ficam como estão.
+  useEffect(() => {
+    if (loading || error) return
+    const opcoes = {
+      empresa: empresasVisiveis.map(e => e.id),
+      tipoDivergenciaId: tiposDivergenciaDisponiveis.map(t => t.id),
+    }
+    const limpo = { ...FILTROS_VAZIOS }
+    for (const k of Object.keys(FILTROS_VAZIOS)) {
+      const v = filtros?.[k]
+      if (!v) continue
+      if (opcoes[k] && !opcoes[k].includes(v)) continue
+      limpo[k] = v
+    }
+    const mudou = Object.keys({ ...limpo, ...(filtros || {}) }).some(k => (filtros?.[k] || '') !== (limpo[k] || ''))
+    if (mudou) setFiltros(limpo)
+  }, [loading, error, filtros, setFiltros, empresasVisiveis, tiposDivergenciaDisponiveis])
+
   const achadosFiltrados = useMemo(() => {
     let base = achadosVisiveis
     if (filtros.empresa) base = base.filter(a => a.audext_ciclos?.empresa_id === filtros.empresa)

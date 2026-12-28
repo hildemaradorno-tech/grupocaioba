@@ -299,8 +299,24 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
   const ehTelaGrupo = permissao === 'calculo-comissoes-grupo'
   const [abaTela, setAbaTela] = useState('calculo') // Prestadores de Serviços: 'calculo' | 'nf'
   const sufixoSessao = agrupamentoNome === 'Caiobá Trucks' ? '' : `_${agrupamentoNome.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
-  const [periodoInicio, setPeriodoInicio] = useSessionState(`calccom_ini${sufixoSessao}`, '')
-  const [periodoFim, setPeriodoFim] = useSessionState(`calccom_fim${sufixoSessao}`, '')
+  // Comissões HONDA abre já no MÊS ANTERIOR (1º ao último dia) — o cálculo é feito no início do mês
+  // seguinte. DAF e Prestadores seguem em branco.
+  const [mesAtualIni, mesAtualFim] = useMemo(() => {
+    const h = new Date()
+    const ini = new Date(h.getFullYear(), h.getMonth() - 1, 1)
+    const fim = new Date(h.getFullYear(), h.getMonth(), 0)
+    const p = (n) => String(n).padStart(2, '0')
+    const fmt = (d) => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+    return [fmt(ini), fmt(fim)]
+  }, [])
+  const abreNoMesAtual = permissao === 'calculo-comissoes-motos'
+  // Ao ENTRAR na tela HONDA, esquece o período guardado de outra visita (antes dos useSessionState lerem).
+  useState(() => {
+    if (abreNoMesAtual) [`calccom_ini${sufixoSessao}`, `calccom_fim${sufixoSessao}`].forEach(k => { try { localStorage.removeItem(k) } catch {} })
+    return true
+  })
+  const [periodoInicio, setPeriodoInicio] = useSessionState(`calccom_ini${sufixoSessao}`, abreNoMesAtual ? mesAtualIni : '')
+  const [periodoFim, setPeriodoFim] = useSessionState(`calccom_fim${sufixoSessao}`, abreNoMesAtual ? mesAtualFim : '')
 
   // Lote de aprovação do período (Rascunho -> Conferido -> Processado)
   const [lote, setLote] = useState(null)
@@ -598,6 +614,17 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
             retroativos: s.detalhe_calculo?.retroativos || null,
             retroTotal: s.detalhe_calculo?.retroTotal ?? null,
             titulos: s.detalhe_calculo?.titulos || null,
+            // Meta × Realizado gravados no cálculo — sem isso, a "Regra da Comissão" aberta depois de
+            // salvo (ou de lote fechado) mostrava Meta "-", período "-" e "undefined%".
+            ...(s.detalhe_calculo ? {
+              valorApurado: s.detalhe_calculo.valorApurado ?? undefined,
+              valorBruto: s.detalhe_calculo.valorBruto ?? s.valor_base,
+              descontoPct: s.detalhe_calculo.descontoPct ?? 0,
+              valorFixo: s.detalhe_calculo.valorFixo ?? null,
+              percentualAtingido: s.detalhe_calculo.percentualAtingido ?? null,
+              meta: s.detalhe_calculo.meta ?? null,
+              segmentos: s.detalhe_calculo.segmentos || null,
+            } : {}),
           }
           if (s.detalhe_empresas) detalhePorLinha[chave] = s.detalhe_empresas
         }
@@ -2630,6 +2657,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
           {periodoValido && (
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
               <div className="flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 border-b border-slate-200">
+                <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
                   <span className="flex items-center gap-2 text-sm font-bold text-slate-900"><ShieldCheck className="h-4 w-4 text-indigo-500" /> Etapas do Processamento</span>
                   {lote && etapaNfLote && (
@@ -2662,6 +2690,18 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                   {!carregandoLote && lote?.processado_em && (
                     <span className="text-[11px] text-slate-500">Processado por <strong className="text-slate-700">{lote.processado_por}</strong> em {new Date(lote.processado_em).toLocaleString('pt-BR')}</span>
                   )}
+                </div>
+                {/* Aviso de lote fechado logo abaixo de "Processado por / Conferido por". Com liberados, diz quantos ficam recalculáveis. */}
+                {!carregandoLote && loteBloqueado && (
+                  <p className="mt-1 flex items-center gap-1.5 text-[11px] leading-tight text-amber-600">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    {loteForaDoPeriodo
+                      ? `Já existe lote fechado de ${fmtData(lote.periodo_inicio)} a ${fmtData(lote.periodo_fim)}, que inclui estas datas. Para ver os valores, escolha esse período.`
+                      : elegiveisFiltrados.length > 0
+                      ? `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — só ${elegiveisFiltrados.length} funcionário(s) liberado(s) pra reprocessamento em Processamento de Comissões ficam recalculáveis agora.`
+                      : `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — peça ao RH/DP pra liberar o reprocessamento antes de recalcular.`}
+                  </p>
+                )}
                 </div>
                 {lote && (
                   <button onClick={toggleHistoricoLote} className="shrink-0 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors">
@@ -2815,17 +2855,6 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                             </div>
                           )}
                         </>
-                      )}
-                      {/* Aviso de lote fechado na linha dos botões. Com liberados, diz quantos ficam recalculáveis. */}
-                      {loteBloqueado && (
-                        <span className="flex flex-1 min-w-[180px] items-center gap-1.5 text-[11px] leading-tight text-amber-600">
-                          <Lock className="h-3 w-3 shrink-0" />
-                          {loteForaDoPeriodo
-                            ? `Já existe lote fechado de ${fmtData(lote.periodo_inicio)} a ${fmtData(lote.periodo_fim)}, que inclui estas datas. Para ver os valores, escolha esse período.`
-                            : elegiveisFiltrados.length > 0
-                            ? `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — só ${elegiveisFiltrados.length} funcionário(s) liberado(s) pra reprocessamento em Processamento de Comissões ficam recalculáveis agora.`
-                            : `Este período já foi ${lote.status === 'PROCESSADO' ? 'processado' : lote.status === 'CONFERIDO_DP' ? 'conferido pelo DP' : 'conferido'} — peça ao RH/DP pra liberar o reprocessamento antes de recalcular.`}
-                        </span>
                       )}
                       {podeExcluir && !loteFechadoDoEscolhido && (lote ? lote.status === 'RASCUNHO' : salvo) && (
                         <button
@@ -3358,7 +3387,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
                       <span className="text-slate-800">{fmtBRL(regraModal.valorApurado)}</span>
                       <span className="mx-1.5 text-slate-300">·</span>
                       <span className="text-sky-700">
-                        {regraModal.semMeta ? '—' : `${regraModal.percentualAtingido?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`}
+                        {regraModal.semMeta || regraModal.percentualAtingido == null ? '—' : `${regraModal.percentualAtingido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`}
                       </span>
                     </span>
                   </div>

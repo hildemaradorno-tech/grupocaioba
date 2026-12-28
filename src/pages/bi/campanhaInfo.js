@@ -29,11 +29,42 @@ export const INFO_RESULTADO = {
   },
 }
 
+// Blocos 1 e 2: conta em campanhaBlocos.js (e a trava do mês em ColetaBonus).
+const infoBloco = (nome, aba) => ({
+  formula: `${nome} = parte do bloco na Meta, somando os meses do período, se a loja fizer 100% ou mais; abaixo disso, R$ 0,00`,
+  detalhe: 'É tudo ou nada, sem faixas e sempre sobre a Meta (não a Supermeta). A % é uma só para o período de pagamento inteiro, com 2 casas decimais. Fica parcial até fechar o último mês do período.',
+  fonte: `Matriz de KPIs - DAF, ${aba}, só com a loja escolhida\n${REGRAS} (Bônus-alvo e Divisão do bônus)`,
+  filtros: { fora: ['Mês em que a pessoa ficou abaixo do atingimento mínimo das Regras-chave ou com “Mês zerado”', 'Meses sem regras salvas para a empresa', 'Funções sem quadro do Bloco 3 (aparecem com —)', 'Indicador sem meta ou sem resultado na Matriz (não soma contribuição)'] },
+})
+
 export const INFO_PAGAMENTO = {
+  bloco1: infoBloco('Bloco 1', 'TOTAL do Bloco 1 - Corporativo'),
+  bloco2: infoBloco('Bloco 2', 'Total da aba Serviços do Bloco 2 - Departamental'),
   bloco3: { cards: [['Bônus', 'coluna da aba Resultado, com a soma de cada semana ou mês do período de pagamento']] },
   total: {
-    formula: 'Total a pagar = soma dos valores do Bloco 3 no período de pagamento',
-    cards: [['Bônus mês', 'coluna da aba Resultado, de cada mês do período']],
-    filtros: { fora: ['Bloco 1 - Corporativo e Bloco 2 - Departamental (ainda sem regra de pagamento)', 'Meses sem regras salvas para a empresa'] },
+    formula: 'Total a pagar = Bloco 1 + Bloco 2 + soma do Bloco 3 no período de pagamento',
+    cards: [['Bloco 1 e Bloco 2', 'colunas desta tabela'], ['Bônus mês', 'coluna da aba Resultado, de cada mês do período']],
+    filtros: { fora: ['Meses sem regras salvas para a empresa'] },
+  },
+}
+
+// Modelo por Categoria (CampanhaCategoria.jsx / utils/campanhaCategoria.js): mudou lá, mude aqui.
+export const INFO_CATEGORIA = {
+  atingimento: {
+    formula: '% da meta = realizado ÷ meta do indicador no período',
+    detalhe: 'Nos indicadores em que menor é melhor (ex.: O.S. abertas), a conta é invertida: meta ÷ realizado. Realizado zero conta como 100%.',
+    fonte: 'Matriz de KPIs - DAF, Bloco 3',
+    filtros: { fora: ['Indicador sem meta ou sem resultado na Matriz'], dentro: ['Só funcionários “1 - Trabalhando” ou “9 - Férias” dos cargos da regra'] },
+  },
+  categoria: {
+    formula: 'Categoria = a maior cuja % mínima foi alcançada',
+    detalhe: 'A % é comparada com 2 casas decimais, igual à que aparece na tela.',
+    fonte: 'Campanhas de Pós-Vendas, aba Regras',
+    cards: [['% da meta', 'coluna desta tabela']],
+  },
+  pagamento: {
+    formula: 'Total a pagar = soma dos valores das categorias alcançadas em cada regra da pessoa',
+    cards: [['Bônus', 'coluna da aba Resultado, no período escolhido']],
+    filtros: { fora: ['Regras sem valor na Matriz (entram como R$ 0,00)'] },
   },
 }

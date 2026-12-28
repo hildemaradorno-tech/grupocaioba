@@ -5,7 +5,8 @@ import PermissionActionButtons from '../../components/PermissionActionButtons'
 import { apiService } from '../../services/api'
 import AuditoriaExternaNav, { AuditoriaExternaEngrenagem } from './AuditoriaExternaNav'
 
-export default function TiposAcaoAuditoria() {
+// embutido: aberta pela engrenagem das telas da Auditoria Externa (pop-up) — sem as abas e a engrenagem.
+export default function TiposAcaoAuditoria({ embutido = false }) {
   const [dados, setDados] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -86,10 +87,10 @@ export default function TiposAcaoAuditoria() {
                 <Plus className="h-4 w-4" /> Novo Tipo de Ação
               </button>
             )}
-            <AuditoriaExternaEngrenagem />
+            {!embutido && <AuditoriaExternaEngrenagem />}
           </div>
         </div>
-        <AuditoriaExternaNav />
+        {!embutido && <AuditoriaExternaNav />}
       </div>
 
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">

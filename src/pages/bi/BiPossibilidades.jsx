@@ -202,7 +202,8 @@ function InfoTooltip({ texto }) {
 // Seletor de empresas agrupado por Agrupamento (Caiobá Trucks / Caiobá Motos): clique = só aquela empresa/agrupamento,
 // Ctrl + clique = várias. Nenhuma marcada = Todos ("Limpar"). Lista em portal
 // (o cabeçalho tem overflow-hidden e cortaria um dropdown posicionado "absolute").
-function SeletorEmpresas({ empresas, selecionadas, onChange }) {
+// Exportado (27/12/2026): o BI Sintonia Geral de Pós-Vendas usa o mesmo seletor.
+export function SeletorEmpresas({ empresas, selecionadas, onChange }) {
   const [aberto, setAberto] = useState(false)
   const [pos, setPos] = useState(null)
   const ref = useRef(null)

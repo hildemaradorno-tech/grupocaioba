@@ -9,11 +9,16 @@
  *  - O.S.: relatório geral de O.S. 190/95 (layout 563), pela data de emissão; uma linha por tipo de O.S., somadas
  *    por número. Peças = os itens do tipo mercadoria (Tipoitem=1), Serviços = total − peças.
  *
+ * Fonte dos agendamentos (28/12/2026): cadastro Comissões › Fonte de Dados › MicroWork (dim_fontes_microwork, linha de
+ * ID fixo FONTE_AGENDAMENTOS_ID — migration agendamento_fonte_microwork.sql). IDs, empresas, filtros e nomes dos campos
+ * de data vêm de lá; sem a linha, valem os do código (reserva); linha inativa = erro (não lê às escondidas).
+ *
  * Regras (usuário, 10/12/2026): REAGENDADO = no-show; PASSANTE e INTERNO = passivo; CANCELADO fica fora.
  * Compareceu = o MicroWork mostra "OS" no agendamento (badgesituacao) ou a situação é BAIXADO. O número da O.S. é
  * achado por empresa + chassi: O.S. emitida no mesmo dia ou, sem ela, a mais próxima em até 3 dias.
  */
 import axios from 'axios'
+import { getSupabaseAdmin } from './supabaseAdmin.js'
 
 const API_URL = 'https://microworkcloud.com.br/api/integracao/terceiro'
 export const FONTE_MICROWORK = 'MICROWORK'
@@ -35,10 +40,10 @@ const dia = (v) => (v ? String(v).slice(0, 10) : null)
 const fantasia = (nome) => EMPRESA_FANTASIA[txt(nome).toUpperCase()] || null
 const diasEntre = (a, b) => Math.abs(Math.round((Date.parse(a) - Date.parse(b)) / 864e5))
 
-async function consultar(ids, filtros) {
+async function consultar(ids, filtros, listaempresas = EMPRESAS_MW, ididioma = 1) {
   const token = process.env.MICROWORK_API_TOKEN
   if (!token) throw new Error('MICROWORK_API_TOKEN não configurado no ambiente')
-  const { data } = await axios.post(API_URL, { ...ids, ididioma: 1, listaempresas: EMPRESAS_MW, filtros }, {
+  const { data } = await axios.post(API_URL, { ...ids, ididioma, listaempresas, filtros }, {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     timeout: 90_000,
   })
@@ -47,11 +52,33 @@ async function consultar(ids, filtros) {
   return linhas
 }
 
-const consultarAgendamentos = (ini, fim) => consultar(
-  { idrelatorioconfiguracao: 282, idrelatorioconsulta: 135, idrelatorioconfiguracaoleiaute: 282, idrelatoriousuarioleiaute: 1023 },
-  [`DataInicio=${ini}`, `DataTermino=${fim}`, 'Segmento=null', 'TipoOS=null', 'Modelo=null', 'Situacao=null', 'AgendadoPor=',
-    'SomenteSemVinculo=False', 'Consultor=null', 'Tipoagendamento=null', 'Estado=1,4,3,2', 'MotivoCancelamento=null'].join(';'),
-)
+export const FONTE_AGENDAMENTOS_ID = '7a1c3e10-5b2d-4f6a-9c01-000000000282'
+// Reserva: os mesmos valores gravados pela migration (usados se a linha não existir no cadastro).
+const RESERVA_AGENDAMENTOS = {
+  ids: { idrelatorioconfiguracao: 282, idrelatorioconsulta: 135, idrelatorioconfiguracaoleiaute: 282, idrelatoriousuarioleiaute: 1023 },
+  ididioma: 1, empresas: EMPRESAS_MW, campoInicio: 'DataInicio', campoFim: 'DataTermino',
+  filtros: 'Segmento=null;TipoOS=null;Modelo=null;Situacao=null;AgendadoPor=;SomenteSemVinculo=False;Consultor=null;Tipoagendamento=null;Estado=1,4,3,2;MotivoCancelamento=null',
+}
+async function carregarFonteAgendamentos() {
+  const { data: f, error } = await getSupabaseAdmin().from('dim_fontes_microwork').select('*').eq('id', FONTE_AGENDAMENTOS_ID).maybeSingle()
+  if (error) throw error
+  if (!f) return RESERVA_AGENDAMENTOS
+  if (!f.ativo) throw new Error(`Fonte MicroWork "${f.nome}" está inativa (Comissões › Fonte de Dados › MicroWork).`)
+  return {
+    ids: { idrelatorioconfiguracao: f.idrelatorioconfiguracao, idrelatorioconsulta: f.idrelatorioconsulta,
+      idrelatorioconfiguracaoleiaute: f.idrelatorioconfiguracaoleiaute, idrelatoriousuarioleiaute: f.idrelatoriousuarioleiaute },
+    ididioma: f.ididioma ?? 1,
+    empresas: Array.isArray(f.listaempresas) && f.listaempresas.length ? f.listaempresas : EMPRESAS_MW,
+    campoInicio: f.campo_periodo_inicio || 'DataInicio', campoFim: f.campo_periodo_fim || 'DataTermino',
+    filtros: f.filtros_fixos || '',
+  }
+}
+// Os filtros do cadastro vêm sem as datas (uma por linha ou separados por ";"); o período entra aqui.
+const consultarAgendamentos = (fonte) => (ini, fim) => {
+  const fixos = String(fonte.filtros || '').split(/[;\r\n]+/).map(x => x.trim()).filter(Boolean)
+    .filter(x => { const k = x.split('=')[0].trim().toLowerCase(); return k !== fonte.campoInicio.toLowerCase() && k !== fonte.campoFim.toLowerCase() })
+  return consultar(fonte.ids, [`${fonte.campoInicio}=${ini}`, `${fonte.campoFim}=${fim}`, ...fixos].join(';'), fonte.empresas, fonte.ididioma)
+}
 
 // OSSituacao 3 = cancelada (vem junto para a Consulta de O.S.; a tela desconta dos cards, como na Trucks).
 const consultarOs = (ini, fim, tipoItem) => consultar(
@@ -158,8 +185,9 @@ export async function getAgendamentoMotos(anoInicial) {
   for (let a = anoInicial; a <= Number(limite.slice(0, 4)); a++) anos.push(a)
   const periodos = anos.map(a => [`${a}-01-01`, `${a}-12-31` < limite ? `${a}-12-31` : limite])
   const juntar = async (f) => (await Promise.all(periodos.map(([i, fim]) => f(i, fim)))).flat()
+  const fonteAg = await carregarFonteAgendamentos()
   const [ags, os, pecas] = await Promise.all([
-    juntar(consultarAgendamentos),
+    juntar(consultarAgendamentos(fonteAg)),
     juntar((i, f) => consultarOs(i, f, '1,2,3,4')),
     juntar((i, f) => consultarOs(i, f, '1')),
   ])

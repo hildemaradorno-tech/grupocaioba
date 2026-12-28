@@ -409,7 +409,7 @@ const ABA_CONTATOS = 'Contatos Gerados'
 // Campanhas Geradas (25/11/2026): a antiga tabela "Campanhas por data de geração" da aba Por Campanhas, agora como aba.
 const ABA_CAMP_GERADAS = 'Campanhas Geradas'
 // Calculadora das 3 datas do filtro do Dealer.net para trazer os clientes a agendar (passagem anterior)
-const ABAS = ['Por Campanhas', 'Por Data Agendamento', 'Por Data da O.S.', ABA_CAMP_GERADAS, ABA_CONTATOS]
+const ABAS = ['Por Data Agendamento', 'Por Data da O.S.', 'Por Campanhas', ABA_CAMP_GERADAS, ABA_CONTATOS] // Por Campanhas depois de Por Data da O.S. (28/12/2026)
 // Passagens: O.S. abertas e agendamentos; Por Data Agendamento: agenda pela data do agendamento e o que aconteceu; Campanhas: painel de cards/velocímetros; Visão Período: gráficos mensais.
 const ABA_PASSAGENS = 'Por Data da O.S.'
 const ABA_AGENDAMENTOS = 'Por Data Agendamento'
@@ -426,7 +426,8 @@ const ICONE_ABA = { [ABA_CAMPANHAS]: Megaphone, [ABA_AGENDAMENTOS]: CalendarChec
 // Botões do cabeçalho (Atualizar, Metas, Manual): brancos, como no BI Possibilidades.
 const BOTAO_CABECALHO = 'flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
 
-// Multisseleção de empresas: marcar o agrupamento marca/desmarca todas as empresas dele.
+// Seleção de empresas (28/12/2026): clique escolhe só aquela empresa ou agrupamento (e fecha a lista); Ctrl + clique
+// marca/desmarca mais de uma, mantendo as outras. O agrupamento vale por todas as empresas dele.
 function SeletorEmpresas({ grupos, selecionadas, onChange }) {
   const [aberto, setAberto] = useState(false)
   const [pos, setPos] = useState(null)
@@ -439,9 +440,28 @@ function SeletorEmpresas({ grupos, selecionadas, onChange }) {
     ids.forEach(id => (marcar ? set.add(id) : set.delete(id)))
     onChange([...set])
   }
-  const resumo = selecionadas.length === 0 ? 'Todos'
-    : selecionadas.length === 1 ? nomeDe(todas.find(e => e.id === selecionadas[0]) || {}) || '1 empresa'
-    : `${selecionadas.length} empresas`
+  const clicar = (ev, ids) => {
+    ev.preventDefault()
+    if (ev.ctrlKey || ev.metaKey) {
+      alternar(ids, !ids.every(id => selecionadas.includes(id)))
+    } else {
+      onChange(ids)
+      setAberto(false)
+    }
+  }
+  // Agrupamento marcado inteiro aparece pelo nome (ex: CAIOBÁ MOTOS); empresas avulsas, pelo nome (1) ou pela
+  // quantidade (28/12/2026). Ex: "CAIOBÁ MOTOS + CAIOBA TRUCKS - DOURADOS".
+  const resumo = (() => {
+    if (selecionadas.length === 0) return 'Todos'
+    const partes = [], cobertas = new Set()
+    grupos.forEach(([nome, lista]) => {
+      if (lista.length && lista.every(e => selecionadas.includes(e.id))) { partes.push(nome); lista.forEach(e => cobertas.add(e.id)) }
+    })
+    const avulsas = selecionadas.filter(id => !cobertas.has(id))
+    if (avulsas.length === 1) partes.push(nomeDe(todas.find(e => e.id === avulsas[0]) || {}) || '1 empresa')
+    else if (avulsas.length > 1) partes.push(`${avulsas.length} empresas`)
+    return partes.join(' + ')
+  })()
 
   const abrir = () => {
     if (ref.current) {
@@ -456,7 +476,7 @@ function SeletorEmpresas({ grupos, selecionadas, onChange }) {
     <>
       <button ref={ref} type="button" onClick={abrir}
         className="text-[11px] px-2 py-1 rounded-md bg-white border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 min-w-[180px] flex items-center justify-between gap-2">
-        <span className="truncate">{resumo}</span>
+        <span className="truncate" title={resumo}>{resumo}</span>
         <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
       </button>
       {aberto && pos && createPortal(
@@ -464,25 +484,25 @@ function SeletorEmpresas({ grupos, selecionadas, onChange }) {
           <div className="fixed inset-0 z-40" onClick={() => setAberto(false)} />
           <div style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
             className="z-50 bg-white border border-slate-200 rounded-md shadow-lg py-1 text-xs text-slate-800 max-h-[360px] overflow-y-auto whitespace-nowrap">
-            <button type="button" onClick={() => onChange([])}
-              className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 font-semibold ${selecionadas.length === 0 ? 'text-emerald-700' : ''}`}>
-              Todos
+            {/* Limpar (28/12/2026): dentro da lista, volta para Todos. */}
+            <button type="button" disabled={selecionadas.length === 0} onClick={() => { onChange([]); setAberto(false) }}
+              className="w-full flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50 disabled:text-slate-300 disabled:hover:bg-transparent disabled:cursor-default">
+              <X className="h-3.5 w-3.5" /> Limpar seleção
             </button>
             {grupos.map(([nome, lista]) => {
               const ids = lista.map(e => e.id)
               const qtd = ids.filter(id => selecionadas.includes(id)).length
               return (
                 <div key={nome} className="border-t border-slate-100 mt-1 pt-1">
-                  <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer font-bold uppercase text-[11px] text-slate-600">
-                    <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600"
+                  <label onClick={ev => clicar(ev, ids)} className="flex items-center gap-2 px-3 py-1.5 hover:bg-slate-50 cursor-pointer font-bold uppercase text-[11px] text-slate-600">
+                    <input type="checkbox" readOnly tabIndex={-1} className="h-3.5 w-3.5 accent-emerald-600 pointer-events-none"
                       checked={qtd === ids.length}
-                      ref={el => { if (el) el.indeterminate = qtd > 0 && qtd < ids.length }}
-                      onChange={ev => alternar(ids, ev.target.checked)} />
+                      ref={el => { if (el) el.indeterminate = qtd > 0 && qtd < ids.length }} />
                     {nome}
                   </label>
                   {lista.map(e => (
-                    <label key={e.id} className="flex items-center gap-2 pl-8 pr-3 py-1.5 hover:bg-slate-50 cursor-pointer">
-                      <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600" checked={selecionadas.includes(e.id)} onChange={ev => alternar([e.id], ev.target.checked)} />
+                    <label key={e.id} onClick={ev => clicar(ev, [e.id])} className="flex items-center gap-2 pl-8 pr-3 py-1.5 hover:bg-slate-50 cursor-pointer">
+                      <input type="checkbox" readOnly tabIndex={-1} className="h-3.5 w-3.5 accent-emerald-600 pointer-events-none" checked={selecionadas.includes(e.id)} />
                       {nomeDe(e)}
                     </label>
                   ))}
@@ -655,6 +675,7 @@ const COLUNAS_AG_NUMEROS = [
   ['Agendamentos comparecidos', l => l.virouOs],
   ['Agendamentos a comparecer', l => l.aExecutar],
   ['Agendamentos Não comparecidos (No-Show)', l => l.noShow],
+  ['Agendamentos cancelados', l => l.cancelados],
   ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.total)],
   ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.total)],
   ['Taxa de Agendamento Comparecidos', l => taxa(l.virouOs, l.total)],
@@ -669,6 +690,7 @@ const COLUNAS_OS_NUMEROS = [
   ['O.S. com agendamento', l => l.agendadas],
   ['Agendamentos ativos', l => l.ativos],
   ['Agendamentos passivos', l => l.passivos],
+  ['O.S. canceladas', l => l.canceladas],
   ['Taxa de Agendamento', l => taxa(l.agendadas, l.passagens)],
   ['Taxa de Agendamento Ativo', l => taxa(l.ativos, l.agendadas)],
   ['Taxa de Agendamento Passivo', l => taxa(l.passivos, l.agendadas)],
@@ -1190,9 +1212,12 @@ const somaTotal = (oses) => oses.reduce((t, o) => t + (o.total || 0), 0)
 const veioDeAgendamento = (o) => FONTES_AGENDAMENTO.includes(o.fonte_tipo_agendamento)
 
 // Contagens da aba Por Data da O.S. (cards e tabela por data de abertura).
-function resumoPassagens(oses) {
+// Canceladas (28/12/2026): só a contagem própria; o resto continua sem elas.
+function resumoPassagens(lista) {
+  const oses = lista.filter(o => o.situacao !== 'Cancelada')
   const agend = oses.filter(veioDeAgendamento)
   return {
+    canceladas: lista.length - oses.length,
     passagens: oses.length,
     agendadas: agend.length,
     ativos: oses.filter(o => o.tipo_agendamento === 'Ativo').length,
@@ -1217,6 +1242,7 @@ function resumoAgendamentos(lista) {
     virouOsPassivo: conta(a => passivo(a) && a.desfecho === 'virouOs'),
     noShow: conta(a => a.desfecho === 'noShow'),
     aExecutar: conta(a => a.desfecho === 'aExecutar'),
+    cancelados: conta(a => a.desfecho === 'cancelado'),
     osGeradas: oses.size,
     faturamento: somaTotal([...oses.values()]),
   }
@@ -1297,11 +1323,12 @@ const COLUNAS_CONSULTA = [
   ['Nº de campanhas', a => (a.campanhas.length || '')],
 ]
 const FILTROS_CONSULTA = {
-  'Todos (sem cancelados)': a => a.status !== 'CAN',
-  'Ativos': a => a.status !== 'CAN' && a.tipo === 'Ativo',
-  'Ativos de campanha': a => a.status !== 'CAN' && a.tipo === 'Ativo' && a.campanhas.length > 0,
-  'Ativos sem campanha': a => a.status !== 'CAN' && a.tipo === 'Ativo' && !a.campanhas.length,
-  'Passivos': a => a.status !== 'CAN' && PASSIVOS_TIPOS.includes(a.tipo),
+  // Desde 28/12/2026 os cancelados contam em Agendamentos realizados, Ativos e Passivos — os filtros seguem os cards.
+  'Todos': () => true,
+  'Ativos': a => a.tipo === 'Ativo',
+  'Ativos de campanha': a => a.tipo === 'Ativo' && a.campanhas.length > 0,
+  'Ativos sem campanha': a => a.tipo === 'Ativo' && !a.campanhas.length,
+  'Passivos': a => PASSIVOS_TIPOS.includes(a.tipo),
   'Com mais de um serviço': a => a.status !== 'CAN' && (a.servicos || []).length > 1,
   'Cancelados': a => a.status === 'CAN',
 }
@@ -1673,6 +1700,10 @@ export default function BiAgendamentoServicos() {
       .sort((a, b) => a.data.localeCompare(b.data) || a.empresa.localeCompare(b.empresa) || String(a.numero).localeCompare(String(b.numero), undefined, { numeric: true }))
   }, [passagensOs, empresas, empresasSel, dataIni, dataFim, permiteNome])
   const passagens = osDoPeriodo ? osDoPeriodo.length : null
+  // Card O.S. canceladas e tabelas Por Cliente / Por Data da O.S. (com a coluna de canceladas): período + empresas,
+  // inclusive canceladas; os totais da aba continuam sem elas (resumoPassagens).
+  const osCanceladas = passagensOs ? consultaOs.filter(o => o.situacao === 'Cancelada').length : null
+  const osComCanceladas = useMemo(() => (passagensOs ? consultaOs.map(o => (veioDeAgendamento(o) ? o : { ...o, tipo_agendamento: '' })) : null), [passagensOs, consultaOs])
   const osAgendadas = osDoPeriodo ? osDoPeriodo.filter(veioDeAgendamento) : null
   const passagensAgendadas = osAgendadas ? osAgendadas.length : null
   // Conversão: Total × Ativos × Passivos.
@@ -1712,8 +1743,9 @@ export default function BiAgendamentoServicos() {
   // O.S. pendentes de autorização (cancelamento/encerramento) entre as passagens: alerta no card.
   const osPendentes = (osDoPeriodo || []).filter(o => SITUACOES_PENDENTES.includes(o.situacao))
   // Aba Por Data Agendamento: agendamentos com DATA DO AGENDAMENTO no período — ROF037 na Trucks, MicroWork nas Motos;
-  // sem os cancelados (CAN), e o desfecho de cada um: comparecido (tem O.S.), no-show (NSW; nas Motos também o
-  // REAGENDADO) ou a comparecer.
+  // COM os cancelados desde 28/12/2026 (pedido do usuário: Agendamentos realizados = todos, igual ao relatório; as taxas
+  // dividem por esse total), e o desfecho de cada um: cancelado (CAN), comparecido (tem O.S.), no-show (NSW; nas Motos
+  // também o REAGENDADO) ou a comparecer.
   const osPorChave = useMemo(() => new Map((passagensOs?.rows || []).map(o => [`${o.empresa.toUpperCase()}#${o.numero}`, o])), [passagensOs])
   const agendDoPeriodo = useMemo(() => {
     if (!passagensOs?.agendamentos) return null
@@ -1722,10 +1754,10 @@ export default function BiAgendamentoServicos() {
       ? new Set(empresas.filter(e => empresasSel.includes(e.id)).map(e => norm(e.empresa_fantasia || e.nome_empresa)))
       : null
     return passagensOs.agendamentos
-      .filter(a => fonteAgendamento(a) && a.data && a.data >= dataIni && a.data <= dataFim && a.status !== 'CAN' && permiteNome(a.empresa) && (!nomesSel || nomesSel.has(norm(a.empresa))))
+      .filter(a => fonteAgendamento(a) && a.data && a.data >= dataIni && a.data <= dataFim && permiteNome(a.empresa) && (!nomesSel || nomesSel.has(norm(a.empresa))))
       .map(a => {
-        const os = a.os ? osPorChave.get(`${a.empresa}#${a.os}`) : null
-        const desfecho = compareceuAg(a) ? 'virouOs' : a.status === 'NSW' ? 'noShow' : 'aExecutar'
+        const os = a.status !== 'CAN' && a.os ? osPorChave.get(`${a.empresa}#${a.os}`) : null
+        const desfecho = a.status === 'CAN' ? 'cancelado' : compareceuAg(a) ? 'virouOs' : a.status === 'NSW' ? 'noShow' : 'aExecutar'
         return { ...a, osRow: os || null, desfecho }
       })
   }, [passagensOs, osPorChave, empresas, empresasSel, dataIni, dataFim, permiteNome])
@@ -1775,6 +1807,7 @@ export default function BiAgendamentoServicos() {
     virouOs: contaAg(a => a.desfecho === 'virouOs'),
     noShow: contaAg(a => a.desfecho === 'noShow'),
     aExecutar: contaAg(a => a.desfecho === 'aExecutar'),
+    cancelados: contaAg(a => a.desfecho === 'cancelado'), // dentro dos realizados (28/12/2026)
   }
   const pctAg = (n, base) => (base ? Math.round((n / base) * 100) : null)
   const gaugesAgend = [
@@ -1981,7 +2014,8 @@ export default function BiAgendamentoServicos() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {gaugesAgend.map(g => <GaugeMeta key={g.label} {...g} />)}
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        {/* 1ª linha: só realizados, ativos e passivos; 2ª linha: o desfecho (28/12/2026). */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[
             ['Agendamentos realizados', ag.total, INFO.agTotal],
             ['Agendamentos ativos', ag.ativos, INFO.agAtivosAgenda],
@@ -1989,12 +2023,16 @@ export default function BiAgendamentoServicos() {
           ].map(([label, v, info]) => (
             <CardKpi key={label} label={label} info={info} valor={carregando && v === null ? '...' : v === null ? '—' : v.toLocaleString('pt-BR')} />
           ))}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <CardKpi label="Agendamentos comparecidos" info={INFO.agVirouOs} cor="#059669"
             valor={carregando && ag.virouOs === null ? '...' : ag.virouOs === null ? '—' : ag.virouOs.toLocaleString('pt-BR')} />
           <CardKpi label="Agendamentos a comparecer" info={INFO.agAExecutar} cor="#3b82f6"
             valor={carregando && ag.aExecutar === null ? '...' : ag.aExecutar === null ? '—' : ag.aExecutar.toLocaleString('pt-BR')} />
           <CardKpi label="Agendamentos Não comparecidos (No-Show)" info={INFO.agNoShow} cor="#dc2626"
             valor={carregando && ag.noShow === null ? '...' : ag.noShow === null ? '—' : ag.noShow.toLocaleString('pt-BR')} />
+          <CardKpi label="Agendamentos cancelados" info={INFO.agCancelados} cor="#64748b"
+            valor={carregando && ag.cancelados === null ? '...' : ag.cancelados === null ? '—' : ag.cancelados.toLocaleString('pt-BR')} />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2017,19 +2055,19 @@ export default function BiAgendamentoServicos() {
           ))}
         </div>
         {visaoOs === 'Por Cliente' ? (
-          <TabelaPorCliente lista={osDoPeriodo} carregando={carregando} resumo={resumoPassagens} chave={chaveClienteOs}
+          <TabelaPorCliente lista={osComCanceladas} carregando={carregando} resumo={resumoPassagens} chave={chaveClienteOs}
             colunasNumeros={COLUNAS_OS_NUMEROS} rotuloUltimo="Última O.S."
             textoCarregando="Carregando O.S...." textoVazio="Nenhuma O.S. no período." />
         ) : visaoOs === 'Por Data da O.S.' ? (
-          <TabelaPorData inline linhas={porData(osDoPeriodo, resumoPassagens, true)} total={resumoPassagens(osDoPeriodo || [])}
+          <TabelaPorData inline linhas={porData(osComCanceladas, resumoPassagens, true)} total={resumoPassagens(osComCanceladas || [])}
             vazio={carregando ? 'Carregando O.S....' : 'Nenhuma O.S. no período.'} colunas={COLUNAS_OS_DATA} />
         ) : (
         <>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {gaugesGeral.map(g => <GaugeMeta key={g.label} {...g} />)}
         </div>
-        {/* 5 cards ocupando a largura toda. */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {/* Duas linhas (28/12/2026): O.S. e agendamentos (4) | fora do agendamento e canceladas (2). */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <CardKpi label="Quant. O.S. por data de abertura" info={INFO.osAbertura}
             valor={carregando && passagens === null ? '...' : passagens === null ? '—' : passagens.toLocaleString('pt-BR')}
             extra={osPendentes.length > 0 && (
@@ -2044,8 +2082,12 @@ export default function BiAgendamentoServicos() {
             valor={carregando && agAtivos === null ? '...' : agAtivos === null ? '—' : agAtivos.toLocaleString('pt-BR')} />
           <CardKpi label="Agendamentos passivos" info={INFO.agPassivos}
             valor={carregando && agReceptivos === null ? '...' : agReceptivos === null ? '—' : agReceptivos.toLocaleString('pt-BR')} />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <CardKpi label="O.S. estava no agendamento, não aberta por ele" info={INFO.osAgNaoLigado}
             valor={carregando && osAgNaoLigado === null ? '...' : osAgNaoLigado === null ? '—' : osAgNaoLigado.toLocaleString('pt-BR')} />
+          <CardKpi label="O.S. canceladas" info={INFO.osCanceladas} cor="#64748b"
+            valor={carregando && osCanceladas === null ? '...' : osCanceladas === null ? '—' : osCanceladas.toLocaleString('pt-BR')} />
         </div>
 
         {/* Conversão total, depois só das ativas e só das passivas. */}

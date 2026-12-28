@@ -238,6 +238,16 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
     return m
   }, [dadosConsultor, funcionarios, boxToSetorMap])
 
+  // % distribuído de um setor no mês. O setor "Terceiro" não tem consultor próprio: o valor dele entra
+  // na referência dos consultores de Mecânica (MetasServicosConsultor/referenciasConsultor), então fica
+  // distribuído quando a Mecânica da mesma empresa estiver.
+  const pctDistribuidoSetor = useCallback((empId, sId, mes) => {
+    const nome = setores.find(s => s.id === sId)?.nome_setor || ''
+    if (!/terceiro/i.test(nome)) return distribuidoPctPorSetorMes[`${empId}|${sId}|${mes}`] || 0
+    const mecanicas = setores.filter(s => /mec[âa]nica/i.test(s.nome_setor || ''))
+    return Math.max(0, ...mecanicas.map(s => distribuidoPctPorSetorMes[`${empId}|${s.id}|${mes}`] || 0))
+  }, [setores, distribuidoPctPorSetorMes])
+
   const loadLookups = async () => {
     try {
       const [emps, depts, sets, bxs, cargs, funcs] = await Promise.all([
@@ -1118,7 +1128,7 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
                               const sMesesFat = aggSetor(setor, 'meta_faturamento')
                               return sMesesFat.every((v, i) => {
                                 if (v <= 0) return true
-                                const pct = distribuidoPctPorSetorMes[`${empId}|${sId}|${i+1}`] || 0
+                                const pct = pctDistribuidoSetor(empId, sId, i+1)
                                 return pct >= 99.9
                               })
                             })
@@ -1142,7 +1152,7 @@ export default function MetasServicosMecanico({ empresaExterna = null, anoExtern
                                   const setorTemValor = sMesesFat.some(v => v > 0)
                                   const setorDistribuido = setorTemValor && sMesesFat.every((v, i) => {
                                     if (v <= 0) return true
-                                    const pct = distribuidoPctPorSetorMes[`${empId}|${sId}|${i+1}`] || 0
+                                    const pct = pctDistribuidoSetor(empId, sId, i+1)
                                     return pct >= 99.9
                                   })
                                   return (
