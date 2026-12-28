@@ -473,6 +473,7 @@ export const ACOES_POR_MENU = [
       { value: 'editar', label: 'Editar valores (meta)' },
       { value: 'centro', label: 'Definir / alterar Centro de Resultado' },
       { value: 'incluir', label: 'Incluir conta no orçamento (engrenagem)' },
+      { value: 'excluir', label: 'Excluir contas do orçamento (selecionar + botão Excluir)' },
       { value: 'exportar', label: 'Exportar Orçamento no modelo da tela (Excel)' },
     ],
   },

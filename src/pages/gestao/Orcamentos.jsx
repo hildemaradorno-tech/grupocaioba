@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3, Maximize2, Minimize2 } from 'lucide-react'
+import { CalendarDays, RefreshCw, Search, AlertTriangle, Target, Loader2, Link2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, FolderOpen, FolderClosed, FileText, ChevronsDownUp, ChevronsUpDown, Plus, Landmark, Settings, Pencil, Save, X, BarChart3, Maximize2, Minimize2, Trash2 } from 'lucide-react'
 import { confirmar } from '../../components/AvisoGlobal'
 import { useAuth } from '../../context/AuthContext'
 import { apiService } from '../../services/api'
@@ -72,6 +72,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   const canEdit = hasActionOrDefault(MENU, 'editar')       // editar valores (meta)
   const canCentro = hasActionOrDefault(MENU, 'centro')     // definir / trocar Centro de Resultado da linha
   const canIncluir = hasActionOrDefault(MENU, 'incluir')   // Incluir Conta (engrenagem)
+  const canExcluir = hasActionOrDefault(MENU, 'excluir')   // Excluir contas do orçamento (seleção + botão Excluir, 28/12/2026)
   // Acesso do usuário (Usuários › Liberar Acessos): empresas e Centros de Resultado liberados. null = todos os centros.
   const centrosPermitidos = centrosPermitidosEfetivos || null
   const centroLiberado = (id) => !centrosPermitidos || (!!id && centrosPermitidos.has(id))
@@ -96,6 +97,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   useEffect(() => { if (externo) setEmpresaIds(empresaIdsExt) }, [externo ? empresaIdsExt.join(',') : '']) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (anoExt) setAno(anoExt) }, [anoExt])
   const [linhas, setLinhas] = useState([])
+  const [ocultas, setOcultas] = useState(() => new Set()) // linhas "sem meta" excluídas no ano: empresa|conta|centro ('' = sugerida pelo Razão)
   const [contas, setContas] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [carregandoEmpresa, setCarregandoEmpresa] = useState(false)
@@ -141,12 +143,14 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     setErro(null)
     try {
       const [res, real] = await Promise.all([
-        Promise.all(empresaIds.map(id => Promise.all([apiService.getCtbOrcamentoLinhas(id, ano), apiService.getCtbPlanoContas(id)]))),
+        Promise.all(empresaIds.map(id => Promise.all([apiService.getCtbOrcamentoLinhas(id, ano), apiService.getCtbPlanoContas(id),
+          apiService.getCtbOrcamentoOcultas(id, ano).catch(() => [])]))),
         // realizado do ano anterior numa chamada só (função ctb_dre_dados_compacto) — em páginas de 1.000 estourava o tempo do banco
         apiService.getCtbDreDados(empresaIds, `${ano - 1}-01-01`, `${ano - 1}-12-01`, { soRealizado: true }).then(d => d.realizado),
       ])
       setLinhas(res.flatMap(r => r[0]))
       setContas(res.flatMap(r => r[1]))
+      setOcultas(new Set(res.flatMap(r => r[2]).map(o => o.empresa_id + '|' + o.conta_id + '|' + (o.centro_chave || ''))))
       setRealizadoAnt(real)
     } catch (err) {
       setErro(err.message || String(err))
@@ -229,7 +233,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
   // Linhas montadas com os cadastros + valores do ano por mês (+ real do ano anterior).
   const montadas = useMemo(() => {
     const usadas = new Set()
-    const lista = linhas.map(l => {
+    const todas = linhas.map(l => {
     const conta = l.conta_id ? contaPorId.get(l.conta_id) : null
     const centroId = l.cr_visual_id || conta?.cr_visual_id || null
     const valores = Array(12).fill(0)
@@ -245,7 +249,14 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       semMeta: !valores.some(v => v), // linha de outro ano, sem valor neste ano
     }
     // linha sem valor no ano fica se a conta teve real no ano anterior (aparece "sem meta" para digitar)
-    }).filter(l => (l.valores.some(v => v) || l.real.some(v => Math.abs(v) >= 1)) && centroLiberado(l.centroId))
+    })
+    // linha "sem meta" excluída (ctb_orcamento_ocultas) some, e a conta também não volta como sugestão do Razão
+    const contaOculta = new Set()
+    const ocultaLinha = (l) => {
+      if (l.valores.some(v => v) || !ocultas.has(l.empresa_id + '|' + l.conta_id + '|' + (l.centroId || ''))) return false
+      contaOculta.add(l.empresa_id + '|' + l.conta_id); return true
+    }
+    const lista = todas.filter(l => (l.valores.some(v => v) || l.real.some(v => Math.abs(v) >= 1)) && !ocultaLinha(l) && centroLiberado(l.centroId))
     // Contas que tiveram real no ano anterior e ainda não têm meta: UMA linha por conta (real de todos os centros somado),
     // SEM centro — o usuário escolhe o Centro de Resultado (02/12/2026: centro escolhido do zero, não vem do Razão).
     // A linha só é gravada no 1º valor salvo (linha sem valor não fica no banco).
@@ -258,7 +269,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     }
     for (const [k, r] of porConta) {
       // só sugere meta para conta com realizado de verdade (≥ R$ 1 em algum mês); sem realizado → botão Incluir Conta
-      if (contaComLinha.has(k) || !r.real.some(v => Math.abs(v) >= 1)) continue
+      if (contaComLinha.has(k) || contaOculta.has(k) || !r.real.some(v => Math.abs(v) >= 1) || ocultas.has(k + '|')) continue
       const id = 'novo:' + k
       const centroId = centroVirtual.get(id) || null
       lista.push({
@@ -268,7 +279,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       })
     }
     return lista
-  }, [linhas, contaPorId, drePorId, realPorChave, centroVirtual, centrosPermitidos]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [linhas, contaPorId, drePorId, realPorChave, centroVirtual, centrosPermitidos, ocultas]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const semCentro = montadas.filter(l => !l.virtual && !l.centroId)
   const semConta = montadas.filter(l => !l.virtual && !l.conta)
@@ -769,6 +780,54 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       {!l.conta && <span className="ml-1 text-[10px] font-bold text-red-600">(fora do Plano)</span>}
     </>
   )
+  // Excluir contas do orçamento (28/12/2026, ação própria "excluir" no Grupo de Acessos): marca uma ou mais linhas
+  // na coluna antes do Cód. Grupo DRE e clica em Excluir. Só com uma empresa e fora do Modo Edição.
+  // - linha com meta: apaga os meses do ano (empresa × conta × centro);
+  // - toda linha excluída fica marcada no ano (ctb_orcamento_ocultas) para não voltar como "sem meta" (real do ano
+  //   anterior). Volta a aparecer se a conta receber meta pelo Incluir Conta.
+  const [selecionadas, setSelecionadas] = useState(() => new Map()) // id da linha → linha
+  const [excluindo, setExcluindo] = useState(false)
+  useEffect(() => { setSelecionadas(new Map()) }, [empresaIds.join(','), ano, modoEdicao]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mostraSelecao = canExcluir && !variasEmpresas && !modoEdicao // coluna de seleção, antes do Cód. Grupo DRE
+  const podeSelecionar = (l) => !!l && !l.agregada && !!l.conta_id
+  const alternarSelecao = (l) => setSelecionadas(s => { const n = new Map(s); n.has(l.id) ? n.delete(l.id) : n.set(l.id, l); return n })
+  const caixaSelecao = (l) => mostraSelecao && podeSelecionar(l) && (
+    <input type="checkbox" checked={selecionadas.has(l.id)} onChange={() => alternarSelecao(l)} disabled={excluindo}
+      title={`Selecionar para excluir do orçamento de ${ano}`}
+      className="h-3.5 w-3.5 align-middle rounded border-slate-300 text-red-600 focus:ring-0 cursor-pointer" />
+  )
+  // contas visíveis na tabela que podem ser marcadas (caixa do cabeçalho = selecionar todas)
+  const selecionaveis = !mostraSelecao ? [] : (exibicao === 'lista' ? visiveis
+    : arvore.flatMap(r => r.tipo === 'linha' ? [r.linha] : r.tipo === 'conta' && r.linhaUnica ? [r.linhaUnica] : [])).filter(podeSelecionar)
+  const excluirSelecionadas = async () => {
+    const lista = [...selecionadas.values()]
+    if (!lista.length) return
+    const comMeta = lista.filter(l => !l.virtual && !l.semMeta).length
+    if (!await confirmar(`Excluir ${lista.length} conta(s) do orçamento de ${ano}?`
+      + (comMeta ? ` ${comMeta} delas têm meta: os valores dos 12 meses de ${ano} serão apagados.` : '')
+      + ` Elas deixam de aparecer nesta tela em ${ano}.`)) return
+    setExcluindo(true); setErro(null)
+    const feitas = []
+    try {
+      for (const l of lista) {
+        if (!l.virtual) await apiService.excluirCtbOrcamentoLinhaAno(l.id, ano)
+        const centroChave = l.virtual ? '' : (l.centroId || '')
+        await apiService.ocultarCtbOrcamentoLinha({ empresaId: l.empresa_id, contaId: l.conta_id, centroChave, ano }, userNome)
+        feitas.push({ l, chave: l.empresa_id + '|' + l.conta_id + '|' + centroChave })
+      }
+    } catch (err) {
+      setErro('Erro ao excluir: ' + (err.message || String(err)) + (feitas.length ? ` (${feitas.length} de ${lista.length} já excluída(s))` : ''))
+    } finally {
+      if (feitas.length) {
+        const ids = new Set(feitas.filter(f => !f.l.virtual).map(f => f.l.id))
+        setLinhas(ls => ls.map(x => ids.has(x.id) ? { ...x, ctb_orcamento_valores: [] } : x))
+        setOcultas(s => { const n = new Set(s); feitas.forEach(f => n.add(f.chave)); return n })
+        setSelecionadas(s => { const n = new Map(s); feitas.forEach(f => n.delete(f.l.id)); return n })
+        if (ids.size) onAlterou?.()
+      }
+      setExcluindo(false)
+    }
+  }
   const celulaCentro = (l) => l.agregada ? (
     l.centroId ? <span className="font-semibold text-violet-700">{visualPorId[l.centroId]?.descricao}</span> : <span className="text-amber-600 font-semibold">Sem centro</span>
   ) : l.centroId ? (
@@ -828,10 +887,12 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
       return <td key={i} className={`px-2 py-0.5 text-right whitespace-nowrap text-[10px] font-semibold ${v == null ? '' : v >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fmtVar(v)}</td>
     }
     const r = real || zeros()
+    // coluna de seleção para excluir (antes do Cód. Grupo DRE): só na linha de conta do orçamento
+    const lixeira = (rs) => mostraSelecao && <td rowSpan={rs} className="pl-2 pr-0 py-1 align-top text-center">{caixaSelecao(linha)}</td>
     // flag "Somente meta": só a linha da Meta (sem Real do ano anterior e sem Var. %)
     if (soMeta) return [
       <tr key={key + ':m'} className={`${classe} border-y border-slate-200`}>
-        {info(1)}
+        {lixeira(1)}{info(1)}
         <td className="px-2 py-1 whitespace-nowrap text-[10px] font-bold text-indigo-700">Meta {ano}</td>
         {pct ? valores.map((v, m) => <td key={m} className="p-2 text-right whitespace-nowrap font-semibold text-amber-700">{fmtPct(v)}</td>) : celulasValores(valores, linha)}
         {pct ? <td className="p-2 text-right whitespace-nowrap font-bold text-amber-700">{fmtPct(total)}</td> : celulaTotal(total, true)}
@@ -839,7 +900,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
     ]
     return [
       <tr key={key + ':r'} className={`${classe} border-t border-slate-200`}>
-        {info(3)}
+        {lixeira(3)}{info(3)}
         <td className="px-2 py-1 whitespace-nowrap text-[10px] font-semibold text-slate-400">Real {ano - 1}</td>
         {r.map((v, i) => celReal(v, i))}
         <td className="px-2 py-1 text-right whitespace-nowrap text-slate-400 font-semibold">{pct ? fmtPct(totalReal) : fmt(totalReal)}</td>
@@ -1054,6 +1115,13 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
               <Pencil className="h-3.5 w-3.5" /> Editar
             </button>
           ))}
+          {mostraSelecao && empresaId && (
+            <button type="button" onClick={excluirSelecionadas} disabled={excluindo || !selecionadas.size}
+              title={selecionadas.size ? `Excluir as contas selecionadas do orçamento de ${ano}` : 'Selecione as contas na primeira coluna da tabela'}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-red-600 hover:bg-red-700 text-white shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
+              {excluindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} Excluir{selecionadas.size ? ` (${selecionadas.size})` : ''}
+            </button>
+          )}
           <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
             <input type="checkbox" checked={exibicao === 'orcadas'} onChange={e => setExibicao(e.target.checked ? 'orcadas' : 'dre')}
               className="h-3.5 w-3.5 rounded border-slate-300 text-[#1a4d8f] focus:ring-0" />
@@ -1108,6 +1176,13 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
               <table className="w-full text-left border-collapse text-[11px]">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-400 text-[10px] font-semibold uppercase tracking-wider">
+                    {mostraSelecao && <th className="pl-2 pr-0 py-2 w-6 text-center">
+                      <input type="checkbox" disabled={excluindo || !selecionaveis.length}
+                        checked={selecionaveis.length > 0 && selecionaveis.every(l => selecionadas.has(l.id))}
+                        onChange={e => setSelecionadas(s => { const n = new Map(s); selecionaveis.forEach(l => e.target.checked ? n.set(l.id, l) : n.delete(l.id)); return n })}
+                        title="Selecionar todas as contas visíveis"
+                        className="h-3.5 w-3.5 align-middle rounded border-slate-300 text-red-600 focus:ring-0 cursor-pointer" />
+                    </th>}
                     {exibicao === 'lista' ? <>
                       <Th campo="dre">Cód. Grupo DRE</Th>
                       <Th campo="conta">Conta</Th>
@@ -1124,9 +1199,10 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {visiveis.length === 0 && exibicao !== 'dre' ? (
-                    <tr><td colSpan={17} className="p-6 text-center text-slate-400">Nenhum orçamento {montadas.length ? 'com esse filtro' : `para ${ano}`}.</td></tr>
+                    <tr><td colSpan={17 + (mostraSelecao ? 1 : 0)} className="p-6 text-center text-slate-400">Nenhum orçamento {montadas.length ? 'com esse filtro' : `para ${ano}`}.</td></tr>
                   ) : exibicao === 'lista' ? visiveis.map(l => (
                     <tr key={l.id} className="hover:bg-slate-50/70">
+                      {mostraSelecao && <td className="pl-2 pr-0 py-1 text-center">{caixaSelecao(l)}</td>}
                       <td className="p-2 whitespace-nowrap text-slate-500">{rotuloDre(l.dre)}</td>
                       <td className="p-2 whitespace-nowrap">{textoConta(l)}</td>
                       <td className="p-2 whitespace-nowrap">{celulaCentro(l)}</td>
@@ -1149,7 +1225,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                     if (r.tipo === 'dre') {
                       const d = r.dre
                       if (d.tipo === 'NA') return (
-                        <tr key={r.key}><td className="p-1.5 text-center font-mono text-slate-300">{d.codigo_grupo}</td><td className="p-1.5 text-slate-300 whitespace-nowrap" colSpan={16}>{d.descricao}</td></tr>
+                        <tr key={r.key}>{mostraSelecao && <td />}<td className="p-1.5 text-center font-mono text-slate-300">{d.codigo_grupo}</td><td className="p-1.5 text-slate-300 whitespace-nowrap" colSpan={16}>{d.descricao}</td></tr>
                       )
                       const pct = d.tipo === 'PCT'
                       const st = d.tipo === 'ST'
@@ -1186,6 +1262,7 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                     })
                     if (r.tipo === 'fora') return (
                       <tr key={r.key} className="bg-red-50/60">
+                        {mostraSelecao && <td />}
                         <td className="p-2" />
                         <td className="p-2 whitespace-nowrap font-bold text-red-700">
                           <button type="button" onClick={() => alternarConta('__fora')} className="inline-flex items-center gap-1.5">
@@ -1231,13 +1308,13 @@ export default function Orcamentos({ embutido = false, empresaIdsExt = null, ano
                   <tfoot className="sticky bottom-0">
                     {/* "Somente meta": o Total também mostra só a Meta */}
                     {!soMeta && <tr className="bg-slate-100 border-t border-slate-300 text-slate-500 font-semibold">
-                      <td className="p-2" colSpan={3} rowSpan={3}><span className="font-bold text-slate-800">Total</span></td>
+                      <td className="p-2" colSpan={3 + (mostraSelecao ? 1 : 0)} rowSpan={3}><span className="font-bold text-slate-800">Total</span></td>
                       <td className="px-2 py-1 text-[10px]">Real {ano - 1}</td>
                       {totaisReal.map((v, m) => <td key={m} className="px-2 py-1 text-right whitespace-nowrap" title={fmtCompleto(v)}>{fmt(v)}</td>)}
                       <td className="px-2 py-1 text-right whitespace-nowrap" title={fmtCompleto(totalGeralReal)}>{fmt(totalGeralReal)}</td>
                     </tr>}
                     <tr className={`bg-slate-100 font-bold text-slate-800 ${soMeta ? 'border-t border-slate-300' : ''}`}>
-                      {soMeta && <td className="p-2" colSpan={3}><span className="font-bold text-slate-800">Total</span></td>}
+                      {soMeta && <td className="p-2" colSpan={3 + (mostraSelecao ? 1 : 0)}><span className="font-bold text-slate-800">Total</span></td>}
                       <td className="px-2 py-1 text-[10px] text-indigo-700">Meta {ano}</td>
                       {totaisMes.map((v, m) => <td key={m} className={`p-2 text-right whitespace-nowrap ${v < 0 ? 'text-red-600' : ''}`} title={fmtCompleto(v)}>{fmt(v)}</td>)}
                       <td className={`p-2 text-right whitespace-nowrap ${totalGeral < 0 ? 'text-red-600' : ''}`} title={fmtCompleto(totalGeral)}>{fmt(totalGeral)}</td>

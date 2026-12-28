@@ -7403,6 +7403,32 @@ export const apiService = {
     if (error) throw error
     return { linhaId, jaExistia: !!existe }
   },
+  // Excluir conta do orçamento (28/12/2026): apaga os 12 meses do ano da linha; se a linha não tiver valor em
+  // nenhum outro ano, apaga a linha também (a mesma linha guarda os valores de todos os anos).
+  excluirCtbOrcamentoLinhaAno: async (linhaId, ano) => {
+    const { error } = await supabase.from('ctb_orcamento_valores').delete().eq('linha_id', linhaId)
+      .gte('competencia', `${ano}-01-01`).lte('competencia', `${ano}-12-31`)
+    if (error) throw error
+    const { count, error: e2 } = await supabase.from('ctb_orcamento_valores').select('id', { count: 'exact', head: true }).eq('linha_id', linhaId)
+    if (e2) throw e2
+    if (!count) {
+      const { error: e3 } = await supabase.from('ctb_orcamento_linhas').delete().eq('id', linhaId)
+      if (e3) throw e3
+    }
+    return { linhaApagada: !count }
+  },
+  // Linhas "sem meta" excluídas da tela (28/12/2026) — ctb_orcamento_ocultas, por empresa × conta × centro × ano.
+  getCtbOrcamentoOcultas: async (empresaId, ano) => {
+    const { data, error } = await supabase.from('ctb_orcamento_ocultas').select('empresa_id, conta_id, centro_chave').eq('empresa_id', empresaId).eq('ano', ano)
+    if (error) throw error
+    return data || []
+  },
+  ocultarCtbOrcamentoLinha: async ({ empresaId, contaId, centroChave, ano }, usuario) => {
+    const { error } = await supabase.from('ctb_orcamento_ocultas').upsert(
+      { empresa_id: empresaId, conta_id: contaId, centro_chave: centroChave || '', ano, excluido_por: usuario || null, excluido_em: new Date().toISOString() },
+      { onConflict: 'empresa_id,conta_id,centro_chave,ano' })
+    if (error) throw error
+  },
   definirCrVisualLinhaOrcamento: async (linhaId, crVisualId) => {
     const { error } = await supabase.from('ctb_orcamento_linhas').update({ cr_visual_id: crVisualId || null, atualizado_em: new Date().toISOString() }).eq('id', linhaId)
     if (error) throw error
