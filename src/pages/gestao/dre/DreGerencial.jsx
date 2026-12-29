@@ -82,7 +82,10 @@ export default function DreGerencial() {
     const grupo = (linkInicial.current.get('grupo') || '').toUpperCase()
     if (preSelecionou.current || !grupo) return
     const reGrupo = grupo === 'TRUCKS' ? /TRUCK|DAF/ : grupo === 'MOTOS' ? /MOTO|HONDA/ : null
-    const doGrupo = reGrupo ? empresas.filter(e => !e.empresa_visual && reGrupo.test(`${e.agrupamento_nome || ''} ${e.marca || ''} ${e.empresa_fantasia || ''}`.toUpperCase())) : []
+    // ?cidades=CAMPO GRANDE,DOURADOS (28/12/2026): só as lojas marcadas no seletor da Matriz de KPIs.
+    const cidades = (linkInicial.current.get('cidades') || '').toUpperCase().split(',').map(c => c.trim()).filter(Boolean)
+    const daCidade = (e) => !cidades.length || cidades.some(c => (e.empresa_fantasia || '').toUpperCase().includes(c))
+    const doGrupo = reGrupo ? empresas.filter(e => !e.empresa_visual && reGrupo.test(`${e.agrupamento_nome || ''} ${e.marca || ''} ${e.empresa_fantasia || ''}`.toUpperCase()) && daCidade(e)) : []
     if (!doGrupo.length) return
     preSelecionou.current = true
     setEmpresaIds(doGrupo.map(e => e.id))

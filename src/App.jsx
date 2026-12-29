@@ -107,6 +107,8 @@ import ApresentacaoPlayer from './pages/treinamentos/apresentacoes/ApresentacaoP
 import ControleFrota from './pages/frota/ControleFrota'
 import ControleArmazenamento from './pages/armazenamento/ControleArmazenamento'
 import ArmazenamentoManual from './pages/armazenamento/ArmazenamentoManual'
+import EntradaDocumentos from './pages/entrada-documentos/EntradaDocumentos'
+import EntradaDocumentosManual from './pages/entrada-documentos/EntradaDocumentosManual'
 import ManualDealernet from './pages/suporte/ManualDealernet'
 import ManualDattos from './pages/suporte/ManualDattos'
 import ManualSharepointAzure from './pages/suporte/ManualSharepointAzure'
@@ -370,6 +372,8 @@ export default function App() {
           { path: '/frota', element: <ControleFrota />, menuPath: 'frota' },
           { path: '/armazenamento-veiculos', element: <ControleArmazenamento />, menuPath: 'armazenamento-veiculos' },
           { path: '/armazenamento-veiculos/manual', element: <ArmazenamentoManual /> }, // manual livre (não entra no grupo de acesso)
+          { path: '/entrada-documentos', element: <EntradaDocumentos />, menuPath: 'entrada-documentos' },
+          { path: '/entrada-documentos/manual', element: <EntradaDocumentosManual /> }, // manual livre (não entra no grupo de acesso)
           { path: '/calculadoras/venda-servico', element: <CalcVendaServico />, menuPath: 'calculadoras/venda-servico' },
           { path: '/documentacoes', element: <Documentacoes />, menuPath: 'documentacoes' },
           { path: '/governanca/monitor-railway', element: <MonitorRailway />, menuPath: 'governanca/monitor-railway' },

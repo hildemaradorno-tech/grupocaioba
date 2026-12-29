@@ -2590,7 +2590,20 @@ router.post('/honda/sync/executar', requireConfig, wrap(async (req, res) => {
 
 // Responsáveis pelos quadros sem seletor de funcionário (22/12/2026): nome ao lado do cargo, nas Matrizes DAF e Honda.
 // Só cargos de gerente / chefe / líder / consultor de plano / agendamento / garantia / coordenador (23/12/2026), funcionários ativos — a tela escolhe quem vai em cada quadro (useResponsavelQuadro).
-router.get('/responsaveis', requireConfig, wrap(async (_req, res) => {
+router.get('/responsaveis', requireConfig, wrap(async (req, res) => {
+  // ?todos=1 (29/12/2026, aba Resultados): todos os funcionários ativos, sem filtro de cargo (lido em páginas).
+  if (req.query.todos) {
+    const todos = []
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await getSupabaseAdmin().from('dim_funcionarios')
+        .select('nome_funcionario, cargo_nome, empresa_nome, ativo, data_demissao').order('nome_funcionario').range(de, de + 999)
+      if (error) throw error
+      todos.push(...(data || []))
+      if (!data || data.length < 1000) break
+    }
+    return res.json(todos.filter(f => f.ativo !== false && !f.data_demissao && f.nome_funcionario)
+      .map(f => ({ nome: f.nome_funcionario, cargo: f.cargo_nome, empresa: f.empresa_nome })))
+  }
   const { data, error } = await getSupabaseAdmin().from('dim_funcionarios')
     .select('nome_funcionario, cargo_nome, empresa_nome, ativo, data_demissao')
     .or('cargo_nome.ilike.%supervisor%,cargo_nome.ilike.%gerente%,cargo_nome.ilike.%chefe%,cargo_nome.ilike.%lider%,cargo_nome.ilike.%líder%,cargo_nome.ilike.%plano%,cargo_nome.ilike.%agendamento%,cargo_nome.ilike.%garant%,cargo_nome.ilike.%coordenador%,cargo_nome.ilike.%consult%,cargo_nome.ilike.%mec%')

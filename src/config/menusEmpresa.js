@@ -18,6 +18,7 @@ export const MENUS_EMPRESA = [
   { chave: 'ferias',                    label: 'Férias',                                rotas: ['ferias'] },
   { chave: 'frota',                     label: 'Controle de Frota',                     rotas: ['frota'] },
   { chave: 'armazenamento-veiculos',    label: 'Armazenamento de Veículos Novos',       rotas: ['armazenamento-veiculos'] },
+  { chave: 'entrada-documentos',        label: 'Lançamento de Entrada de Documentos',   rotas: ['entrada-documentos'] },
   { chave: 'gestao',                    label: 'Contabilidade › Gestão (DRE e Orçamento)', rotas: ['gestao'] },
   { chave: 'truckpag',                  label: 'TruckPag',                              rotas: ['truckpag', 'bi/truckpag'] },
   { chave: 'pecas',                     label: 'Gestor de Peças — Trucks',              rotas: ['pecas'] },

@@ -21,7 +21,7 @@ function destinoSaude(id) {
   if (DESTINO_INT[id]) return { aba: 'integracoes', alvo: `integ-${DESTINO_INT[id]}` }
   if (id.startsWith('rot-aud')) return { aba: 'rotinas', alvo: 'rotina-auditoria' }
   if (id.startsWith('rot-kpi')) return { aba: 'rotinas', alvo: 'rotina-kpi-sync' }
-  const mapa = { 'rot-prod': 'produtividade', 'rot-aquec': 'aquecimento-kpi', 'rot-manifestacao': 'manifestacao', 'rot-projetos-tarefas': 'projetos-tarefas', 'rot-frota-licenciamento': 'frota-licenciamento', 'rot-armazenamento-alertas': 'armazenamento-alertas', 'rot-armazenamento-estoque': 'armazenamento-estoque' }
+  const mapa = { 'rot-prod': 'produtividade', 'rot-aquec': 'aquecimento-kpi', 'rot-manifestacao': 'manifestacao', 'rot-projetos-tarefas': 'projetos-tarefas', 'rot-frota-licenciamento': 'frota-licenciamento', 'rot-armazenamento-alertas': 'armazenamento-alertas', 'rot-armazenamento-estoque': 'armazenamento-estoque', 'rot-entrada-documentos-leitura': 'entrada-documentos-leitura', 'rot-entrada-documentos-robo': 'entrada-documentos-robo' }
   if (mapa[id]) return { aba: 'rotinas', alvo: `rotina-${mapa[id]}` }
   return { aba: id.startsWith('int-') ? 'integracoes' : 'rotinas', alvo: null }
 }
@@ -103,6 +103,29 @@ export async function getRotinas() {
     if (bt.nivel === 'critico') c.push({ id: `rot-${id}`, grupo: 'Rotinas', nivel: 'critico', titulo: `${nome}: ${bt.txt}` })
     else if (m?.ultimo_ok === false) c.push({ id: `rot-${id}`, grupo: 'Rotinas', nivel: 'atencao', titulo: `${nome}: última execução com erro`, detalhe: m.ultima_mensagem })
     else if (atrasada) c.push({ id: `rot-${id}`, grupo: 'Rotinas', nivel: 'atencao', titulo: `${nome}: não rodou hoje (horário ${horario})` })
+  }
+
+  // Lançamento de Entrada de Documentos (29/12/2026): leitura dos XMLs de hora em hora e envio ao robô a cada minuto
+  if (sb) {
+    const { data: cfgEnt } = await sb.from('ent_config').select('import_em, import_resultado, robos, robos_estado').eq('id', 1).maybeSingle()
+    if (cfgEnt) {
+      const onde = 'Controle de Processos › Lançamento de Entrada de Documentos'
+      const r = cfgEnt.import_resultado
+      const parada = cfgEnt.import_em && minDesde(cfgEnt.import_em) > 180
+      const btL = batida('entrada-documentos-leitura')
+      const nivelL = btL.nivel === 'critico' ? 'critico' : r?.ok === false || parada ? 'atencao' : btL.nivel
+      rotinas.push({ id: 'entrada-documentos-leitura', nome: 'Leitura dos XMLs de entrada (Pégasus)', onde, frequencia: 'de hora em hora', scheduler: btL, ativo: true,
+        ultima_execucao: cfgEnt.import_em, ultimo_ok: r?.ok ?? null, mensagem: r?.erro || null, nivel: nivelL })
+      if (r?.ok === false || parada) c.push({ id: 'rot-entrada-documentos-leitura', grupo: 'Rotinas', nivel: 'atencao', titulo: `Leitura dos XMLs de entrada: ${r?.ok === false ? 'última execução com erro' : 'sem rodar há mais de 3 horas'}`, detalhe: r?.erro || null })
+      const ligados = Object.entries(cfgEnt.robos || {}).filter(([, x]) => x.modo !== 'desligado').map(([s]) => s)
+      const falhas = ligados.filter(s => cfgEnt.robos_estado?.[s])
+      const mR = mem['entrada-documentos-robo']
+      const semChave = ligados.length > 0 && !process.env.ROBERTY_API_KEY
+      const detalhe = semChave ? 'Falta ROBERTY_API_KEY no backend.' : falhas.map(s => `${s}: ${cfgEnt.robos_estado[s].mensagem}`).join(' ') || (mR?.ultimo_ok === false ? mR.ultima_mensagem : null)
+      rotinas.push({ id: 'entrada-documentos-robo', nome: 'Envio das entradas ao robô (Robert Automation)', onde, frequencia: 'a cada minuto', scheduler: batida('entrada-documentos-robo'), ativo: ligados.length > 0,
+        ultima_execucao: mR?.ultima_execucao || null, ultimo_ok: mR?.ultimo_ok ?? null, mensagem: detalhe, nivel: !ligados.length ? 'info' : detalhe ? 'atencao' : 'ok' })
+      if (ligados.length && detalhe) c.push({ id: 'rot-entrada-documentos-robo', grupo: 'Rotinas', nivel: 'atencao', titulo: 'Entradas não estão chegando ao robô', detalhe })
+    }
   }
 
   // 4) Atualização da Matriz de KPIs (kpi_sync_execucoes)

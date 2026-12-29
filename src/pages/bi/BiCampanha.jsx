@@ -1,19 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Trophy, Calculator, BookOpen, BarChart2, Loader2, RefreshCw, Info as InfoIcon, Lock, Unlock, Plus, Trash2, Eraser, Copy, CopyPlus, Settings, FileText, X, ChevronDown, Banknote, Users, Pencil, Wrench, Link2, Unlink, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Download, ExternalLink, Trophy, Calculator, BookOpen, BarChart2, Loader2, RefreshCw, Info as InfoIcon, Lock, Unlock, Plus, Trash2, Eraser, Copy, CopyPlus, Settings, FileText, X, ChevronDown, Banknote, Users, Pencil, Wrench, Link2, Unlink, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Bloco3ServicosVisualizacao } from '../kpi/KpiBloco3Servicos'
 import { createPortal } from 'react-dom'
 import { apiService } from '../../services/api'
 import { fetchBloco3Servicos, fetchBloco3Pecas, fetchBloco3PosVenda, pedirQuadroCampanha } from '../../services/kpiService'
-import { useSincronizacaoKpi } from '../../hooks/useSincronizacaoKpi'
+import { useSincronizacaoKpi, useAtualizacaoDiaria } from '../../hooks/useSincronizacaoKpi'
+import { UltimaAtualizacao } from '../../components/kpi/DataSourceBadge'
 import { useAuth } from '../../context/AuthContext'
 import {
   CAMPANHA, UNIDADES_MOTOS, REGRAS_PADRAO, faixasDe, trimestreDoMes, atingimentoBlocoMatriz, montarSemanas, pesoSemana, pesoTotal, pctTxt,
   mesclarRegras, metasAprovadasDaUnidade, semanasMatrizDoMes, contribSemanaMatriz, somarQuadrosMatriz,
 } from '../../utils/campanhaPosVenda'
 import { confirmar } from '../../components/AvisoGlobal'
+import { buscaComCoringa } from '../../utils/buscaTexto'
 import BotaoInfo from '../../components/BotaoInfo'
-import { INFO_PAGAMENTO, INFO_RESULTADO } from './campanhaInfo'
-import { blocoAtingido, lerBlocosDaLoja } from './campanhaBlocos'
+import { INFO_PAGAMENTO, INFO_RESULTADO, INFO_RESULTADO_BLOCOS } from './campanhaInfo'
+import { baixarRelatorioPagamento } from './campanhaRelatorioPagamento'
+import { blocoAtingido, lerBlocosDaLoja, linksMatrizBlocos } from './campanhaBlocos'
 
 // BI da Campanha de Bônus do Pós-Venda.
 //   Regras   = em reconstrução (vazia). As regras vigentes continuam vindo de REGRAS_PADRAO e de
@@ -222,7 +225,7 @@ function aplicarVinculos(regras, unidade, linhasMes) {
     for (const [k, ids] of Object.entries(o.linhasForaVinculo || {})) {
       if ((ids || []).includes(unidade)) r = comValor(r, ['linhasRemovidas', unidade, k], true)
     }
-    // Funções com VALOR PRÓPRIO nesta empresa (engrenagem › "Usar valor próprio nesta função"):
+    // Funções com VALOR PRÓPRIO nesta empresa (engrenagem › "Usar valor próprio neste cargo"):
     // regras.linhasProprias = ['gmvi3il59', …] na linha da própria empresa. O resto do Bônus-alvo segue
     // a origem; essas funções ficam com meta, supermeta, cargos, quadro, nome e semanal/mensal daqui.
     for (const k of regras.linhasProprias || []) {
@@ -363,18 +366,18 @@ const lojasDaCampanha = (ids) => {
 
 const TODAS_EMPRESAS = 'TODAS'
 // Seletor Empresa do topo com o X de limpar dentro da caixa, antes da seta (também no Modelo por Categoria).
-// onLimpar: volta para todas as empresas; sem ele, o X não aparece.
-export function SeletorEmpresa({ value, onChange, onLimpar = null, children }) {
+// onLimpar: volta para todas as empresas; sem ele, o X não aparece. O seletor de Cargo usa o mesmo componente.
+export function SeletorEmpresa({ value, onChange, onLimpar = null, children, id = 'campanha-empresa', rotulo = 'Empresa', textoLimpar = 'Limpar: mostrar todas as empresas' }) {
   return (
     <div className="flex items-center gap-2">
-      <label htmlFor="campanha-empresa" className="text-xs text-slate-500 font-medium">Empresa:</label>
+      <label htmlFor={id} className="text-xs text-slate-500 font-medium">{rotulo}:</label>
       <div className="relative">
-        <select id="campanha-empresa" value={value} onChange={(e) => onChange(e.target.value)}
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
           className={`${SEL_TOPO} min-w-[18rem] appearance-none ${onLimpar ? 'pr-12' : 'pr-7'}`}>
           {children}
         </select>
         {onLimpar && (
-          <button type="button" onClick={onLimpar} title="Limpar: mostrar todas as empresas" aria-label="Limpar: mostrar todas as empresas"
+          <button type="button" onClick={onLimpar} title={textoLimpar} aria-label={textoLimpar}
             className="absolute right-6 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-red-600 hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400">
             <X className="h-3.5 w-3.5" />
           </button>
@@ -385,8 +388,99 @@ export function SeletorEmpresa({ value, onChange, onLimpar = null, children }) {
   )
 }
 
+// Aba Regras (os dois modelos): modelo, período e vigência do cadastro da campanha, só leitura.
+export function PeriodoVigencia({ cadastro }) {
+  const data = (d) => d.slice(0, 10).split('-').reverse().join('/')
+  const periodo = PERIODICIDADES.find((x) => x.v === (cadastro.periodo_apuracao || cadastro.periodo_pagamento))?.label
+  const itens = [
+    ['Modelo da campanha', cadastro.modelo === 'categoria' ? 'Modelo por Categoria' : 'Modelo por Peso'],
+    ['Período da campanha', periodo || '—'],
+    ['Vigência', cadastro.vigencia_fim ? `${data(cadastro.vigencia_inicio)} a ${data(cadastro.vigencia_fim)}` : `Desde ${data(cadastro.vigencia_inicio)}`],
+  ]
+  return (
+    <dl className={`${CARD} flex flex-wrap gap-x-10 gap-y-2 px-4 py-3`}>
+      {itens.map(([rotulo, valor]) => (
+        <div key={rotulo}>
+          <dt className="text-[11px] text-slate-500">{rotulo}</dt>
+          <dd className="text-sm font-semibold text-slate-900">{valor}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// Uma opção por nome: junta os cargos e as empresas de quem aparece mais de uma vez. pessoas = [{ nome, cargo, sigla }].
+export function opcoesFuncionarios(pessoas) {
+  const mapa = new Map()
+  for (const { nome, cargo, sigla } of pessoas) {
+    const id = normNome(nome)
+    const o = mapa.get(id) || mapa.set(id, { id, nome, cargos: new Set(), siglas: new Set() }).get(id)
+    if (cargo) o.cargos.add(cargo)
+    if (sigla) o.siglas.add(sigla)
+  }
+  return [...mapa.values()].map((o) => ({ id: o.id, nome: o.nome, detalhe: [[...o.siglas].join(', '), [...o.cargos].join(', ')].filter(Boolean).join(' · ') }))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+}
+
+// Seletor de Funcionário com campo de busca dentro da lista. value = nome normalizado ('' = todos).
+export function SeletorFuncionario({ value, onChange, opcoes }) {
+  const [aberto, setAberto] = useState(false)
+  const [busca, setBusca] = useState('')
+  const ref = useRef(null)
+  const botao = useRef(null)
+  useEffect(() => {
+    if (!aberto) { setBusca(''); return undefined }
+    const fora = (e) => { if (!ref.current?.contains(e.target)) setAberto(false) }
+    document.addEventListener('mousedown', fora)
+    return () => document.removeEventListener('mousedown', fora)
+  }, [aberto])
+  const escolhido = opcoes.find((o) => o.id === value)
+  const achados = opcoes.filter((o) => buscaComCoringa(o.nome, busca.trim()))
+  const fechar = () => { setAberto(false); botao.current?.focus() }
+  const escolher = (id) => { onChange(id); fechar() }
+  const item = (ativo) => `block w-full px-3 py-1.5 text-left text-[11px] hover:bg-slate-50 focus:outline-none focus-visible:bg-blue-50 ${ativo ? 'bg-blue-50 font-semibold text-blue-700' : 'text-slate-700'}`
+  return (
+    <div className="flex items-center gap-2">
+      <span id="campanha-funcionario" className="text-xs text-slate-500 font-medium">Funcionário:</span>
+      <div ref={ref} className="relative" onKeyDown={(e) => { if (e.key === 'Escape' && aberto) { e.stopPropagation(); fechar() } }}>
+        <button ref={botao} type="button" aria-haspopup="dialog" aria-expanded={aberto} aria-labelledby="campanha-funcionario campanha-funcionario-valor" onClick={() => setAberto((v) => !v)}
+          className={`${SEL_TOPO} w-[18rem] truncate text-left ${escolhido ? 'pr-12' : 'pr-7'}`}>
+          <span id="campanha-funcionario-valor">{escolhido?.nome || 'Todos os funcionários'}</span>
+        </button>
+        {escolhido && (
+          <button type="button" onClick={() => onChange('')} title="Limpar: mostrar todos os funcionários" aria-label="Limpar: mostrar todos os funcionários"
+            className="absolute right-6 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-red-600 hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+        {aberto && (
+          <div role="dialog" aria-label="Escolher funcionário" className="absolute left-0 top-full z-50 mt-1 flex max-h-80 w-[22rem] max-w-[90vw] flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-xl">
+            <div className="shrink-0 border-b border-slate-100 p-1.5">
+              {/* Enter escolhe quando a busca deixa um nome só. */}
+              <input type="search" autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar funcionário…" aria-label="Buscar funcionário"
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (achados.length === 1) escolher(achados[0].id) } }}
+                className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-[11px] focus:border-blue-400 focus:outline-none" />
+            </div>
+            <div className="overflow-y-auto py-1">
+              {!busca.trim() && <button type="button" aria-pressed={!escolhido} onClick={() => escolher('')} className={item(!escolhido)}>Todos os funcionários</button>}
+              {achados.map((o) => (
+                <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => escolher(o.id)} className={item(o.id === value)}>
+                  {o.nome}{o.detalhe && <span className="block text-[10px] font-normal text-slate-500">{o.detalhe}</span>}
+                </button>
+              ))}
+              {!achados.length && <p className="px-3 py-2 text-[11px] text-slate-500">Nenhum funcionário encontrado.</p>}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = null, empresaInicial = null, onVoltar }) {
-  const ctxCampanha = useMemo(() => ({ id: campanhaId, nome: cadastro.nome, unidades: cadastro.unidades, periodo: cadastro.periodo_pagamento || null }), [campanhaId, cadastro])
+  const ctxCampanha = useMemo(() => ({ id: campanhaId, nome: cadastro.nome, unidades: cadastro.unidades, periodo: cadastro.periodo_pagamento || null,
+    inicio: cadastro.vigencia_inicio?.slice(0, 7), fim: cadastro.vigencia_fim?.slice(0, 7) || null }), [campanhaId, cadastro])
   const periodoCampanha = cadastro.periodo_pagamento || null
   const { user, hasPermission, hasActionOrDefault } = useAuth()
   const abasVisiveis = ABAS_TELA.filter((a) => a.perms.some((p) => hasPermission(p)))
@@ -480,6 +574,7 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
   // "Atualizar números" = a mesma atualização da Matriz de KPIs (Matriz + Campanha, um processo só no
   // backend). Ao terminar — iniciada aqui, na Matriz ou por outra pessoa — relê os dados da tela.
   const sync = useSincronizacaoKpi((status) => { if (status !== 'ERRO') setRecarregar((n) => n + 1) })
+  useAtualizacaoDiaria(sync, user?.email) // 1ª abertura do dia atualiza sozinha, igual à Matriz
 
   // Regras vigentes da EMPRESA selecionada no mês (fato_campanha_regras, por empresa + mês + ano):
   // as do mês, senão as do último mês salvo da empresa, senão a regra geral, senão o padrão.
@@ -657,15 +752,19 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
   const chavesMatriz = ehTrucks ? [] : linhasBonus(regras, unidade, CAMPANHA.unidades)
     .filter((l) => cfgQuadroDaLinha(regras, unidade, l.k).quadro).map((l) => l.k)
   const faltamFech = chavesMatriz.filter((k) => !coletaFech[k]?.completo)
-  // Sub-abas da Apuração/Resultado (Gerentes / Equipe / Setores): só a aberta (e as já visitadas) busca
-  // na Matriz. Ao Fechar mês com sub-abas ainda não abertas, carrega todas e fecha quando terminar.
-  const [subAba, setSubAba] = useState('equipe')
-  // Busca por nome de funcionário: vale para Apuração, Resultado e Pagamento (ignora a sub-aba).
-  const [busca, setBusca] = useState('')
-  const [carregarTodas, setCarregarTodas] = useState(false)
+  // Cargo escolhido no Resultado e no Pagamento ('' = todos). A tela aberta informa os cargos da empresa (cargosTela);
+  // se o escolhido não existir nela, mostra todos.
+  const [cargo, setCargo] = useState('')
+  const [cargosTela, setCargosTela] = useState([]) // [{ setor, nomes }]
+  const cargoAtivo = cargosTela.some((g) => g.nomes.includes(cargo)) ? cargo : ''
+  // Funcionário escolhido no Resultado e no Pagamento ('' = todos). A tela aberta informa quem participa na empresa
+  // (pessoasTela); a lista segue também o Cargo. Se o escolhido não estiver nela, mostra todos.
+  const [funcionario, setFuncionario] = useState('')
+  const [pessoasTela, setPessoasTela] = useState([]) // [{ nome, cargo, sigla }]
+  const opcoesFunc = useMemo(() => opcoesFuncionarios(cargoAtivo ? pessoasTela.filter((p) => p.cargo === cargoAtivo) : pessoasTela), [pessoasTela, cargoAtivo])
+  const busca = opcoesFunc.some((o) => o.id === funcionario) ? funcionario : ''
   const [fecharPendente, setFecharPendente] = useState(false)
-  // Trocar empresa/ano/mês volta para a sub-aba Equipe (sempre abre nela).
-  useEffect(() => { setCarregarTodas(false); setFecharPendente(false); setSubAba('equipe') }, [ano, mes, unidade])
+  useEffect(() => { setFecharPendente(false) }, [ano, mes, unidade])
   const podeClicarFechar = !foto && funcionarios !== null && diario !== null && !fecharPendente
   const [fechando, setFechando] = useState(false)
   const [msgFech, setMsgFech] = useState(null)
@@ -682,7 +781,7 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
       try {
         blocosPagamento = { meses: mesesPag, ...await lerBlocosDaLoja({ ano, meses: mesesPag, empresaErp: u.empresaErp, forcar: true }) }
       } catch (err) {
-        setMsgFech(`Mês não fechado: ${err.message || err}. Tente novamente em alguns minutos.`)
+        setMsgFech(`Mês não marcado como conferido: ${err.message || err}. Tente novamente em alguns minutos.`)
         return
       } finally {
         setFechando(false)
@@ -691,7 +790,7 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
     const txtBloco = (v) => (v == null ? 'sem resultado na Matriz (não paga)' : `${pctTxt(v)} (${blocoAtingido(v) ? 'paga' : 'não paga'})`)
     const avisoBlocos = blocosPagamento
       ? `\n\nEste mês encerra o período de pagamento. Ficam congelados também:\nBloco 1 - Corporativo: ${txtBloco(blocosPagamento.b1)}\nBloco 2 - Departamental: ${txtBloco(blocosPagamento.b2)}` : ''
-    if (!await confirmar(`Fechar ${nomeMes}/${ano} de ${nomeEmpresaTela}?${avisoBlocos}\n\nOs valores da Apuração, do Resultado e do Pagamento deste mês ficam congelados como estão agora, e as Regras do mês ficam travadas. Só quem tem permissão pode reabrir.`)) return
+    if (!await confirmar(`Marcar ${nomeMes}/${ano} de ${nomeEmpresaTela} como conferido?${avisoBlocos}\n\nOs valores da Apuração, do Resultado e do Pagamento deste mês ficam congelados como estão agora, e as Regras do mês ficam travadas. Só quem tem permissão pode reabrir.`)) return
     setFechando(true)
     setMsgFech(null)
     try {
@@ -713,16 +812,42 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
       await apiService.fecharCampanhaMes(Number(ano), Number(mes), unidade, fotoNova, user?.email || null, campanhaId)
       setVersaoFech((n) => n + 1)
     } catch (err) {
-      setMsgFech(`Não foi possível fechar o mês: ${err.message || err}`)
+      setMsgFech(`Não foi possível marcar o mês como conferido: ${err.message || err}`)
     } finally {
       setFechando(false)
     }
   }
-  // Clique em Fechar mês: com tudo carregado fecha na hora; senão carrega as sub-abas que faltam e fecha
+  // Exportar relatório de pagamento (engrenagem do topo, em todas as abas): só com TODOS os meses da campanha conferidos
+  // na empresa escolhida (em "Todas as empresas", em todas). O clique leva à aba Pagamento, que calcula e baixa o Excel.
+  const podeExportar = abasVisiveis.some((a) => a.k === 'pagamento') && hasActionOrDefault('bi/campanha/pagamento', 'exportar')
+  const [exportarPendente, setExportarPendente] = useState(false)
+  const [msgExportar, setMsgExportar] = useState(null)
+  const fimExportar = useCallback((erro = null) => { setExportarPendente(false); setMsgExportar(erro) }, [])
+  useEffect(() => { setExportarPendente(false); setMsgExportar(null) }, [ano, mes, selecao])
+  useEffect(() => { if (aba !== 'pagamento') setExportarPendente(false) }, [aba])
+  const [conferidos, setConferidos] = useState(null) // null = verificando; { erro } | Set 'unidade|ano-mes'
+  useEffect(() => {
+    if (!podeExportar) return undefined
+    let vivo = true
+    setConferidos(null)
+    apiService.getCampanhaMesesFechados(campanhaId)
+      .then((l) => { if (vivo) setConferidos(new Set(l.map((x) => `${x.unidade}|${x.ano}-${String(x.mes).padStart(2, '0')}`))) })
+      .catch(() => { if (vivo) setConferidos({ erro: true }) })
+    return () => { vivo = false }
+  }, [podeExportar, campanhaId, versaoFech, recarregar])
+  const mesesCampanha = mesesDaCampanha(ctxCampanha, ano, mesesDoPeriodo(periodoCampanha || periodicidadeEfetiva, mes))
+  const faltaConferir = conferidos instanceof Set
+    ? (todas ? empresasVisiveis : empresasVisiveis.filter((x) => x.id === unidade))
+      .map((x) => ({ x, sem: mesesCampanha.filter((am) => !conferidos.has(`${x.id}|${am}`)) })).filter((f) => f.sem.length) : []
+  const motivoExportar = !empresasVisiveis.length ? 'Nenhuma empresa liberada.'
+    : conferidos === null ? 'Verificando os meses conferidos…'
+      : conferidos.erro ? 'Não foi possível verificar os meses conferidos.'
+        : faltaConferir.length ? `Falta marcar como conferido: ${faltaConferir.map(({ x, sem }) => `${todas ? `${siglaEmpresa[x.empresaId] || x.nome} ` : ''}${sem.map((am) => MESES[Number(am.slice(5)) - 1].label.slice(0, 3)).join(', ')}`).join('; ')}`
+          : null
+  // Clique em Conferido: com tudo carregado fecha na hora; senão espera as que faltam e fecha
   // assim que todas as funções responderem.
   const pedirFecharMes = () => {
     if (!faltamFech.length) { fecharMes(); return }
-    setCarregarTodas(true)
     setFecharPendente(true)
   }
   useEffect(() => {
@@ -755,19 +880,28 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
             </button>
             <Trophy className="h-5 w-5 text-blue-600" /> {cadastro.nome}
           </h1>
+          <p className="mt-1 text-xs text-slate-500">Modelo por Peso · Período da campanha: {PERIODICIDADES.find((x) => x.v === cadastro.periodo_pagamento)?.label.toLowerCase() || '—'}</p>
           {sync.mensagem && <p role="status" className="text-xs text-slate-600 mt-1">{sync.mensagem}</p>}
           {erroDados && <p className="text-xs text-red-600 mt-1">Não foi possível carregar os dados: {erroDados}</p>}
         </div>
         {/* Mesmo modelo do topo da Matriz de KPIs: botão só com o ícone + "Ano:" / "Mês:" ao lado. */}
-        <div className="flex items-center gap-3 shrink-0 min-h-8">
-          {/* Empresa (antes do Ano) — vale para todas as abas; só as liberadas no grupo de acesso.
-              Largura mínima para caber o nome inteiro (ex.: CAIOBÁ TRUCKS - CHAPADÃO). */}
-          {empresasVisiveis.length > 0 && (
-            <SeletorEmpresa value={todas ? TODAS_EMPRESAS : unidade} onChange={setUnidade} onLimpar={!todas && !unicaEmpresa ? () => setUnidade(TODAS_EMPRESAS) : null}>
-              {!unicaEmpresa && <option value={TODAS_EMPRESAS}>Todas as empresas</option>}
-              {empresasVisiveis.map((x) => <option key={x.id} value={x.id}>{nomeEmpresa[x.empresaId] || x.nome}</option>)}
-            </SeletorEmpresa>
-          )}
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          {/* Acima dos seletores: data e hora da última atualização + botão Atualizar números e engrenagem (todas as abas). */}
+          <div className="flex min-h-8 items-center gap-2">
+            <UltimaAtualizacao sync={sync} />
+            {/* Mesma atualização do botão da Matriz de KPIs (Matriz + Campanha). Travado em todas as telas
+                enquanto qualquer pessoa estiver atualizando. */}
+            {podeAtualizar && <button type="button" onClick={() => sync.iniciar(user?.email)} disabled={sync.executando}
+              title={sync.executando ? `Atualizando…${sync.porQuem ? ` (iniciada por ${sync.porQuem})` : ''} — aguarde terminar` : 'Atualizar números'}
+              aria-label={sync.executando ? 'Atualizando' : 'Atualizar números'}
+              className="inline-flex items-center justify-center rounded-md border border-blue-200 bg-blue-50 p-1.5 text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60">
+              <RefreshCw className={`h-4 w-4 ${sync.executando ? 'animate-spin' : ''}`} />
+            </button>}
+            {podeExportar && <MenuEngrenagem titulo="Ações da campanha" itens={[{ rotulo: 'Exportar relatório de pagamento', icone: Download,
+              onClick: () => { setMsgExportar(null); setAba('pagamento'); setExportarPendente(true) },
+              desabilitado: exportarPendente, bloqueado: !!motivoExportar, nota: exportarPendente ? 'Gerando o relatório…' : faltaConferir.length ? 'Há meses não conferidos' : motivoExportar, dica: motivoExportar || 'Baixar em Excel' }]} />}
+          </div>
+          <div className="flex items-center gap-3 shrink-0 min-h-8">
           <label className="flex items-center gap-2">
             <span className="text-xs text-slate-500 font-medium">Ano:</span>
             <select className={SEL_TOPO} value={ano} disabled={ANOS.length === 1} title={ANOS.length === 1 ? 'Ano da vigência da campanha' : undefined} onChange={(e) => trocarAno(e.target.value)}>
@@ -780,6 +914,7 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
               {mesesDaVigencia.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
           </label>
+          </div>
         </div>
       </div>
 
@@ -795,32 +930,53 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
             <Icon className="h-3.5 w-3.5" /> {label}
           </button>
         ))}
-        {/* Direita da linha das abas: Atualizar números (só na aba Apuração) e, na aba Regras, o
+        {/* Direita da linha das abas: Fechar mês (Resultado) e, na aba Regras, o
             Salvar e a engrenagem (colocados no slot via portal). */}
         <div className="ml-auto flex items-center gap-2 pb-1.5">
-          {/* Mesma atualização do botão da Matriz de KPIs (Matriz + Campanha). Travado em todas as telas
-              enquanto qualquer pessoa estiver atualizando. */}
-          {aba === 'resultado' && podeAtualizar && <button type="button" onClick={() => sync.iniciar(user?.email)} disabled={sync.executando}
-            title={sync.executando ? `Atualizando…${sync.porQuem ? ` (iniciada por ${sync.porQuem})` : ''} — aguarde terminar` : 'Atualizar números'}
-            aria-label={sync.executando ? 'Atualizando' : 'Atualizar números'}
-            className="inline-flex items-center justify-center rounded-md border border-blue-200 bg-blue-50 p-1.5 text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60">
-            <RefreshCw className={`h-4 w-4 ${sync.executando ? 'animate-spin' : ''}`} />
-          </button>}
           {/* Fechar mês (Apuração/Resultado): congela os valores desta empresa no mês. Só habilita com
               todas as funções carregadas (sem erro), para não congelar "—" por falta de resposta. */}
+          {todas && empresasVisiveis.length > 0 && podeFechar && aba === 'resultado' && (
+            <button type="button" disabled title="Escolha uma empresa para marcar o mês como conferido"
+              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 opacity-50">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Conferido
+            </button>
+          )}
           {!!unidade && !foto && podeFechar && aba === 'resultado' && (
             <button type="button" onClick={pedirFecharMes} disabled={!podeClicarFechar || fechando}
-              title={fecharPendente ? `Carregando todas as funções para fechar (faltam: ${faltamFech.length})`
-                : podeClicarFechar ? `Fechar ${nomeMes}/${ano} desta empresa (congela os valores)` : 'Aguarde carregar os dados para fechar'}
+              title={fecharPendente ? `Carregando todos os cargos para marcar como conferido (faltam: ${faltamFech.length})`
+                : podeClicarFechar ? `Marcar ${nomeMes}/${ano} desta empresa como conferido (congela os valores)` : 'Aguarde carregar os dados'}
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-              {fechando || fecharPendente ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
-              {fecharPendente ? `Carregando todas as funções (faltam ${faltamFech.length})…` : 'Fechar mês'}
+              {fechando || fecharPendente ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+              {fecharPendente ? `Carregando todos os cargos (faltam ${faltamFech.length})…` : 'Conferido'}
             </button>
           )}
           <div ref={setSlotAcoes} className="flex items-center gap-2" />
         </div>
       </div>
 
+      {/* Filtros abaixo das abas: Empresa (todas as abas) e, no Resultado e no Pagamento, Cargo e Funcionário. */}
+      {empresasVisiveis.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Empresa — vale para todas as abas; só as liberadas no grupo de acesso.
+              Largura mínima para caber o nome inteiro (ex.: CAIOBÁ TRUCKS - CHAPADÃO). */}
+          <SeletorEmpresa value={todas ? TODAS_EMPRESAS : unidade} onChange={setUnidade} onLimpar={!todas && !unicaEmpresa ? () => setUnidade(TODAS_EMPRESAS) : null}>
+            {!unicaEmpresa && <option value={TODAS_EMPRESAS}>Todas as empresas</option>}
+            {empresasVisiveis.map((x) => <option key={x.id} value={x.id}>{nomeEmpresa[x.empresaId] || x.nome}</option>)}
+          </SeletorEmpresa>
+          {(!!unidade || todas) && ['resultado', 'pagamento'].includes(aba) && <>
+            <SeletorEmpresa id="campanha-cargo" rotulo="Cargo" textoLimpar="Limpar: mostrar todos os cargos" value={cargoAtivo} onChange={setCargo} onLimpar={cargoAtivo ? () => setCargo('') : null}>
+              <option value="">Todos os cargos</option>
+              {cargosTela.map((g) => (
+                <optgroup key={g.setor} label={g.setor}>
+                  {g.nomes.map((n) => <option key={n} value={n}>{n}</option>)}
+                </optgroup>
+              ))}
+            </SeletorEmpresa>
+            <SeletorFuncionario value={busca} onChange={setFuncionario} opcoes={opcoesFunc} />
+          </>}
+        </div>
+      )}
+      {aba === 'regras' && empresasVisiveis.length > 0 && <PeriodoVigencia cadastro={cadastro} />}
       {motosDaCampanha.length > 0 && (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
           ⚠️ <b>{motosDaCampanha.map((x) => nomeEmpresa[x.empresaId] || x.nome).join(', ')}</b> {motosDaCampanha.length > 1 ? 'participam' : 'participa'} desta campanha, mas as regras e a apuração da Caiobá Motos ainda não estão disponíveis.
@@ -836,12 +992,13 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
           onSalvar={(destino, dados, m) => apiService.salvarCampanhaRegras(Number(ano), m, destino, dados, user?.email || null, campanhaId)} campanha={campanha} semCalendario={semCalendario} nomeMes={nomeMes} ano={ano} mes={mes} lojas={empresasVisiveis} nomeEmpresa={nomeEmpresa} siglaEmpresa={siglaEmpresa} cargosLista={cargosLista} />
       )}
       {msgFech && <p className="text-xs text-red-600">{msgFech}</p>}
+      {msgExportar && <p role="alert" className="text-xs text-red-600">{msgExportar}</p>}
       {!!empresasVisiveis.length && !!unidade && foto && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-300 bg-slate-100 px-4 py-3">
           <p className="text-xs text-slate-700 flex items-center gap-2">
             <Lock className="h-4 w-4 text-slate-600 shrink-0" />
             <span>
-              <b>{nomeMes}/{ano} fechado</b> — valores congelados em {dataHora(fechamento.fechado_em)}{fechamento.fechado_por ? ` por ${fechamento.fechado_por}` : ''}.
+              <b>{nomeMes}/{ano} conferido</b> — valores congelados em {dataHora(fechamento.fechado_em)}{fechamento.fechado_por ? ` por ${fechamento.fechado_por}` : ''}.
             </span>
           </p>
           {podeReabrir && (
@@ -862,38 +1019,30 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
           regras={regras} onSalvar={salvarRegras} origemRegras={origemRegras}
           nomeEmpresa={unidade === 'TRUCKS' ? 'CAIOBÁ TRUCKS' : (nomeEmpresa[u.empresaId] || u.nome)} />
       )}
-      {!!empresasVisiveis.length && (!!unidade || todas) && ['resultado', 'pagamento'].includes(aba) && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full max-w-xs">
-            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar funcionário…"
-              aria-label="Buscar funcionário"
-              className="w-full text-xs pl-2.5 pr-2 py-1.5 border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" />
-          </div>
-        </div>
+      {/* Todas as empresas: o Resultado é uma tabela só, com todas as lojas juntas em cada cargo. */}
+      {todas && !!empresasVisiveis.length && aba === 'resultado' && (
+        <ResultadoTodas key={`${ano}-${mes}-${recarregar}`} modo={visao} ano={ano} mes={mes} lojas={empresasVisiveis} nomeEmpresa={nomeEmpresa} siglaEmpresa={siglaEmpresa}
+          semanas={semanas} funcionarios={funcionarios} erroFunc={erroFunc} versaoDados={recarregar} cargo={cargo} onCargos={setCargosTela} onPessoas={setPessoasTela} busca={busca} />
       )}
-      {todas && ['resultado', 'pagamento'].includes(aba) && empresasVisiveis.map((x) => (
-        <section key={x.id} className="space-y-3">
-          <h2 className="text-sm font-bold text-slate-900 border-l-4 border-blue-600 pl-2">{nomeEmpresa[x.empresaId] || x.nome}</h2>
-          {aba === 'pagamento' ? (
-            <PagamentoDaLoja key={`${ano}-${mes}-${recarregar}`} ano={ano} mes={mes} unidade={x.id} funcionarios={funcionarios} erroFunc={erroFunc}
-              calendarios={calendarios} versaoDados={recarregar} subAba={subAba} onSubAba={setSubAba} busca={busca} />
-          ) : (
-            <MesPagamento key={`${ano}-${mes}-${recarregar}`} modo={visao} ano={ano} mes={Number(mes)} unidade={x.id} funcionarios={funcionarios} erroFunc={erroFunc}
-              calendarios={calendarios} versaoDados={recarregar} subAba={subAba} onSubAba={setSubAba} busca={busca} />
-          )}
-        </section>
-      ))}
+      {todas && !!empresasVisiveis.length && aba === 'pagamento' && (
+        <PagamentoTodas exportarPendente={exportarPendente} onFimExportar={fimExportar} key={`${ano}-${mes}-${recarregar}`} ano={ano} mes={mes} lojas={empresasVisiveis} nomeEmpresa={nomeEmpresa} siglaEmpresa={siglaEmpresa}
+          funcionarios={funcionarios} erroFunc={erroFunc} calendarios={calendarios} versaoDados={recarregar} cargo={cargo} onCargos={setCargosTela} onPessoas={setPessoasTela} busca={busca} />
+      )}
       {!!empresasVisiveis.length && !!unidade && aba === 'pagamento' && (
-        <AbaPagamento ano={ano} mes={mes} unidade={unidade} periodicidade={periodicidadeEfetiva} funcionarios={funcionarios} erroFunc={erroFunc}
+        <AbaPagamento exportarPendente={exportarPendente} onFimExportar={fimExportar} nomeUnica={nomeEmpresaTela} ano={ano} mes={mes} lojas={[{ id: unidade, regras }]} periodicidade={periodicidadeEfetiva} funcionarios={funcionarios} erroFunc={erroFunc}
           calendarios={calendarios} versaoDados={recarregar} versaoFech={versaoFech}
-          regras={regras} subAba={subAba} onSubAba={setSubAba} busca={busca} />
+          cargo={cargo} onCargos={setCargosTela} onPessoas={setPessoasTela} busca={busca} />
       )}
       {/* Resultado: tabela única — contribuição, faixa e (com a permissão do Bônus) o bônus de cada semana e do mês. */}
+      {!!empresasVisiveis.length && !!unidade && !ehTrucks && aba === 'resultado' && (
+        <QuadroBlocos ano={ano} mes={mes} comBonus={visao === 'completo'} versaoDados={recarregar} versaoFech={versaoFech}
+          lojas={[{ id: unidade, periodicidade: periodicidadeEfetiva, nome: nomeEmpresaTela }]} />
+      )}
       {!!empresasVisiveis.length && !!unidade && aba === 'resultado' && (
         <AbaApuracao modo={visao} campanha={campanha} regras={regrasCalc} unidade={unidade} ehTrucks={ehTrucks} diario={diarioTela} consultores={consultores} mecanicos={mecanicos} chefes={chefes} gerentes={gerentes}
           gerentesGerais={gerentesGerais} metasPorUnidade={metasPorUnidade}
           blocosMatriz={blocosMatriz} ano={ano} mes={mes} foto={foto} registrarFech={registrarFech}
-          subAba={subAba} onSubAba={setSubAba} carregarTodas={carregarTodas} busca={busca}
+          cargo={cargo} onCargos={setCargosTela} onPessoas={setPessoasTela} busca={busca}
           metasUnidade={metasUnidade} funcionarios={funcionarios} erroFunc={erroFunc} versaoDados={recarregar} grupos={grupos} semCalculo={semCalculo} />
       )}
     </div>
@@ -906,38 +1055,20 @@ export default function BiCampanha({ cadastro, campanhaId = null, abaInicial = n
 // Uma coluna por semana do mês (mesmas semanas da Matriz de KPIs) com a contribuição da semana e,
 // no fim, o Total = soma das contribuições das semanas.
 // ======================================================================================
-// Sub-abas da Apuração/Resultado, pelo quadro do Bloco 3 de cada função: GERENTE/COORDENADOR/SUPERVISÃO…
-// = Gerentes; o resto (consultores, mecânicos, vendedores, sem quadro) = Equipe. Funções de quadro de setor
-// (SETOR…, Garantias) vão pelo nome do cargo: liderança → Gerentes; os demais → Equipe.
-// Equipe primeiro (é a que abre sempre); Gerentes depois.
-const SUB_ABAS_APURACAO = [{ k: 'equipe', label: 'Equipe' }, { k: 'gerentes', label: 'Gerentes' }]
-// Barra das sub-abas — mesmo modelo das sub-abas do Bloco 3 - Serviços da Matriz de KPIs: ativa em azul
-// cheio, as outras em azul-claro, linha azul embaixo.
-function BarraSubAbas({ abas, ativa, contagem, onEscolher }) {
-  return (
-    <div className="flex gap-1.5 border-b-2 border-blue-600 px-3 pt-3">
-      {abas.map((s) => (
-        <button key={s.k} type="button" aria-pressed={s.k === ativa} onClick={() => onEscolher?.(s.k)}
-          className={`px-5 py-2 text-[11px] font-semibold rounded-t-md transition-colors ${
-            s.k === ativa ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'}`}>
-          {s.label} <span className={`font-normal ${s.k === ativa ? 'text-blue-100' : 'text-blue-500'}`}>({contagem[s.k].length})</span>
-        </button>
-      ))}
-    </div>
-  )
-}
+// Resultado e Pagamento: uma lista só (28/12/2026, pedido do usuário; antes eram as abas Equipe e Gerentes), com os
+// cargos agrupados por setor e os Gerentes no final. É gerente quem tem quadro do Bloco 3 de GERENTE/COORDENADOR/
+// SUPERVISÃO…; funções de quadro de setor (SETOR…, Garantias) ou sem quadro vão pelo nome do cargo.
 const LIDERANCA = /^(GERENTE|COORDENADOR|SUPERVIS|CHEFE|LIDER|ENCARREGAD)/
-function subAbaDaFuncao(cfg, nomeFuncao) {
+function ehGerencia(cfg, nomeFuncao) {
   const q = normNome(cfg.quadro || '')
   // Quadro de setor ou sem quadro: pelo nome do cargo (ex.: Gerente de Processos e Qualidade → Gerentes).
   if (!q || cfg.garantias || q.startsWith('SETOR')) {
-    return normNome(nomeFuncao || '').split(/[\s/]+/).some((p) => LIDERANCA.test(p)) ? 'gerentes' : 'equipe'
+    return normNome(nomeFuncao || '').split(/[\s/]+/).some((p) => LIDERANCA.test(p))
   }
-  if (LIDERANCA.test(q)) return 'gerentes'
-  return 'equipe'
+  return LIDERANCA.test(q)
 }
 
-// Dentro da sub-aba Equipe, as funções vêm agrupadas por setor (linha de título por setor). O setor sai
+// As funções que não são de gerência vêm agrupadas por setor (linha de título por setor). O setor sai
 // do quadro do Bloco 3 da função; sem quadro (ou quadro genérico), do nome do cargo.
 const SETORES_EQUIPE = ['Consultores', 'Mecânica', 'Funilaria/Pintura', 'Garantia', 'Peças', 'Equipe de Apoio', 'Outros']
 // Equipe de Apoio: Recepcionista de Serviços, Agendamento e Programação / Apontamento (pelo nome da
@@ -972,68 +1103,196 @@ function LinhaSetor({ setor, colSpan }) {
     </tbody>
   )
 }
-// Organização comum de Apuração, Resultado e Pagamento: sub-aba (Gerentes / Equipe) e, na Equipe, setor.
-// itens = [{ chave, nome, cfg }]; devolve { porSubAba: { gerentes: [...], equipe: [...] } }.
-function organizarFuncoes(itens) {
-  const porSubAba = Object.fromEntries(SUB_ABAS_APURACAO.map((s) => [s.k, []]))
-  for (const it of itens) porSubAba[subAbaDaFuncao(it.cfg, it.nome)].push(it)
-  return porSubAba
+// Ordem da tela no Resultado e no Pagamento: [{ setor, itens }], na ordem de SETORES_EQUIPE e Gerentes por último.
+// itens = [{ nome, cfg }].
+const gruposPorSetor = (itens) => [
+  ...SETORES_EQUIPE.map((setor) => ({ setor, itens: itens.filter((it) => !ehGerencia(it.cfg, it.nome) && setorDaFuncao(it.cfg, it.nome) === setor) })),
+  { setor: 'Gerentes', itens: itens.filter((it) => ehGerencia(it.cfg, it.nome)) },
+].filter((g) => g.itens.length)
+// Informa os cargos da tela ao seletor de Cargo e devolve o escolhido, se existir nela ('' = todos).
+function useCargoEscolhido(grupos, cargo, onCargos) {
+  const lista = grupos.map((g) => ({ setor: g.setor, nomes: g.itens.map((it) => it.nome) }))
+  const chave = JSON.stringify(lista)
+  useEffect(() => { onCargos?.(JSON.parse(chave)) }, [chave, onCargos])
+  return lista.some((g) => g.nomes.includes(cargo)) ? cargo : ''
 }
-// Itens da Equipe agrupados por setor, na ordem de SETORES_EQUIPE: [{ setor, itens }].
-const gruposPorSetor = (itens) => SETORES_EQUIPE
-  .map((setor) => ({ setor, itens: itens.filter((it) => setorDaFuncao(it.cfg, it.nome) === setor) }))
-  .filter((g) => g.itens.length)
+
+// Informa ao seletor de Funcionário quem está na tela: [{ nome, cargo, sigla }].
+function usePessoasDaTela(lista, onPessoas) {
+  const chave = JSON.stringify(lista)
+  useEffect(() => { onPessoas?.(JSON.parse(chave)) }, [chave, onPessoas])
+}
+
+// Pessoas de uma função do Bônus-alvo = cargos agrupados na linha dela (participantes de montarParticipantes).
+const pessoasDaFuncao = (l, { consultores, mecanicos, chefes, gerentes, grupos = [], semCalculo = {} }) => (
+  { consultor: consultores, mecanico: mecanicos, chefe: chefes, gerente: gerentes }[l.k]
+  || (l.grupo ? grupos.find((g) => g.k === l.k)?.pessoas : semCalculo[l.k]) || SEM_PESSOAS)
+const SEM_PESSOAS = [] // referência fixa
+// Junta a mesma função (pelo nome) de várias lojas: [{ chave, nome, cfg, partes: [função de cada loja] }].
+const juntarPorCargo = (funcoes) => [...new Set(funcoes.map((l) => l.nome))].map((nome) => {
+  const partes = funcoes.filter((l) => l.nome === nome)
+  return { chave: nome, nome, cfg: partes[0].cfg, partes }
+})
+// Largura mínima da tabela: com 3 colunas por semana (Resultado completo), abaixo dela aparece a barra de
+// rolagem horizontal em vez de as colunas espremerem (nome ~12rem + ~17rem por semana + ~18rem dos totais).
+const larguraMinTabela = (modo, nSemanas) => (modo === 'completo' ? `${12 + nSemanas * 17 + 18}rem` : '56rem')
+
+// Resultado de "Todas as empresas" (28/12/2026, pedido do usuário): UMA tabela para todas as lojas. Um título por cargo, com as pessoas de todas as lojas embaixo e a sigla da loja ao
+// lado do nome; cada pessoa é calculada com as regras (ou a foto do mês fechado) da própria loja.
+function ResultadoTodas({ ano, mes, modo, lojas, nomeEmpresa, siglaEmpresa, semanas, funcionarios, erroFunc, versaoDados, cargo: cargoP = '', onCargos, onPessoas = null, busca = '' }) {
+  const { id: campanhaId, unidades: participantesIds, periodo } = useContext(CampanhaCtx)
+  const buscaNorm = normNome(busca)
+  const ids = lojas.map((x) => x.id).join(',')
+  const [lidas, setLidas] = useState(null) // null = carregando; { [loja]: { regras, foto } | { erro } }
+  useEffect(() => {
+    let vivo = true
+    setLidas(null)
+    // Falha em uma loja vira aviso dela; as outras aparecem normalmente (nunca com as regras padrão do sistema).
+    Promise.all(ids.split(',').map((id) => Promise.all([
+      carregarRegrasEfetivas(Number(ano), Number(mes), id, campanhaId, true, periodo),
+      apiService.getCampanhaFechamento(Number(ano), Number(mes), id, campanhaId),
+    ]).then(([efetivas, fech]) => {
+      const foto = fech?.status === 'fechado' ? fech.dados : null
+      return [id, { foto, regras: foto?.regras ? mesclarRegras(REGRAS_PADRAO, foto.regras) : efetivas.regras }]
+    }).catch((err) => [id, { erro: err.message || String(err) }])))
+      .then((pares) => { if (vivo) setLidas(Object.fromEntries(pares)) })
+    return () => { vivo = false }
+  }, [ano, mes, ids, campanhaId, periodo, versaoDados])
+
+  // Tudo o que cada loja precisa para desenhar suas funções (referências estáveis: não busca de novo na Matriz).
+  const dados = useMemo(() => ids.split(',').filter((id) => lidas?.[id]?.regras).map((id) => {
+    const { regras, foto } = lidas[id]
+    const loja = CAMPANHA.unidades.find((x) => x.id === id)
+    return {
+      id, regras, foto,
+      campanha: { ...CAMPANHA, unidades: lojasDaCampanha(participantesIds), semanas: foto?.semanas || semanas },
+      participantes: foto?.participantes || montarParticipantes(funcionarios, loja, regras, id),
+      blocosMatriz: foto?.blocosMatriz || { q: trimestreDoMes(mes), pesos: regras.pesosBlocos },
+      funcoes: linhasBonus(regras, id, CAMPANHA.unidades).map((l) => ({ ...l, unidade: id, cfg: cfgQuadroDaLinha(regras, id, l.k) })),
+    }
+  }), [ids, lidas, semanas, funcionarios, participantesIds, mes])
+  // Um item por cargo (nome da função), com a função de cada loja dentro, na ordem das lojas.
+  const grupos = useMemo(() => gruposPorSetor(juntarPorCargo(dados.flatMap((d) => d.funcoes))), [dados])
+  const cargo = useCargoEscolhido(grupos, cargoP, lidas ? onCargos : null)
+  const siglaDe = (id) => { const loja = CAMPANHA.unidades.find((x) => x.id === id); return siglaEmpresa[loja?.empresaId] || loja?.nome || '' }
+  usePessoasDaTela(dados.flatMap((d) => d.funcoes.flatMap((l) => pessoasDaFuncao(l, d.participantes).map((p) => ({ nome: p.nome, cargo: l.nome, sigla: siglaDe(d.id) })))), lidas ? onPessoas : null)
+  // Separado de `dados`: digitar na busca não pode recriar as pessoas (cada função buscaria de novo na Matriz).
+  const ctxs = useMemo(() => Object.fromEntries(dados.map(({ id, regras, foto }) => {
+    const loja = CAMPANHA.unidades.find((x) => x.id === id)
+    return [id, { faixas: faixasDe(regras, id) || [], regras, unidade: id, modo, ano, mes, onColeta: null, foto, registrarFech: null, busca: buscaNorm, cargo,
+      loja: { sigla: siglaEmpresa[loja.empresaId] || loja.nome, nome: nomeEmpresa[loja.empresaId] || loja.nome, fechado: !!foto } }]
+  })), [dados, modo, ano, mes, buscaNorm, cargo, siglaEmpresa, nomeEmpresa])
+
+  if (!lidas) return <CarregandoLoja />
+  const comErro = lojas.filter((x) => lidas[x.id]?.erro)
+  const semFuncao = dados.filter((d) => !d.funcoes.length)
+  const nomeDe = (id) => nomeEmpresa[CAMPANHA.unidades.find((x) => x.id === id)?.empresaId] || id
+  const semanasTela = dados[0]?.campanha.semanas || semanas
+  const pesos = [...new Set(dados.map((d) => d.blocosMatriz.pesos?.individual || 0))]
+  const nCols = semanasTela.length * colsPorSemana(modo) + colsFixas(modo)
+  const renderFuncoes = (lista) => lista.flatMap(({ nome, partes }) => {
+    const bate = ({ pessoas }) => pessoas.some((p) => !buscaNorm || normNome(p.nome) === buscaNorm)
+    // Todas as lojas com gente no cargo ficam montadas; busca e seletor de Cargo só escondem (não buscam de novo).
+    const todasLojas = partes.map((l) => {
+      const d = dados.find((x) => x.id === l.unidade)
+      return { l, d, pessoas: pessoasDaFuncao(l, d.participantes), carregando: !d.foto && funcionarios === null }
+    }).filter(({ pessoas }) => pessoas.length)
+    const comPessoas = todasLojas.filter(bate)
+    const aparece = (!cargo || nome === cargo) && (comPessoas.length > 0 || !buscaNorm)
+    const doTitulo = comPessoas.length ? comPessoas : partes.map((l) => ({ l, d: dados.find((x) => x.id === l.unidade), pessoas: [] }))
+    const cor = CORES_FUNCAO[partes[0].k] || '#64748b'
+    const opcao = ({ l, d }) => ({ unidade: l.unidade, sigla: ctxs[l.unidade].loja.sigla, chaveBonus: l.k, regras: d.regras,
+      faixas: ctxs[l.unidade].faixas, pesoB3: d.blocosMatriz.pesos?.individual || 0 })
+    const comBloco3 = comPessoas.filter(({ l }) => l.cfg.bloco === 'servicos' && l.cfg.quadro)
+    return [
+      aparece && <tbody key={`cargo-${nome}`}>
+        <FaixasCtx.Provider value={ctxs[doTitulo[0].l.unidade]}>
+          <LinhaSecao titulo={nome} cor={cor} colSpan={nCols}>
+            {comBloco3.length > 0 && <LinkBloco3 opcoes={comBloco3.map((x) => ({ unidade: x.l.unidade, sigla: ctxs[x.l.unidade].loja.sigla,
+              matrizB3: `Bloco 3 - Serviços › ${x.l.cfg.quadro}`, pessoas: x.pessoas.map((p) => p.nome) }))} />}
+            <LinkRegraFuncao titulo={nome} opcoes={doTitulo.map(opcao)} />
+          </LinhaSecao>
+        </FaixasCtx.Provider>
+        {!comPessoas.length && (
+          <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500">
+            {funcionarios === null ? 'Carregando…' : 'Nenhuma pessoa “1 - Trabalhando” ou “9 - Férias” nos cargos vinculados.'}
+          </td></tr>
+        )}
+      </tbody>,
+      ...todasLojas.map(({ l, d, pessoas, carregando }) => (
+        <FaixasCtx.Provider key={`${l.unidade}-${l.k}`} value={ctxs[l.unidade]}>
+          {!l.cfg.quadro ? <SecaoSemCalculo titulo={nome} pessoas={pessoas} campanha={d.campanha} /> : (
+            <BlocoMatriz titulo={nome} chaveBonus={l.k} cor={cor} pessoas={pessoas} cfg={l.cfg} campanha={d.campanha}
+              blocosMatriz={d.blocosMatriz} ano={ano} mes={mes} versaoDados={versaoDados} carregandoFunc={carregando} />
+          )}
+        </FaixasCtx.Provider>
+      )),
+    ]
+  })
+  return (
+    <div className="space-y-3">
+      {erroFunc && <p className="text-xs text-red-600">Não foi possível carregar os funcionários: {erroFunc}</p>}
+      {comErro.map((x) => <p key={x.id} className="text-xs text-red-600">Não foi possível carregar {nomeDe(x.id)}: {lidas[x.id].erro}</p>)}
+      {semFuncao.length > 0 && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+          Nenhum cargo no Bônus-alvo de <b>{semFuncao.map((d) => nomeDe(d.id)).join(', ')}</b>. Cadastre os cargos na aba Regras.
+        </p>
+      )}
+      {dados.length > 0 && (
+        <QuadroBlocos ano={ano} mes={mes} comBonus={modo === 'completo'} versaoDados={versaoDados}
+          lojas={dados.map((d) => ({ id: d.id, periodicidade: periodicidadeDe(d.regras), nome: ctxs[d.id].loja.nome }))} />
+      )}
+      {grupos.length > 0 && (
+        <div className={CARD}>
+          <div className="overflow-x-auto">
+            <table className="w-full table-fixed text-xs border-collapse" style={{ minWidth: larguraMinTabela(modo, semanasTela.length) }}>
+              <CabecalhoTabela modo={modo} semanas={semanasTela} pesoB3={pesos.length === 1 ? pesos[0] : null} />
+              {grupos.flatMap(({ setor, itens }) => [
+                !buscaNorm && (!cargo || itens.some((it) => it.nome === cargo)) && <LinhaSetor key={`setor-${setor}`} setor={setor} colSpan={nCols} />,
+                ...renderFuncoes(itens)])}
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function AbaApuracao({ campanha, regras, unidade, ehTrucks, diario, consultores, mecanicos, chefes, gerentes, metasUnidade, funcionarios, erroFunc,
   gerentesGerais, metasPorUnidade, blocosMatriz, ano, mes, modo = 'apuracao', versaoDados = 0, onColeta = null, grupos = [], semCalculo = {},
-  foto = null, registrarFech = null, subAba = null, onSubAba = null, carregarTodas = false, busca = '' }) {
+  foto = null, registrarFech = null, cargo: cargoP = '', onCargos = null, onPessoas = null, busca = '' }) {
   // Mês fechado (foto): ninguém espera funcionários — as pessoas vêm da foto.
   const comum = { campanha, regras, unidade, diario, blocosMatriz, ano, mes, versaoDados, carregandoFunc: !foto && funcionarios === null }
   // foto: valores congelados do mês fechado; registrarFech: cada função informa seus valores carregados (para Fechar mês).
   // Extrato do funcionário (clique no nome): { p, titulo, pesoB3, chaveBonus, faixas, campanha } ou null.
   // Busca só filtra o que aparece (no modo coleta do Pagamento não vale: lá tudo é calculado).
   const buscaNorm = modo === 'coleta' ? '' : normNome(busca)
-  const ctx = useMemo(() => ({ faixas: faixasDe(regras, unidade) || [], regras, unidade, modo, ano, mes, onColeta, foto, registrarFech, busca: buscaNorm }),
-    [regras, unidade, modo, ano, mes, onColeta, foto, registrarFech, buscaNorm])
-  const pesoB3 = blocosMatriz.pesos?.individual || 0
-  // Funções = linhas do Bônus-alvo (aba Regras), na mesma ordem. Cada uma vira uma seção da tabela.
+  // Funções = linhas do Bônus-alvo (aba Regras). Cada uma vira uma seção da tabela, agrupadas por setor.
   const funcoes = linhasBonus(regras, unidade, CAMPANHA.unidades)
+  const setores = ehTrucks ? [] : gruposPorSetor(funcoes.map((l) => ({ ...l, cfg: cfgQuadroDaLinha(regras, unidade, l.k) })))
+  const cargoTela = useCargoEscolhido(setores, cargoP, onCargos)
+  const cargo = modo === 'coleta' ? '' : cargoTela
+  usePessoasDaTela(modo === 'coleta' || ehTrucks ? [] : funcoes.flatMap((l) => pessoasDaFuncao(l, { consultores, mecanicos, chefes, gerentes, grupos, semCalculo }).map((p) => ({ nome: p.nome, cargo: l.nome }))), onPessoas)
+  const ctx = useMemo(() => ({ faixas: faixasDe(regras, unidade) || [], regras, unidade, modo, ano, mes, onColeta, foto, registrarFech, busca: buscaNorm, cargo }),
+    [regras, unidade, modo, ano, mes, onColeta, foto, registrarFech, buscaNorm, cargo])
+  const pesoB3 = blocosMatriz.pesos?.individual || 0
   const renderFuncoes = (lista) => lista.map((l) => {
       // Pessoas da função = cargos agrupados na linha do Bônus-alvo.
-      const pessoas = { consultor: consultores, mecanico: mecanicos, chefe: chefes, gerente: gerentes }[l.k]
-        || (l.grupo ? (grupos.find((g) => g.k === l.k)?.pessoas || []) : (semCalculo[l.k] || []))
+      const pessoas = pessoasDaFuncao(l, { consultores, mecanicos, chefes, gerentes, grupos, semCalculo })
       // Valores = quadro do Bloco 3 escolhido na janela de Cargos (individual ou total). Sem quadro → "—".
       const cfg = cfgQuadroDaLinha(regras, unidade, l.k)
       if (!cfg.quadro) return <SecaoSemCalculo key={l.k} titulo={l.nome} pessoas={pessoas} campanha={campanha} />
       return <BlocoMatriz key={l.k} {...comum} titulo={l.nome} chaveBonus={l.k} cor={CORES_FUNCAO[l.k] || '#64748b'} pessoas={pessoas} cfg={cfg} />
     })
 
-  // Funções separadas por sub-aba (só as que têm função aparecem).
-  const porSubAba = useMemo(
-    () => organizarFuncoes(ehTrucks ? [] : funcoes.map((l) => ({ ...l, cfg: cfgQuadroDaLinha(regras, unidade, l.k) }))),
-    [funcoes, regras, unidade, ehTrucks])
-  const subAbasComFuncao = SUB_ABAS_APURACAO.filter((s) => porSubAba[s.k].length)
-  const ativa = subAbasComFuncao.find((s) => s.k === subAba)?.k || subAbasComFuncao[0]?.k
-  // Sub-abas já abertas continuam montadas (escondidas): não buscam de novo ao voltar e seguem
-  // valendo para o Fechar mês. carregarTodas (Fechar mês) monta as que faltam.
-  const [visitadas, setVisitadas] = useState(() => new Set())
-  useEffect(() => { if (ativa) setVisitadas((v) => (v.has(ativa) ? v : new Set(v).add(ativa))) }, [ativa])
-
-  // Equipe: um título por setor (largura da tabela) e as funções do setor embaixo, na ordem do Bônus-alvo.
   const nColsTabela = campanha.semanas.length * colsPorSemana(modo) + colsFixas(modo)
-  // Com busca, sem os títulos de setor (ficariam vazios); a ordem por setor continua.
-  const buscaAtiva = !!buscaNorm
-  const renderPorSetor = (lista) => gruposPorSetor(lista.map((l) => ({ ...l, cfg: cfgQuadroDaLinha(regras, unidade, l.k) })))
-    .flatMap(({ setor, itens }) => [...(buscaAtiva ? [] : [<LinhaSetor key={`setor-${setor}`} setor={setor} colSpan={nColsTabela} />]), ...renderFuncoes(itens)])
 
   if (modo === 'coleta') {
     return <FaixasCtx.Provider value={ctx}>{ehTrucks ? (funcoes.length ? <BlocoGerenteGeral key="gg" {...comum} gerentesGerais={gerentesGerais} metasPorUnidade={metasPorUnidade} /> : null) : renderFuncoes(funcoes)}</FaixasCtx.Provider>
   }
-  // Largura mínima da tabela: com 3 colunas por semana (Resultado completo), abaixo dela aparece a barra de
-  // rolagem horizontal em vez de as colunas espremerem (nome ~12rem + ~17rem por semana + ~18rem dos totais).
-  const larguraMin = modo === 'completo' ? `${12 + campanha.semanas.length * 17 + 18}rem` : '56rem'
-  const tabela = (filhos, k = 'unica', oculta = false) => (
-    <div key={k} className={`overflow-x-auto ${oculta ? 'hidden' : ''}`}>
+  const larguraMin = larguraMinTabela(modo, campanha.semanas.length)
+  const tabela = (filhos) => (
+    <div className="overflow-x-auto">
       {/* Cabeçalho único e uma seção (tbody) por função do Bônus-alvo. */}
       <table className="w-full table-fixed text-xs border-collapse" style={{ minWidth: larguraMin }}>
         <CabecalhoTabela modo={modo} semanas={campanha.semanas} pesoB3={pesoB3} />
@@ -1046,19 +1305,16 @@ function AbaApuracao({ campanha, regras, unidade, ehTrucks, diario, consultores,
     <div className="space-y-3">
       {erroFunc && <p className="text-xs text-red-600">Não foi possível carregar os funcionários: {erroFunc}</p>}
       {!funcoes.length ? (
-        <p className={`${CARD} p-6 text-sm text-slate-600`}>Nenhuma função no Bônus-alvo desta empresa. Cadastre as funções na aba Regras.</p>
+        <p className={`${CARD} p-6 text-sm text-slate-600`}>Nenhum cargo no Bônus-alvo desta empresa. Cadastre os cargos na aba Regras.</p>
       ) : ehTrucks ? (
         <div className={CARD}>{tabela(<BlocoGerenteGeral key="gg" {...comum} gerentesGerais={gerentesGerais} metasPorUnidade={metasPorUnidade} />)}</div>
       ) : (
         <div className={CARD}>
-          {/* Com busca, valem todas as sub-abas (a pessoa pode estar em qualquer uma). */}
-          {!buscaAtiva && <BarraSubAbas abas={subAbasComFuncao} ativa={ativa} contagem={porSubAba} onEscolher={onSubAba} />}
-          {/* Com busca: uma tabela só (um cabeçalho) com as funções de todas as sub-abas. */}
-          {buscaAtiva
-            ? tabela(subAbasComFuncao.flatMap((s) => (s.k === 'equipe' ? renderPorSetor(porSubAba[s.k]) : renderFuncoes(porSubAba[s.k]))), 'busca')
-            : subAbasComFuncao
-              .filter((s) => s.k === ativa || visitadas.has(s.k) || carregarTodas)
-              .map((s) => tabela(s.k === 'equipe' ? renderPorSetor(porSubAba[s.k]) : renderFuncoes(porSubAba[s.k]), s.k, s.k !== ativa))}
+          {/* Um título por setor e as funções dele embaixo, na ordem do Bônus-alvo. Com busca, sem os títulos de setor
+              (ficariam vazios). */}
+          {tabela(setores.flatMap(({ setor, itens }) => [
+            !buscaNorm && (!cargo || itens.some((it) => it.nome === cargo)) && <LinhaSetor key={`setor-${setor}`} setor={setor} colSpan={nColsTabela} />,
+            ...renderFuncoes(itens)]))}
         </div>
       )}
     </div>
@@ -1095,40 +1351,39 @@ function useBlocosDoPeriodo({ ano, meses, unidade, campanhaId, versaoDados, vers
       .catch((err) => { if (vivo) setEstado({ carregando: false, erro: err.message || String(err) }) })
     return () => { vivo = false }
   }, [ano, chaveMeses, unidade, campanhaId, versaoDados, versaoFech, tentativa])
-  return { ...estado, tentar: () => setTentativa((n) => n + 1) }
+  return useMemo(() => ({ ...estado, tentar: () => setTentativa((n) => n + 1) }), [estado])
 }
 
 export const PERIODICIDADES = [
   { v: 'semanal', label: 'Semanal' },
+  { v: 'quinzenal', label: 'Quinzenal' },
   { v: 'mensal', label: 'Mensal' },
   { v: 'bimestral', label: 'Bimestral' },
   { v: 'trimestral', label: 'Trimestral' },
+  { v: 'quadrimestral', label: 'Quadrimestral' },
+  { v: 'semestral', label: 'Semestral' },
+  { v: 'anual', label: 'Anual' },
 ]
+// Quantos meses tem cada período (semanal, quinzenal e mensal: o próprio mês).
+const MESES_POR_PERIODO = { bimestral: 2, trimestral: 3, quadrimestral: 4, semestral: 6, anual: 12 }
 const periodicidadeDe = (regras) => regras?.regrasChave?.periodicidadePagamento || 'mensal'
 
 // 1º mês do trimestre / bimestre (calendário fixo) que contém o mês m (1–12).
 const inicioTrimestre = (m) => m - ((m - 1) % 3)
 const inicioBimestre = (m) => m - ((m - 1) % 2)
 
-// 1º mês do período (semanal e mensal: o próprio mês).
-export const inicioDoPeriodo = (periodo, m) => (periodo === 'trimestral' ? inicioTrimestre(m) : periodo === 'bimestral' ? inicioBimestre(m) : m)
+// 1º mês do período, no calendário fixo (semanal, quinzenal e mensal: o próprio mês).
+export const inicioDoPeriodo = (periodo, m) => m - ((m - 1) % (MESES_POR_PERIODO[periodo] || 1))
 
 // Meses (1–12) do período de pagamento que contém o mês escolhido (calendário fixo).
 export function mesesDoPeriodo(periodicidade, mes) {
   const m = Number(mes)
-  if (periodicidade === 'bimestral') { const ini = m - ((m - 1) % 2); return [ini, ini + 1] }
-  if (periodicidade === 'trimestral') { const ini = m - ((m - 1) % 3); return [ini, ini + 1, ini + 2] }
-  return [m]
+  return Array.from({ length: MESES_POR_PERIODO[periodicidade] || 1 }, (_, i) => inicioDoPeriodo(periodicidade, m) + i)
 }
 
 // Um mês do período de pagamento, calculado por inteiro (dados, regras e pessoas daquele mês) sem
 // desenhar nada: usa a mesma Apuração em modo "coleta", que devolve o bônus de cada pessoa.
-// Com outro modo (aba Resultado de "Todas as empresas"), desenha a tabela da loja; aí uma falha de leitura
-// vira aviso na tela, para não mostrar valores calculados com as regras padrão do sistema.
-function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, versaoDados, onColeta, onSemRegras,
-  modo = 'coleta', subAba = null, onSubAba = null, busca = '' }) {
-  const visivel = modo !== 'coleta'
-  const [erro, setErro] = useState(null)
+function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, versaoDados, onColeta, onSemRegras }) {
   const { id: campanhaId, unidades: participantesIds, periodo: periodoCampanha } = useContext(CampanhaCtx)
   const [diario, setDiario] = useState(null)
   const [metasAprovadas, setMetasAprovadas] = useState(null)
@@ -1136,15 +1391,13 @@ function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, 
   const [foto, setFoto] = useState(null) // mês fechado: valores congelados
   useEffect(() => {
     let vivo = true
-    const seFalhar = (err) => { if (visivel) throw err; return null }
-    setErro(null)
     setDiario(null)
     setRegras(null)
     Promise.all([
       apiService.getCampanhaDiario(Number(ano), mes),
       apiService.getCampanhaMetasAprovadas(Number(ano), mes),
-      carregarRegrasEfetivas(Number(ano), mes, unidade, campanhaId, visivel, periodoCampanha).catch(seFalhar), // com os quadros vinculados
-      apiService.getCampanhaFechamento(Number(ano), mes, unidade, campanhaId).catch(seFalhar),
+      carregarRegrasEfetivas(Number(ano), mes, unidade, campanhaId, false, periodoCampanha).catch(() => null), // com os quadros vinculados
+      apiService.getCampanhaFechamento(Number(ano), mes, unidade, campanhaId).catch(() => null),
     ])
       .then(([linhas, aprovadas, efetivas, fech]) => {
         if (!vivo) return
@@ -1155,13 +1408,12 @@ function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, 
         setMetasAprovadas(aprovadas)
         setDiario(f?.diario || linhas)
       })
-      .catch((err) => {
+      .catch(() => {
         if (!vivo) return
-        if (visivel) { setErro(err.message || String(err)); return }
         setFoto(null); setRegras(REGRAS_PADRAO); setMetasAprovadas(null); setDiario([])
       })
     return () => { vivo = false }
-  }, [ano, mes, unidade, versaoDados, campanhaId, visivel, periodoCampanha])
+  }, [ano, mes, unidade, versaoDados, campanhaId, periodoCampanha])
 
   const { semanas } = useMemo(() => montarSemanas(Number(ano), mes, calendarios, CAMPANHA), [ano, mes, calendarios])
   const semanasMes = foto?.semanas || semanas
@@ -1179,18 +1431,14 @@ function MesPagamento({ ano, mes, unidade, funcionarios, erroFunc, calendarios, 
   const blocosMatrizVivo = useMemo(() => ({ q: trimestreDoMes(String(mes).padStart(2, '0')), pesos: r.pesosBlocos }), [mes, r.pesosBlocos])
   const coleta = useCallback((titulo, dados) => onColeta?.(mes, titulo, dados), [mes, onColeta])
 
-  if (erro) return <p className="text-xs text-red-600">Não foi possível carregar esta empresa: {erro}</p>
-  if (!regras) return visivel ? <CarregandoLoja /> : null
+  if (!regras) return null
   return (
-    <>
-    {visivel && foto && <p className="text-xs text-slate-600 flex items-center gap-1.5"><Lock className="h-3.5 w-3.5" /> Mês fechado: valores congelados.</p>}
-    <AbaApuracao modo={modo} onColeta={visivel ? null : coleta} subAba={subAba} onSubAba={onSubAba} busca={busca} campanha={campanha} regras={regras} unidade={unidade} ehTrucks={unidade === 'TRUCKS'}
+    <AbaApuracao modo="coleta" onColeta={coleta} campanha={campanha} regras={regras} unidade={unidade} ehTrucks={unidade === 'TRUCKS'}
       diario={diario} consultores={consultores} mecanicos={mecanicos} chefes={chefes} gerentes={gerentes}
       gerentesGerais={foto?.gerentesGerais || gerentesGeraisVivo} metasPorUnidade={foto?.metasPorUnidade || metasPorUnidadeVivo}
       blocosMatriz={foto?.blocosMatriz || blocosMatrizVivo} foto={foto}
       ano={ano} mes={String(mes).padStart(2, '0')} metasUnidade={metasUnidade} funcionarios={funcionarios} erroFunc={erroFunc}
       versaoDados={versaoDados} grupos={grupos} semCalculo={semCalculo} />
-    </>
   )
 }
 
@@ -1198,152 +1446,309 @@ const CarregandoLoja = () => (
   <div className={`${CARD} p-6 text-xs text-slate-500 flex items-center gap-2`}><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</div>
 )
 
-// Pagamento de uma loja em "Todas as empresas": carrega as regras dela e usa a mesma tela do Pagamento.
-function PagamentoDaLoja({ ano, mes, unidade, ...resto }) {
-  const { id: campanhaId, periodo: periodoCampanha } = useContext(CampanhaCtx)
-  const [regras, setRegras] = useState(null)
-  const [erro, setErro] = useState(null)
+// Pagamento de "Todas as empresas" (28/12/2026, pedido do usuário): uma tabela só com todas as lojas, como no
+// Resultado. Aqui só carrega as regras de cada loja; o cálculo e a tela são os mesmos de uma empresa.
+function PagamentoTodas({ ano, mes, lojas, nomeEmpresa, siglaEmpresa, exportarPendente = false, onFimExportar = null, ...resto }) {
+  const { id: campanhaId, periodo } = useContext(CampanhaCtx)
+  const ids = lojas.map((x) => x.id).join(',')
+  const [lidas, setLidas] = useState(null) // null = carregando; { [loja]: { regras } | { erro } }
   useEffect(() => {
     let vivo = true
-    setRegras(null)
-    setErro(null)
-    carregarRegrasEfetivas(Number(ano), Number(mes), unidade, campanhaId, true, periodoCampanha)
-      .then((r) => { if (vivo) setRegras(r.regras) })
-      .catch((err) => { if (vivo) setErro(err.message || String(err)) })
+    setLidas(null)
+    Promise.all(ids.split(',').map((id) => carregarRegrasEfetivas(Number(ano), Number(mes), id, campanhaId, true, periodo)
+      .then((x) => [id, { regras: x.regras }]).catch((err) => [id, { erro: err.message || String(err) }])))
+      .then((pares) => { if (vivo) setLidas(Object.fromEntries(pares)) })
     return () => { vivo = false }
-  }, [ano, mes, unidade, campanhaId, periodoCampanha])
-  if (erro) return <p className="text-xs text-red-600">Não foi possível carregar esta empresa: {erro}</p>
-  if (!regras) return <CarregandoLoja />
-  return <AbaPagamento {...resto} ano={ano} mes={mes} unidade={unidade} regras={regras} periodicidade={periodicidadeDe(regras)} />
+  }, [ano, mes, ids, campanhaId, periodo])
+  // Relatório nunca sai faltando uma empresa que não carregou.
+  const comErro = !!lidas && lojas.some((x) => lidas[x.id]?.erro)
+  useEffect(() => {
+    if (exportarPendente && comErro) onFimExportar?.('Relatório não exportado: uma das empresas não foi carregada. Tente novamente em alguns minutos.')
+  }, [exportarPendente, comErro, onFimExportar])
+  if (!lidas) return <CarregandoLoja />
+  const prontas = lojas.filter((x) => lidas[x.id]?.regras).map((x) => ({ id: x.id, regras: lidas[x.id].regras,
+    rotulo: { sigla: siglaEmpresa[x.empresaId] || x.nome, nome: nomeEmpresa[x.empresaId] || x.nome } }))
+  // O período é do cadastro (um só). Campanha antiga sem ele: uma tabela para cada período diferente das regras.
+  const periodos = [...new Set(prontas.map((x) => periodicidadeDe(x.regras)))]
+  return (
+    <div className="space-y-5">
+      {lojas.filter((x) => lidas[x.id]?.erro).map((x) => (
+        <p key={x.id} className="text-xs text-red-600">Não foi possível carregar {nomeEmpresa[x.empresaId] || x.nome}: {lidas[x.id].erro}</p>
+      ))}
+      {periodos.map((per) => <AbaPagamento key={per} {...resto} exportarPendente={exportarPendente && !comErro} onFimExportar={onFimExportar} ano={ano} mes={mes} periodicidade={per} lojas={prontas.filter((x) => periodicidadeDe(x.regras) === per)} />)}
+    </div>
+  )
 }
 
-function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc, calendarios, versaoDados, versaoFech = 0,
-  regras = null, subAba = null, onSubAba = null, busca = '' }) {
-  const buscaNorm = normNome(busca)
-  const meses = mesesDoPeriodo(periodicidade, mes)
+// Cálculo (invisível) do período de pagamento de UMA loja; entrega à AbaPagamento { coleta, semRegras, blocos }.
+//   coleta[mes][função] = { cor, semanas, linhas } | null (carregando)
+//   semRegras[mes] = sem regras salvas: o mês não paga (senão entrariam os valores do padrão do sistema)
+function CalculoPagamentoLoja({ ano, meses, unidade, funcionarios, erroFunc, calendarios, versaoDados, versaoFech, onEstado }) {
   const chaveMeses = meses.join(',')
-  // coleta[mes][tituloDoBloco] = { cor, semanas, linhas } | null (carregando)
+  const { id: campanhaId } = useContext(CampanhaCtx)
   const [coleta, setColeta] = useState({})
-  useEffect(() => { setColeta({}) }, [ano, chaveMeses, unidade, versaoDados, versaoFech])
+  const [semRegras, setSemRegras] = useState({})
+  useEffect(() => { setColeta({}); setSemRegras({}) }, [ano, chaveMeses, versaoDados, versaoFech])
   const onColeta = useCallback((m, titulo, dados) => {
     setColeta((c) => ({ ...c, [m]: { ...(c[m] || {}), [titulo]: dados } }))
   }, [])
-  // Meses do período SEM regras salvas para a empresa: não pagam nada (senão entrariam os valores
-  // do padrão do sistema, que ninguém configurou).
-  const [semRegras, setSemRegras] = useState({})
-  useEffect(() => { setSemRegras({}) }, [ano, chaveMeses, unidade, versaoDados, versaoFech])
   const onSemRegras = useCallback((m, sem) => setSemRegras((x) => ({ ...x, [m]: sem })), [])
-  const mesesSemRegras = meses.filter((m) => semRegras[m])
-  const { id: campanhaId } = useContext(CampanhaCtx)
   const blocos = useBlocosDoPeriodo({ ano, meses, unidade, campanhaId, versaoDados, versaoFech })
-  const blocosOk = !blocos.carregando && !blocos.erro
+  useEffect(() => { onEstado(unidade, { coleta, semRegras, blocos }) }, [onEstado, unidade, coleta, semRegras, blocos])
+  return meses.map((m) => (
+    <MesPagamento key={`${ano}-${m}-${versaoDados}-${versaoFech}`} ano={ano} mes={m} unidade={unidade} funcionarios={funcionarios} erroFunc={erroFunc}
+      calendarios={calendarios} versaoDados={versaoDados} onColeta={onColeta} onSemRegras={onSemRegras} />
+  ))
+}
+
+// Meses ('2026-10') da vigência da campanha; sem data final, os do período de pagamento da tela.
+export function mesesDaCampanha({ inicio, fim }, ano, mesesPeriodo) {
+  if (!inicio || !fim) return mesesPeriodo.map((m) => `${ano}-${String(m).padStart(2, '0')}`)
+  const lista = []
+  for (let [a, m] = inicio.split('-').map(Number); `${a}-${String(m).padStart(2, '0')}` <= fim; m === 12 ? (a += 1, m = 1) : m += 1) lista.push(`${a}-${String(m).padStart(2, '0')}`)
+  return lista
+}
+
+// Resultado de um dos Blocos 1/2 da loja no período, com Meta atingida / Meta não atingida.
+function ValorBloco({ v }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <b className="tabular-nums text-slate-900">{v == null ? '—' : pctTxt(v)}</b>
+      <span className={`text-[10px] font-semibold px-1.5 py-px rounded border ${blocoAtingido(v) ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+        {v == null ? 'Sem resultado' : blocoAtingido(v) ? 'Meta atingida' : 'Meta não atingida'}
+      </span>
+    </span>
+  )
+}
+
+// Aba Resultado: Blocos 1 e 2 de cada loja, só no período de pagamento inteiro (trimestre; usuário em 28/12/2026).
+// Mesma leitura e mesma % que decidem o pagamento. lojas: [{ id, periodicidade, nome }]
+function QuadroBlocos({ ano, mes, lojas, comBonus, versaoDados, versaoFech = 0 }) {
+  // Período do cadastro (um só); campanha antiga sem ele pode ter mais de um: um quadro para cada.
+  return [...new Set(lojas.map((x) => x.periodicidade))].map((per) => {
+    const meses = mesesDoPeriodo(per, mes)
+    const nomePer = { bimestral: 'bimestre', trimestral: 'trimestre', quadrimestral: 'quadrimestre', semestral: 'semestre' }[per]
+    const periodo = per === 'anual' ? 'Ano inteiro' : nomePer ? `${Math.ceil(meses[0] / meses.length)}º ${nomePer}` : MESES[meses[0] - 1]?.label
+    return (
+      <div key={per} className={`${CARD} overflow-x-auto`}>
+        <table className="w-full text-xs border-collapse">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-200">
+              <th className={`${TH} text-left`}>Empresa</th>
+              {[['b1', 'Bloco 1 - Corporativo'], ['b2', 'Bloco 2 - Departamental']].map(([k, rot]) => (
+                <th key={k} className={`${TH} text-left`}>{rot} · {periodo} <BotaoInfo className="align-middle" titulo={rot} info={INFO_RESULTADO_BLOCOS[k]} /></th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {lojas.filter((x) => x.periodicidade === per).map((x) => (
+              <LinhaBlocosLoja key={x.id} ano={ano} meses={meses} loja={x} comBonus={comBonus} versaoDados={versaoDados} versaoFech={versaoFech} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  })
+}
+
+function LinhaBlocosLoja({ ano, meses, loja, comBonus, versaoDados, versaoFech }) {
+  const { id: campanhaId } = useContext(CampanhaCtx)
+  const b = useBlocosDoPeriodo({ ano, meses, unidade: loja.id, campanhaId, versaoDados, versaoFech })
+  const { hasPermission } = useAuth()
+  const links = linksMatrizBlocos({ ano, meses, empresaErp: CAMPANHA.unidades.find((x) => x.id === loja.id)?.empresaErp })
+  return (
+    <tr className="border-b border-slate-100 last:border-0">
+      <td className="p-2 font-semibold text-slate-700 whitespace-nowrap">{loja.nome}</td>
+      {b.erro ? (
+        <td colSpan={2} className="p-2 text-red-700">
+          Não foi possível ler os Blocos 1 e 2: {b.erro}.{' '}
+          <button type="button" onClick={b.tentar} className="ml-1 rounded-md border border-red-300 bg-white px-2 py-0.5 font-semibold hover:bg-red-50">Tentar de novo</button>
+        </td>
+      ) : [b.b1, b.b2].map((v, i) => (
+        <td key={i} className="p-2">
+          <span className="inline-flex items-center gap-2">
+            {b.carregando ? <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" aria-label="Carregando" />
+              : comBonus ? <ValorBloco v={v} /> : <b className="tabular-nums text-slate-900">{v == null ? '—' : pctTxt(v)}</b>}
+            {hasPermission(links[i].perm) && (
+              <a href={links[i].url} target="_blank" rel="noopener noreferrer"
+                title={`Ver de onde vem o valor: ${links[i].rotulo} de ${loja.nome} (Matriz de KPIs, em outra aba)`}
+                aria-label={`Ver o ${links[i].rotulo} de ${loja.nome} na Matriz de KPIs`}
+                className="inline-flex h-5 w-5 items-center justify-center rounded text-blue-600 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </span>
+        </td>
+      ))}
+    </tr>
+  )
+}
+
+const SEM_ESTADO = { coleta: {}, semRegras: {}, blocos: { carregando: true } }
+
+// lojas: [{ id, regras, rotulo? }] — uma (empresa escolhida) ou várias ("Todas as empresas", com rotulo = sigla e
+// nome, mostrados ao lado de cada função).
+function AbaPagamento({ ano, mes, lojas, periodicidade, funcionarios, erroFunc, calendarios, versaoDados, versaoFech = 0,
+  cargo: cargoP = '', onCargos = null, onPessoas = null, busca = '', nomeUnica = '', exportarPendente = false, onFimExportar = null }) {
+  const buscaNorm = normNome(busca)
+  const varias = lojas.length > 1
+  const meses = mesesDoPeriodo(periodicidade, mes)
+  const [estados, setEstados] = useState({}) // { [loja]: { coleta, semRegras, blocos } }
+  const onEstado = useCallback((id, e) => setEstados((x) => ({ ...x, [id]: e })), [])
+  const estadoDe = (id) => estados[id] || SEM_ESTADO
+  const blocosOkDe = (id) => { const b = estadoDe(id).blocos; return !b.carregando && !b.erro }
+  const nomeLoja = (x) => x.rotulo?.nome || 'esta empresa'
 
   const nomeMesN = (m) => MESES[m - 1]?.label
   const hoje = new Date()
   const emAberto = (m) => Number(ano) > hoje.getFullYear() || (Number(ano) === hoje.getFullYear() && m > hoje.getMonth() + 1)
-  const ultimo = meses[meses.length - 1]
-  const pagamentoEm = ultimo === 12 ? `${nomeMesN(1)}/${Number(ano) + 1}` : `${nomeMesN(ultimo + 1)}/${ano}`
-  const rotuloPeriodo = periodicidade === 'trimestral' ? `${Math.ceil(meses[0] / 3)}º trimestre/${ano} (${nomeMesN(meses[0])} a ${nomeMesN(ultimo)})`
-    : periodicidade === 'bimestral' ? `${Math.ceil(meses[0] / 2)}º bimestre/${ano} (${nomeMesN(meses[0])} e ${nomeMesN(ultimo)})`
-      : `${nomeMesN(meses[0])}/${ano}`
 
-  // Blocos (cargos) na ordem em que aparecem; carregando enquanto algum mês não entregou o bloco.
-  const titulos = []
-  for (const m of meses) for (const t of Object.keys(coleta[m] || {})) if (!titulos.includes(t)) titulos.push(t)
-  const mesesProntos = meses.every((m) => coleta[m] && Object.keys(coleta[m]).length && Object.values(coleta[m]).every(Boolean))
+  // Funções de cada loja na ordem em que aparecem; a loja entra na tabela quando todos os meses dela responderam.
+  const titulosDe = (id) => [...new Set(meses.flatMap((m) => Object.keys(estadoDe(id).coleta[m] || {})))]
+  const lojaPronta = (id) => meses.every((m) => { const c = estadoDe(id).coleta[m]; return c && Object.keys(c).length && Object.values(c).every(Boolean) })
+  const funcoesDe = Object.fromEntries(lojas.map((x) => [x.id, linhasBonus(x.regras, x.id, CAMPANHA.unidades)]))
+  const semFuncao = lojas.filter((x) => !funcoesDe[x.id].length && !titulosDe(x.id).length)
+  const prontas = lojas.filter((x) => lojaPronta(x.id))
+  const calculando = lojas.filter((x) => !prontas.includes(x) && !semFuncao.includes(x))
 
-  // Colunas do Bloco 3: semanal = semanas do mês; demais = um mês por coluna.
-  const colunas = periodicidade === 'semanal'
-    ? (Object.values(coleta[meses[0]] || {}).find(Boolean)?.semanas || []).map((label, i) => ({ k: `s${i}`, titulo: `Sem ${i + 1}`, sub: label, mes: meses[0], semana: i }))
+  // Colunas do Bloco 3: semanal = semanas do mês; quinzenal = semanas 1 e 2 | as demais; o resto = um mês por coluna.
+  // Cargo de resultado mensal não tem valor por semana: entra inteiro na última coluna do mês.
+  const colunas = ['semanal', 'quinzenal'].includes(periodicidade)
+    ? (prontas.flatMap((x) => Object.values(estadoDe(x.id).coleta[meses[0]])).find((d) => d?.semanas?.length)?.semanas || []).flatMap((label, i, todasSem) => {
+      const ultima = todasSem.length - 1
+      if (periodicidade === 'semanal') return [{ k: `s${i}`, titulo: `Sem ${i + 1}`, sub: label, mes: meses[0], semanas: [i], fechaMes: i === ultima }]
+      if (i > 1) return []
+      const semanas = i === 0 ? [0, 1].filter((x) => x <= ultima) : todasSem.map((_, x) => x).slice(2)
+      return [{ k: `qz${i}`, titulo: `${i + 1}ª quinzena`, sub: `semanas ${semanas[0] + 1} a ${semanas.at(-1) + 1}`, mes: meses[0], semanas, fechaMes: i === 1 }]
+    })
     : meses.map((m) => ({ k: `m${m}`, titulo: nomeMesN(m), sub: emAberto(m) ? 'em aberto' : '', mes: m }))
 
   const TD = 'p-2 text-right whitespace-nowrap tabular-nums border-l border-slate-200'
   const VAZIO = <span className="text-slate-300">—</span>
 
-  // Mesma organização da Apuração e do Resultado: sub-abas Gerentes / Equipe (a mesma escolhida lá) e,
-  // na Equipe, um título por setor. Cada seção (título = nome da função) acha sua função no Bônus-alvo.
-  const ehTrucks = unidade === 'TRUCKS'
-  const funcoesBonus = regras ? linhasBonus(regras, unidade, CAMPANHA.unidades) : []
-  const itensSecoes = titulos.map((t) => {
-    const l = funcoesBonus.find((f) => f.nome === t)
-    return { chave: t, nome: t, cfg: l ? cfgQuadroDaLinha(regras, unidade, l.k) : { quadro: '' } }
-  })
-  const porSubAba = organizarFuncoes(ehTrucks ? [] : itensSecoes)
-  const subAbasComFuncao = SUB_ABAS_APURACAO.filter((s) => porSubAba[s.k].length)
-  const ativa = subAbasComFuncao.find((s) => s.k === subAba)?.k || subAbasComFuncao[0]?.k
+  // Mesma organização do Resultado: um título por setor (Gerentes no final) e, em cada um, os cargos (nome da função no
+  // Bônus-alvo) com as pessoas de todas as lojas. O seletor de Cargo já lista todos, mesmo com loja ainda calculando.
+  const ehTrucks = lojas[0]?.id === 'TRUCKS'
+  const itensSecoes = juntarPorCargo(prontas.flatMap((loja) => titulosDe(loja.id).map((t) => {
+    const l = funcoesDe[loja.id].find((f) => f.nome === t)
+    return { nome: t, loja, linhaBonus: l, cfg: l ? cfgQuadroDaLinha(loja.regras, loja.id, l.k) : { quadro: '' } }
+  })))
+  const cargosLojas = juntarPorCargo(lojas.flatMap((loja) => funcoesDe[loja.id].map((l) => ({ nome: l.nome, cfg: cfgQuadroDaLinha(loja.regras, loja.id, l.k) }))))
+  const cargo = useCargoEscolhido(ehTrucks ? [] : gruposPorSetor(cargosLojas), cargoP, onCargos)
+  // Quem participa hoje (já na abertura) + quem aparece em algum mês calculado (ex.: saiu no meio do período).
+  usePessoasDaTela(ehTrucks ? [] : lojas.flatMap((loja) => {
+    const u = CAMPANHA.unidades.find((x) => x.id === loja.id)
+    const participantes = montarParticipantes(funcionarios, u, loja.regras, loja.id)
+    const sigla = loja.rotulo?.sigla
+    return [
+      ...funcoesDe[loja.id].flatMap((l) => pessoasDaFuncao(l, participantes).map((p) => ({ nome: p.nome, cargo: l.nome, sigla }))),
+      ...Object.values(estadoDe(loja.id).coleta).flatMap((porCargo) => Object.entries(porCargo).flatMap(([titulo, d]) => (d?.linhas || []).map((l) => ({ nome: l.nome, cargo: titulo, sigla })))),
+    ]
+  }), onPessoas)
+  const itensCargo = cargo ? itensSecoes.filter((it) => it.nome === cargo) : itensSecoes
   const nColsPag = colunas.length + 4
-  // Ordem das seções na tela: Trucks = todas; Gerentes = na ordem; Equipe = por setor, com título.
-  // Com busca: todas as funções (qualquer sub-aba), sem títulos de setor; só quem bate com o nome.
-  const secoesTela = ehTrucks || buscaNorm
-    ? titulos.map((t) => ({ tipo: 'secao', titulo: t }))
-    : ativa === 'equipe'
-      ? gruposPorSetor(porSubAba.equipe).flatMap(({ setor, itens }) => [{ tipo: 'setor', setor }, ...itens.map((it) => ({ tipo: 'secao', titulo: it.chave }))])
-      : (porSubAba[ativa] || []).map((it) => ({ tipo: 'secao', titulo: it.chave }))
+  // Com busca: sem os títulos de setor; só quem bate com o nome.
+  const secoesTela = ehTrucks ? itensCargo
+    : gruposPorSetor(itensCargo).flatMap(({ setor, itens }) => [...(buscaNorm ? [] : [{ tipo: 'setor', setor }]), ...itens])
+  // Valores de cada pessoa de um cargo: a mesma conta para a tabela e para o relatório em Excel.
+  const linhasDoCargo = ({ nome: titulo, partes }) => partes.flatMap(({ loja }) => {
+    const { coleta, semRegras, blocos } = estadoDe(loja.id)
+    const blocosOk = blocosOkDe(loja.id)
+    const semCalc = !!meses.map((m) => coleta[m][titulo]).find(Boolean)?.semCalculo
+    // Pessoas de todos os meses do período (quem saiu/entrou aparece com "—" no mês em que não estava).
+    const pessoas = new Map()
+    for (const m of meses) for (const l of coleta[m][titulo]?.linhas || []) if (!pessoas.has(l.id)) pessoas.set(l.id, l.nome)
+    return [...pessoas].map(([id, nome]) => {
+      const vals = colunas.map((col) => {
+        if (semCalc || semRegras[col.mes]) return null
+        const l = (coleta[col.mes][titulo]?.linhas || []).find((x) => x.id === id)
+        if (!l) return null
+        if (!col.semanas) return l.total
+        const soma = (idx) => idx.reduce((a, i) => a + (l.semanas[i] || 0), 0)
+        const resto = col.fechaMes ? l.total - soma(l.semanas.map((_, i) => i)) : 0
+        return soma(col.semanas) + (Math.abs(resto) > 0.005 ? resto : 0)
+      })
+      // Blocos 1 e 2: soma da parte de cada mês do período em que a pessoa estava.
+      const doMes = meses.filter((m) => !semRegras[m]).map((m) => (coleta[m][titulo]?.linhas || []).find((x) => x.id === id)).filter(Boolean)
+      // Só paga com o bloco da loja em 100% ou mais no período (tudo ou nada).
+      const parteBloco = (k) => (!blocosOk || semCalc || !doMes.length ? null
+        : blocoAtingido(blocos[k]) ? doMes.reduce((a2, l) => a2 + (l[k] || 0), 0) : 0)
+      const b1 = parteBloco('b1')
+      const b2 = parteBloco('b2')
+      return { id, nome, loja, blocos, blocosOk, semCalc, vals, doMes, b1, b2, total: vals.reduce((a2, v) => a2 + (v || 0), 0) + (b1 || 0) + (b2 || 0) }
+    })
+  })
+
+  // Relatório em Excel pedido na engrenagem do topo (que já conferiu os meses): sai quando o cálculo termina.
+  const ctxCampanha = useContext(CampanhaCtx)
+  const exportar = async () => {
+    try {
+      const nomeDaLoja = (x) => x.rotulo?.nome || nomeUnica
+      // Sempre completo: a busca e o seletor de Cargo da tela não valem no relatório.
+      const grupos = ehTrucks ? [{ setor: '', itens: itensSecoes }] : gruposPorSetor(itensSecoes)
+      await baixarRelatorioPagamento({
+        campanha: ctxCampanha.nome,
+        periodo: meses.length > 1 ? `${nomeMesN(meses[0])} a ${nomeMesN(meses[meses.length - 1])} de ${ano}` : `${nomeMesN(meses[0])} de ${ano}`,
+        empresas: lojas.map(nomeDaLoja),
+        colunas: colunas.map((c) => (c.semanas ? `${c.titulo} (${c.sub})` : c.titulo)),
+        linhas: grupos.flatMap(({ setor, itens }) => itens.flatMap((it) => linhasDoCargo(it).map((l) => ({ ...l, empresa: nomeDaLoja(l.loja), setor, cargo: it.nome })))),
+      })
+      onFimExportar?.()
+    } catch (err) {
+      onFimExportar?.(`Não foi possível exportar o relatório: ${err.message || err}`)
+    }
+  }
+  const exportando = useRef(false)
+  useEffect(() => {
+    if (!exportarPendente) { exportando.current = false; return }
+    if (exportando.current) return
+    const comFalha = lojas.find((x) => estadoDe(x.id).blocos.erro)
+    if (comFalha) { onFimExportar?.('Relatório não exportado: os Blocos 1 e 2 não foram lidos. Clique em Tentar de novo e exporte outra vez.'); return }
+    if (calculando.length || lojas.some((x) => !blocosOkDe(x.id))) return // ainda calculando
+    if (!prontas.length) { onFimExportar?.('Relatório não exportado: nenhum valor no período.'); return }
+    exportando.current = true
+    exportar()
+  }) // sem lista: confere a cada resposta das lojas
   return (
     <div className="space-y-5">
-      <div className={`${CARD} p-4 flex flex-wrap items-center justify-between gap-2`}>
-        <p className="text-sm text-slate-700">
-          <b>Pagamento {PERIODICIDADES.find((p) => p.v === periodicidade)?.label.toLowerCase()}</b> · {rotuloPeriodo}
-        </p>
-        <p className="text-xs text-slate-500">
-          {periodicidade === 'semanal' ? 'Cada semana é paga após o seu fechamento.' : `Valor acumulado do período, pago em ${pagamentoEm}.`}
-          {' '}Período definido no cadastro da campanha.
-        </p>
-      </div>
+      {/* Faixa "Pagamento trimestral · período / Valor acumulado…" retirada (28/12/2026, pedido do usuário). */}
 
-      {/* Cálculo de cada mês do período (invisível) */}
+      {/* Cálculo de cada loja, mês a mês do período (invisível) */}
       <div className="hidden" aria-hidden="true">
-        {meses.map((m) => (
-          <MesPagamento key={`${ano}-${m}-${unidade}-${versaoDados}-${versaoFech}`} ano={ano} mes={m} unidade={unidade} funcionarios={funcionarios} erroFunc={erroFunc}
-            calendarios={calendarios} versaoDados={versaoDados} onColeta={onColeta} onSemRegras={onSemRegras} />
+        {lojas.map((x) => (
+          <CalculoPagamentoLoja key={x.id} ano={ano} meses={meses} unidade={x.id} funcionarios={funcionarios} erroFunc={erroFunc}
+            calendarios={calendarios} versaoDados={versaoDados} versaoFech={versaoFech} onEstado={onEstado} />
         ))}
       </div>
 
-      {mesesSemRegras.length > 0 && (
+      {lojas.map((x) => {
+        const sem = meses.filter((m) => estadoDe(x.id).semRegras[m])
+        return sem.length > 0 && (
+          <p key={x.id} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+            ⚠️ Sem regras salvas para {nomeLoja(x)} em <b>{sem.map(nomeMesN).join(', ')}</b> — {sem.length > 1 ? 'esses meses não pagam' : 'esse mês não paga'} até as regras serem criadas e salvas na aba Regras.
+          </p>
+        )
+      })}
+      {semFuncao.length > 0 && (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
-          ⚠️ Sem regras salvas para esta empresa em <b>{mesesSemRegras.map(nomeMesN).join(', ')}</b> — {mesesSemRegras.length > 1 ? 'esses meses não pagam' : 'esse mês não paga'} até as regras serem criadas e salvas na aba Regras.
+          Nenhum cargo no Bônus-alvo de <b>{semFuncao.map(nomeLoja).join(', ')}</b>. Cadastre os cargos na aba Regras.
         </p>
       )}
-      {/* Blocos 1 e 2: % da loja no período inteiro — com 100% ou mais paga a parte toda; abaixo, nada. */}
-      {blocos.erro ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-          <span>Não foi possível ler os Blocos 1 e 2: {blocos.erro}. O <b>Total a pagar</b> só aparece depois dessa leitura.</span>
-          <button type="button" onClick={blocos.tentar} className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold hover:bg-red-50">Tentar de novo</button>
+      {/* A % dos Blocos 1 e 2 de cada loja aparece na aba Resultado (QuadroBlocos); aqui, só o aviso de falha na leitura. */}
+      {lojas.filter((x) => estadoDe(x.id).blocos.erro).map((x) => (
+        <div key={x.id} className="flex flex-wrap items-center justify-between gap-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+          <span>Não foi possível ler os Blocos 1 e 2{x.rotulo ? ` de ${x.rotulo.nome}` : ''}: {estadoDe(x.id).blocos.erro}. O <b>Total a pagar</b> só aparece depois dessa leitura.</span>
+          <button type="button" onClick={estadoDe(x.id).blocos.tentar} className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold hover:bg-red-50">Tentar de novo</button>
         </div>
-      ) : (
-        <div className={`${CARD} px-4 py-3 flex flex-wrap items-center gap-x-8 gap-y-2 text-xs text-slate-600`}>
-          {[['Bloco 1 - Corporativo', blocos.b1, blocos.faltam1], ['Bloco 2 - Departamental', blocos.b2, blocos.faltam2]].map(([rot, v, faltam]) => (
-            <span key={rot} className="inline-flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-slate-700">{rot}:</span>
-              {blocos.carregando ? <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" /> : (
-                <>
-                  <b className="tabular-nums text-slate-900">{v == null ? '—' : pctTxt(v)}</b>
-                  <span className={`text-[10px] font-semibold px-1.5 py-px rounded border ${blocoAtingido(v) ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                    {v == null ? 'Sem resultado' : blocoAtingido(v) ? 'Paga' : 'Não paga'}
-                  </span>
-                  {faltam?.length > 0 && (
-                    <span className="text-[10px] text-amber-700 underline decoration-dotted" title={faltam.join('\n')}>
-                      {faltam.length} {faltam.length > 1 ? 'indicadores sem meta ou resultado' : 'indicador sem meta ou resultado'}
-                    </span>
-                  )}
-                </>
-              )}
-            </span>
-          ))}
-          {blocosOk && <span className="text-slate-400">{blocos.congelado ? 'Congelado no fechamento do período' : `Parcial: ainda pode mudar até fechar ${nomeMesN(ultimo)}`}</span>}
-        </div>
-      )}
-      {!mesesProntos && (
+      ))}
+      {calculando.length > 0 && (
         <div className={`${CARD} p-6 text-xs text-slate-500 flex items-center gap-2`}>
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculando os valores de {meses.map(nomeMesN).join(', ')}…
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculando os valores de {meses.map(nomeMesN).join(', ')}{varias ? ` — ${calculando.map((x) => x.rotulo?.sigla).join(', ')}` : ''}…
         </div>
       )}
       {/* Uma tabela só: cabeçalho único e uma seção por função do Bônus-alvo. */}
-      {mesesProntos && titulos.length > 0 && (
+      {itensCargo.length > 0 && (
         <div className={CARD}>
-          {!ehTrucks && !buscaNorm && subAbasComFuncao.length > 0 && (
-            <BarraSubAbas abas={subAbasComFuncao} ativa={ativa} contagem={porSubAba} onEscolher={onSubAba} />
-          )}
           <div className="overflow-x-auto">
             <table className="w-full table-fixed text-xs border-collapse">
               <colgroup>
@@ -1354,7 +1759,7 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
               </colgroup>
               <thead>
                 <tr className="bg-slate-50 border-t border-slate-200">
-                  <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função / Nome</th>
+                  <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Cargo / Nome</th>
                   <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 1 - Corporativo <BotaoInfo className="align-middle" titulo="Bloco 1 - Corporativo" info={INFO_PAGAMENTO.bloco1} /></th>
                   <th rowSpan={2} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Bloco 2 - Departamental <BotaoInfo className="align-middle" titulo="Bloco 2 - Departamental" info={INFO_PAGAMENTO.bloco2} /></th>
                   <th colSpan={colunas.length} className={`${TH} text-center border-l border-slate-200`}>Bloco 3 - Serviços <BotaoInfo className="ml-1 align-middle" titulo="Bloco 3 - Serviços" info={INFO_PAGAMENTO.bloco3} /></th>
@@ -1371,57 +1776,34 @@ function AbaPagamento({ ano, mes, unidade, periodicidade, funcionarios, erroFunc
               </thead>
               {secoesTela.map((item) => {
                 if (item.tipo === 'setor') return <LinhaSetor key={`setor-${item.setor}`} setor={item.setor} colSpan={nColsPag} />
-                const { titulo } = item
-                const secao = meses.map((m) => coleta[m][titulo]).find(Boolean)
-                const cor = secao?.cor
-                const semCalc = !!secao?.semCalculo
+                const { nome: titulo, partes } = item
                 const nCols = nColsPag
-                // Pessoas de todos os meses do período (quem saiu/entrou aparece com "—" no mês em que não estava).
-                const pessoas = new Map()
-                for (const m of meses) for (const l of coleta[m][titulo]?.linhas || []) if (!pessoas.has(l.id)) pessoas.set(l.id, l.nome)
-                if (buscaNorm && !normNome(titulo).includes(buscaNorm)) {
-                  for (const [id, nome] of [...pessoas]) if (!normNome(nome).includes(buscaNorm)) pessoas.delete(id)
-                  if (!pessoas.size) return null
-                }
-                const valor = (id, col) => {
-                  if (semCalc || semRegras[col.mes]) return null
-                  const l = (coleta[col.mes][titulo]?.linhas || []).find((x) => x.id === id)
-                  if (!l) return null
-                  return col.semana != null ? (l.semanas[col.semana] ?? 0) : l.total
-                }
+                // Uma linha por pessoa de cada loja, com os valores e os Blocos 1 e 2 da loja dela.
+                const linhasCargo = linhasDoCargo(item).filter(({ nome }) => !buscaNorm || normNome(nome) === buscaNorm)
+                if (buscaNorm && !linhasCargo.length) return null
+                const secoesCargo = partes.map(({ loja }) => meses.map((m) => estadoDe(loja.id).coleta[m][titulo]).find(Boolean)).filter(Boolean)
+                const comRegra = partes.filter((x) => x.linhaBonus)
                 return (
-                  <tbody key={titulo}>
-                    <LinhaSecao titulo={titulo} cor={cor} colSpan={nCols}>
-                      {semCalc && <span className="text-[10px] font-semibold text-slate-500">· sem quadro do Bloco 3</span>}
+                  <tbody key={item.chave}>
+                    <LinhaSecao titulo={titulo} cor={secoesCargo[0]?.cor} colSpan={nCols}>
+                      {secoesCargo.length > 0 && secoesCargo.every((x) => x.semCalculo) && <span className="text-[10px] font-semibold text-slate-500">· sem quadro do Bloco 3</span>}
                       {/* Ver regra da função (mesmas regras do mês selecionado usadas na Apuração/Resultado). */}
-                      {(() => {
-                        const l = funcoesBonus.find((f) => f.nome === titulo)
-                        if (!l || !regras) return null
-                        return (
-                          <LinkRegraFuncao titulo={titulo} chaveBonus={l.k} regras={regras} unidade={unidade} ano={ano} mes={mes}
-                            faixas={faixasDe(regras, unidade) || []} pesoB3={Number(regras.pesosBlocos?.individual) || 0} />
-                        )
-                      })()}
+                      {comRegra.length > 0 && (
+                        <LinkRegraFuncao titulo={titulo} ano={ano} mes={mes} opcoes={comRegra.map(({ loja, linhaBonus }) => ({ unidade: loja.id, sigla: loja.rotulo?.sigla, chaveBonus: linhaBonus.k,
+                          regras: loja.regras, faixas: faixasDe(loja.regras, loja.id) || [], pesoB3: Number(loja.regras.pesosBlocos?.individual) || 0 }))} />
+                      )}
                     </LinhaSecao>
-                    {!pessoas.size ? (
-                      <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500">Ninguém nesta função no período.</td></tr>
-                    ) : [...pessoas].map(([id, nome]) => {
-                      const vals = colunas.map((c) => valor(id, c))
-                      // Blocos 1 e 2: soma da parte de cada mês do período em que a pessoa estava.
-                      const doMes = meses.filter((m) => !semRegras[m]).map((m) => (coleta[m][titulo]?.linhas || []).find((x) => x.id === id)).filter(Boolean)
-                      // Só paga com o bloco da loja em 100% ou mais no período (tudo ou nada).
-                      const parteBloco = (k) => (!blocosOk || semCalc || !doMes.length ? null
-                        : blocoAtingido(blocos[k]) ? doMes.reduce((a2, l) => a2 + (l[k] || 0), 0) : 0)
-                      const b1 = parteBloco('b1')
-                      const b2 = parteBloco('b2')
+                    {!linhasCargo.length ? (
+                      <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500">Ninguém neste cargo no período.</td></tr>
+                    ) : linhasCargo.map(({ id, nome, loja, blocos, blocosOk, semCalc, vals, doMes, b1, b2, total }) => {
                       const dicaBloco = (k) => (b1 == null ? undefined
                         : !blocoAtingido(blocos[k]) ? 'A loja não chegou a 100% neste bloco no período'
-                          : 'Parte da Meta dos meses em que o bônus da pessoa foi liberado')
-                      const total = vals.reduce((a2, v) => a2 + (v || 0), 0) + (b1 || 0) + (b2 || 0)
+                          : !doMes.some((l) => l[k] > 0) ? 'Sem valor: em nenhum mês do período a pessoa cumpriu o atingimento mínimo (ou está com “Mês zerado” ou sem bônus-alvo)'
+                            : 'Parte da Meta dos meses em que a pessoa cumpriu o atingimento mínimo do mês')
                       return (
-                        <tr key={id} className="border-b border-slate-100">
+                        <tr key={`${loja.id}-${id}`} className="border-b border-slate-100">
                           <td className="p-2 font-medium text-slate-800" title={nome}>
-                            <span className="block truncate">{nome}</span>
+                            <span className="flex items-center gap-2"><span className="truncate">{nome}</span> <SiglaLoja loja={loja.rotulo} /></span>
                           </td>
                           <td className={`${TD} ${b1 > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`} title={dicaBloco('b1')}>{b1 == null ? VAZIO : moedaBR(b1)}</td>
                           <td className={`${TD} ${b2 > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400'}`} title={dicaBloco('b2')}>{b2 == null ? VAZIO : moedaBR(b2)}</td>
@@ -1488,11 +1870,40 @@ const dentro = (r, s) => r.data >= s.inicio && r.data <= s.fim
 
 const div = (a, b) => (b ? a / b : null)
 
+// Botões de loja no topo dos pop-ups de um cargo que junta várias lojas ("Todas as empresas").
+function EscolhaLoja({ opcoes, atual, onEscolher }) {
+  if (!opcoes || opcoes.length < 2) return null
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Loja">
+      {opcoes.map((o, i) => (
+        <button key={o.unidade} type="button" aria-pressed={o === atual} onClick={() => onEscolher(i)}
+          className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${o === atual ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>{o.sigla}</button>
+      ))}
+    </div>
+  )
+}
+
+// Sigla da loja ao lado do nome do funcionário ("Todas as empresas"); cadeado = mês fechado nela.
+function SiglaLoja({ loja }) {
+  if (!loja) return null
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-blue-200 bg-blue-50 px-1.5 py-px text-[10px] font-semibold text-blue-700" title={loja.nome}>
+      {loja.sigla}{loja.fechado && <Lock className="h-3 w-3" aria-label="Mês conferido: valores congelados" />}
+    </span>
+  )
+}
+
 // Botão (ícone de documento) que abre um pop-up só de leitura com o Bloco 3 - Serviços da Matriz
 // KPIs — de onde vêm os valores das tabelas —, na visão Semanal do ano/mês escolhidos na Campanha.
 // pessoas: nomes do bloco na Campanha (só da empresa selecionada) — o seletor do pop-up lista só esses.
-function LinkBloco3({ matrizB3, pessoas }) {
-  const { ano, mes, modo, unidade } = useContext(FaixasCtx)
+// opcoes (cargo com várias lojas juntas): [{ unidade, sigla, matrizB3, pessoas }] → botões para escolher a loja.
+function LinkBloco3({ opcoes = null, ...props }) {
+  const ctx = useContext(FaixasCtx)
+  const { ano, mes, modo } = ctx
+  const [escolhida, setEscolhida] = useState(0)
+  const op = opcoes ? opcoes[escolhida] || opcoes[0] : props
+  const { matrizB3, pessoas } = op
+  const unidade = op.unidade || ctx.unidade
   const { hasActionOrDefault } = useAuth()
   const podeVer = hasActionOrDefault(modo === 'resultado' ? 'bi/campanha/resultado' : 'bi/campanha/apuracao', 'ver_matriz')
   const empresaErp = CAMPANHA.unidades.find((u) => u.id === unidade)?.empresaErp || null
@@ -1521,6 +1932,7 @@ function LinkBloco3({ matrizB3, pessoas }) {
               <div>
                 <p className="text-sm font-bold text-slate-900 flex items-center gap-2"><FileText className="h-4 w-4 text-blue-600" /> Bloco 3 - Serviços · Matriz de KPIs</p>
                 <p className="text-[11px] text-slate-500">Somente visualização — {MESES[Number(mes) - 1]?.label}/{ano}</p>
+                <EscolhaLoja opcoes={opcoes} atual={op} onEscolher={setEscolhida} />
               </div>
               <button type="button" onClick={() => setAberto(false)} aria-label="Fechar"
                 className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100">
@@ -1528,7 +1940,7 @@ function LinkBloco3({ matrizB3, pessoas }) {
               </button>
             </div>
             <div className="flex-1 overflow-auto p-5">
-              <Bloco3ServicosVisualizacao ano={Number(ano)} mes={Number(mes)} quadro={quadro} pessoas={pessoas} empresa={empresaErp} />
+              <Bloco3ServicosVisualizacao key={unidade} ano={Number(ano)} mes={Number(mes)} quadro={quadro} pessoas={pessoas} empresa={empresaErp} />
             </div>
           </div>
         </div>,
@@ -1542,7 +1954,11 @@ function LinkBloco3({ matrizB3, pessoas }) {
 // regra do cargo — de onde vêm os valores, apuração, forma de pagamento, bônus-alvo, atingimento mínimo e
 // faixas. Lê as mesmas regras do cálculo (no mês fechado, as do fechamento).
 // Fora da Apuração/Resultado (ex.: aba Pagamento) as regras vêm por parâmetro (sem FaixasCtx).
-function LinkRegraFuncao({ titulo, chaveBonus, pesoB3, regras: regrasP = null, unidade: unidadeP = null, faixas: faixasP = null, ano: anoP = null, mes: mesP = null }) {
+// opcoes (cargo com várias lojas juntas): [{ unidade, sigla, chaveBonus, pesoB3, regras, faixas }] → botões para escolher a loja.
+function LinkRegraFuncao({ opcoes = null, ...props }) {
+  const [escolhida, setEscolhida] = useState(0)
+  const op = opcoes ? opcoes[escolhida] || opcoes[0] : null
+  const { titulo, chaveBonus, pesoB3, regras: regrasP = null, unidade: unidadeP = null, faixas: faixasP = null, ano: anoP = null, mes: mesP = null } = { ...props, ...op }
   const ctx = useContext(FaixasCtx)
   const regras = regrasP || ctx.regras
   const unidade = unidadeP || ctx.unidade
@@ -1587,6 +2003,7 @@ function LinkRegraFuncao({ titulo, chaveBonus, pesoB3, regras: regrasP = null, u
               <div>
                 <p className="text-sm font-bold text-slate-900 flex items-center gap-2"><BookOpen className="h-4 w-4 text-blue-600" /> Regra — {titulo}</p>
                 <p className="text-[11px] text-slate-500">{nomeUnidade(unidade)} · {MESES[Number(mes) - 1]?.label}/{ano} · somente visualização</p>
+                <EscolhaLoja opcoes={opcoes} atual={op} onEscolher={setEscolhida} />
               </div>
               <button type="button" onClick={() => setAberto(false)} aria-label="Fechar" className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-4 w-4" /></button>
             </div>
@@ -1817,12 +2234,12 @@ const colsPorSemana = (modo) => (modo === 'resultado' ? 1 : modo === 'completo' 
 const colsFixas = (modo) => (modo === 'completo' ? 4 : 3)
 
 // Coluna "Situação bônus" (depois do Total): bloqueada quando a regra-chave de atingimento mínimo do
-// mês bloqueia. Resultado diz Liberado / Não liberado. A Apuração (atingimento) diz Na meta / Fora da
-// meta enquanto o mês está aberto (valor parcial) e Atingido / Não atingido depois do Fechar mês.
+// mês bloqueia. Resultado diz Liberado / Não liberado. No atingimento diz Meta atingida /
+// Meta não atingida (usuário, 28/12/2026); a dica diz se o mês está aberto (valor parcial) ou fechado.
 function CelulaSituacao({ bloqueio, atingimento = false, mesFechado = false }) {
   const [ok, nao, dica] = !atingimento ? ['Liberado', 'Não liberado', 'Bônus liberado']
-    : mesFechado ? ['Atingido', 'Não atingido', 'Mês fechado: atingimento mínimo alcançado']
-      : ['Na meta', 'Fora da meta', 'Mês em aberto: atingimento até agora acima do mínimo']
+    : mesFechado ? ['Meta atingida', 'Meta não atingida', 'Mês conferido: atingimento mínimo alcançado']
+      : ['Meta atingida', 'Meta não atingida', 'Mês em aberto: atingimento até agora acima do mínimo']
   return (
     <td className="p-2 text-center border-l border-slate-200" title={bloqueio || dica}>
       {bloqueio
@@ -1865,9 +2282,9 @@ function CabecalhoTabela({ modo, semanas, pesoB3 }) {
       </colgroup>
       <thead>
         <tr className="bg-slate-50 border-t border-slate-200">
-          <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função / Nome</th>
+          <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-left align-bottom border-b border-slate-200`}>Cargo / Nome</th>
           <th colSpan={semanas.length * colsPorSemana(modo)} className={`${TH} text-center border-l border-slate-200`}>
-            Bloco 3 - Serviços ({pctTxt(pesoB3)}) — {ehResultado ? 'bônus por semana' : completo ? 'contribuição e bônus por semana' : 'contribuição por semana'}
+            Bloco 3 - Serviços{pesoB3 == null ? '' : ` (${pctTxt(pesoB3)})`} — {ehResultado ? 'bônus por semana' : completo ? 'contribuição e bônus por semana' : 'contribuição por semana'}
             <BotaoInfo className="ml-1 align-middle" titulo={ehResultado ? 'Bônus por semana' : 'Contribuição por semana'} info={ehResultado ? INFO_RESULTADO.bonus : INFO_RESULTADO.contribuicao} />
           </th>
           <th rowSpan={ehResultado ? 2 : 3} className={`${TH} text-right align-bottom border-l border-b border-slate-200`}>Total mês <BotaoInfo className="align-middle" titulo="Total mês" info={INFO_RESULTADO.total} /></th>
@@ -1901,29 +2318,31 @@ function CabecalhoTabela({ modo, semanas, pesoB3 }) {
 // Função do Bônus-alvo ainda SEM Bloco 3 (grupos criados em "Adicionar cargo", Box Express,
 // Programação): aparece com as pessoas e "—". No Pagamento (modo coleta) entra com valores vazios.
 function SecaoSemCalculo({ titulo, pessoas: todasPessoas, campanha }) {
-  const { modo, onColeta, busca } = useContext(FaixasCtx)
+  const { modo, onColeta, busca, cargo, loja } = useContext(FaixasCtx)
   const cor = '#94a3b8'
   const dados = { cor, semCalculo: true, semanas: [], linhas: (todasPessoas || []).map((p) => ({ id: p.id, nome: p.nome, semanas: [], total: 0, b1: 0, b2: 0 })) }
   const chave = JSON.stringify(dados)
   useEffect(() => { if (modo === 'coleta') onColeta?.(titulo, dados) }, [chave, modo]) // eslint-disable-line react-hooks/exhaustive-deps
   if (modo === 'coleta') return null
-  const buscaNaFuncao = !!busca && normNome(titulo).includes(busca)
-  const pessoas = busca && !buscaNaFuncao ? (todasPessoas || []).filter((p) => normNome(p.nome).includes(busca)) : todasPessoas
-  if (busca && !buscaNaFuncao && !(pessoas || []).length) return null
+  if (cargo && titulo !== cargo) return null // seletor de Cargo
+  const pessoas = busca ? (todasPessoas || []).filter((p) => normNome(p.nome) === busca) : todasPessoas
+  if (busca && !(pessoas || []).length) return null
   const semanas = campanha.semanas
   const nDados = semanas.length * colsPorSemana(modo)
   const nCols = nDados + colsFixas(modo)
   const VAZIO = <span className="text-slate-300">—</span>
   return (
     <tbody>
-      <LinhaSecao titulo={titulo} cor={cor} colSpan={nCols}>
-        <span className="text-[10px] font-semibold text-slate-500">· sem quadro do Bloco 3 (escolha em Regras › Bônus-alvo › Cargos)</span>
-      </LinhaSecao>
+      {!loja && (
+        <LinhaSecao titulo={titulo} cor={cor} colSpan={nCols}>
+          <span className="text-[10px] font-semibold text-slate-500">· sem quadro do Bloco 3 (escolha em Regras › Bônus-alvo › Cargos)</span>
+        </LinhaSecao>
+      )}
       {!(pessoas || []).length ? (
-        <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500">Nenhuma pessoa “1 - Trabalhando” ou “9 - Férias” nos cargos desta função.</td></tr>
+        <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500">Nenhuma pessoa “1 - Trabalhando” ou “9 - Férias” nos cargos vinculados.</td></tr>
       ) : pessoas.map((p) => (
         <tr key={p.id} className="border-b border-slate-100">
-          <td className="p-2 font-medium text-slate-800">{p.nome}</td>
+          <td className="p-2 font-medium text-slate-800"><span className="flex flex-wrap items-center gap-x-2 gap-y-1">{p.nome} <SiglaLoja loja={loja} /></span></td>
           {Array.from({ length: nDados }, (_, i) => <td key={i} className="p-2 text-center border-l border-slate-100">{VAZIO}</td>)}
           <td className="p-2 text-right border-l border-slate-200">{VAZIO}</td>
           {modo === 'completo' && <td className="p-2 text-right border-l border-slate-200">{VAZIO}</td>}
@@ -2043,7 +2462,7 @@ function BlocoMatriz({ campanha, blocosMatriz, pessoas, carregandoFunc, ano, mes
     <ResumoSemanal titulo={titulo} cor={cor} campanha={campanha} linhas={linhas} chaveBonus={chaveBonus}
       blocosMatriz={blocosMatriz} matrizB3={bloco === 'servicos' && quadro ? `Bloco 3 - Serviços › ${quadro}` : ''}
       carregando={carregando} faltam={carregando ? 0 : pessoas.length - visiveis.length}
-      vazio="Nenhuma pessoa “1 - Trabalhando” ou “9 - Férias” nos cargos desta função." />
+      vazio="Nenhuma pessoa “1 - Trabalhando” ou “9 - Férias” nos cargos vinculados." />
   )
 }
 
@@ -2120,20 +2539,18 @@ function ResumoSemanal({ titulo, cor, campanha, linhas: todasLinhas, carregando,
   const VAZIO = <span className="text-slate-300">—</span>
   const pesoB3 = blocosMatriz.pesos?.individual || 0
   const semanas = campanha.semanas
-  const { faixas, regras, unidade, modo, onColeta, foto, busca } = useContext(FaixasCtx)
+  const { faixas, regras, unidade, modo, onColeta, foto, busca, cargo, loja } = useContext(FaixasCtx)
   const { hasActionOrDefault } = useAuth()
   const podeVerCalculo = hasActionOrDefault('bi/campanha/resultado', 'ver_calculo')
   if (modo === 'coleta') {
     return <ColetaBonus titulo={titulo} cor={cor} campanha={campanha} linhas={todasLinhas} carregando={carregando}
       pesoB3={pesoB3} faixas={faixas} regras={regras} unidade={unidade} chaveBonus={chaveBonus} onColeta={onColeta} />
   }
-  // Busca por nome: só quem bate; função sem ninguém que bata some da tabela. Busca que bate com o
-  // nome da função: todos da função.
-  const buscaNaFuncao = !!busca && normNome(titulo).includes(busca)
-  const linhas = busca && !buscaNaFuncao ? todasLinhas.filter((l) => normNome(l.nome).includes(busca)) : todasLinhas
-  // Some só quando a busca não bate nem com a função nem com ninguém dela (função vazia que bate com a
-  // busca continua, com o aviso "Nenhuma pessoa…").
-  if (busca && !buscaNaFuncao && !linhas.length) return null
+  // Seletor de Cargo: as outras funções só não aparecem (continuam carregadas: trocar de cargo é na hora).
+  if (cargo && titulo !== cargo) return null
+  // Seletor de Funcionário: só a pessoa escolhida; função sem ela some da tabela.
+  const linhas = busca ? todasLinhas.filter((l) => normNome(l.nome) === busca) : todasLinhas
+  if (busca && !linhas.length) return null
   // 'completo' (aba Resultado unificada): além da contribuição e da faixa, o bônus de cada semana e do mês.
   const completo = modo === 'completo'
   const nSem = semanas.length || 1
@@ -2144,12 +2561,15 @@ function ResumoSemanal({ titulo, cor, campanha, linhas: todasLinhas, carregando,
   const rotuloFaixa = (fx) => (fx.max == null ? `≥ ${pctCurto(fx.min)}` : `${pctCurto(fx.min)} a ${pctCurto(fx.max)}`)
   return (
     <tbody>
-      <LinhaSecao titulo={titulo} cor={cor} colSpan={nCols}>
-        {matrizB3 && <LinkBloco3 matrizB3={matrizB3} pessoas={linhas.map((l) => l.nome)} />}
-        <LinkRegraFuncao titulo={titulo} chaveBonus={chaveBonus} pesoB3={pesoB3} />
-      </LinhaSecao>
+      {/* Lojas juntas (ResultadoTodas): o título do cargo é um só, desenhado fora daqui. */}
+      {!loja && (
+        <LinhaSecao titulo={titulo} cor={cor} colSpan={nCols}>
+          {matrizB3 && <LinkBloco3 matrizB3={matrizB3} pessoas={linhas.map((l) => l.nome)} />}
+          <LinkRegraFuncao titulo={titulo} chaveBonus={chaveBonus} pesoB3={pesoB3} />
+        </LinhaSecao>
+      )}
       {carregando ? (
-        <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500"><span className="inline-flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</span></td></tr>
+        <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500"><span className="inline-flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando… <SiglaLoja loja={loja} /></span></td></tr>
       ) : !linhas.length ? (
         <tr><td colSpan={nCols} className="px-2 py-2 text-xs text-slate-500">{vazio}</td></tr>
       ) : linhas.map((p) => {
@@ -2163,7 +2583,7 @@ function ResumoSemanal({ titulo, cor, campanha, linhas: todasLinhas, carregando,
         return (
           <tr key={p.id} className="border-b border-slate-100">
             <td className="p-2 font-medium text-slate-800 leading-tight [&>span]:mt-1 [&>span]:ml-0 [&>span]:inline-block" title={p.nome}>
-              <span className="block !mt-0">{p.nome}</span>
+              {loja ? <span className="!mt-0 !flex flex-wrap items-center gap-x-2 gap-y-1">{p.nome} <SiglaLoja loja={loja} /></span> : <span className="block !mt-0">{p.nome}</span>}
               {p.alerta && (
                 <span className="ml-2 text-[10px] font-semibold px-1.5 py-px rounded border bg-red-50 text-red-700 border-red-200" title={p.alerta}>Mês zerado</span>
               )}
@@ -2396,13 +2816,52 @@ const lerCaminho = (obj, caminho) => caminho.reduce((o, k) => (o == null ? undef
 
 // Semanas do mês escolhido e dias úteis de cada uma (Calendário de cada empresa: sábado = 0,5,
 // feriado = 0) + Bônus-alvo editável (Meta e Supermeta) da empresa selecionada.
-// Texto para os colaboradores entenderem a campanha (topo da aba Regras). Não é editável e é GERAL:
-// descreve como as regras funcionam, sem depender da empresa ou do mês escolhido (valores reais
-// ficam nas tabelas da aba; aqui só exemplos).
-function ComoFunciona() {
+// Texto para os colaboradores entenderem a campanha (topo da aba Regras). Não é editável. Os números (mínimo, faixas,
+// divisão dos blocos, período, exemplo) vêm das Regras da tela: mudou a regra, muda o texto (usuário, 28/12/2026).
+// O que descreve a CONTA (bonusDaLinha, ColetaBonus, campanhaBlocos.js) é fixo: mudou lá, mude aqui.
+// lojas: [{ id, regras }]; iguais = false quando as empresas têm regras diferentes (aí o texto sai sem números).
+const pct0 = (v) => `${(Math.round((Number(v) || 0) * 10000) / 100).toLocaleString('pt-BR')}%`
+function numerosDaCampanha({ lojas, iguais, mes }) {
+  const { id, regras } = lojas[0] || {}
+  const lista = regras ? [...(faixasDe(regras, id) || [])].filter((f) => f.min != null).sort((a, b) => a.min - b.min) : []
+  const pesos = regras?.pesosBlocos
+  if (!iguais || !lista.length || !pesos) return null
+  const minimo = regras.regrasChave?.atingimentoMinimo
+  const meses = mesesDoPeriodo(periodicidadeDe(regras), mes)
+  const r = { periodo: periodicidadeDe(regras), faixas: lista, pesos, minimo: minimo?.ativo ? Number(minimo.valor) || 0 : null, meses }
+  // Exemplo: Meta de R$ 1.500,00 por mês, 5 semanas, sempre na 1ª faixa que paga; Bloco 1 atingido e Bloco 2 não.
+  const contrib = Math.max(lista[0].min + 0.05, r.minimo || 0)
+  const fx = faixaDoValor(contrib, lista)
+  if (fx && !fx.abaixo && fx.base !== 'supermeta') {
+    const meta = 1500
+    const b3 = meta * (pesos.individual || 0)
+    const semana = (b3 / 5) * (fx.paga || 0)
+    const b1 = meta * (pesos.companhia || 0) * meses.length
+    r.exemplo = { meta, contrib, paga: fx.paga || 0, b3, base: b3 / 5, semana, mesB3: semana * 5, totalB3: semana * 5 * meses.length, b1, total: semana * 5 * meses.length + b1 }
+  }
+  return r
+}
+// Nomes dos cargos da campanha por tipo de resultado (individual ou do setor/empresa; semanal ou mensal).
+function cargosPorTipo(lojas) {
+  const tipos = { individual: new Set(), setor: new Set(), mensal: new Set(), semanal: new Set() }
+  for (const { id, regras } of lojas) {
+    for (const l of linhasBonus(regras, id, CAMPANHA.unidades)) {
+      const cfg = cfgQuadroDaLinha(regras, id, l.k)
+      if (!cfg.quadro) continue
+      tipos[cfg.individual ? 'individual' : 'setor'].add(l.nome)
+      tipos[cfg.mensal ? 'mensal' : 'semanal'].add(l.nome)
+    }
+  }
+  return { individual: [...tipos.individual].join(', '), setor: [...tipos.setor].join(', '), mensal: [...tipos.mensal].join(', '), semanal: [...tipos.semanal].join(', ') }
+}
+function ComoFunciona({ lojas, iguais = true, mes }) {
   const { nome } = useContext(CampanhaCtx)
   // Abre/fecha ao clicar no título; sempre começa fechado.
   const [aberto, setAberto] = useState(false)
+  const n = aberto ? numerosDaCampanha({ lojas, iguais, mes }) : null
+  const tipos = aberto ? cargosPorTipo(lojas) : null
+  const ex = n?.exemplo
+  const nomesMeses = n ? n.meses.map((m) => MESES[m - 1]?.label).join(', ').replace(/, ([^,]*)$/, ' e $1') : ''
   const passo = 'flex gap-3'
   const num = 'h-6 w-6 shrink-0 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center'
   return (
@@ -2414,81 +2873,111 @@ function ComoFunciona() {
         <ChevronDown className={`h-4 w-4 text-emerald-700 transition-transform ${aberto ? 'rotate-180' : ''}`} />
       </button>
       {aberto && (<>
-      <div>
-        <p className="text-xs text-slate-600">
-          A campanha premia, semana a semana, quem alcança os resultados do seu cargo. Quanto melhor o seu resultado na semana, maior o bônus. 💪
-        </p>
-      </div>
+      <p className="text-xs text-slate-600">
+        A campanha premia o seu resultado e também o da sua empresa. O bônus tem três partes, os blocos da Matriz de KPIs:
+        a do seu cargo (Bloco 3), apurada durante o mês, e as da empresa (Blocos 1 e 2), apuradas no período inteiro. 💪
+      </p>
 
       <ol className="space-y-3 text-xs text-slate-700 leading-relaxed">
         <li className={passo}>
           <span className={num}>1</span>
           <div>
-            <b>👥 Quem está apto a participar.</b> Os cargos que participam da campanha são os da tabela
-            <b> Bônus-alvo - Serviços</b>, mais abaixo. É preciso estar com o cadastro <b>“1 - Trabalhando”</b> ou
-            <b>“9 - Férias”</b> no menu Funcionários, sem data de demissão, e na empresa da campanha. Quem está de férias
-            participa normalmente; outros afastamentos (doença, licença…) e demitidos não participam.
+            <b>👥 Quem participa.</b> Os cargos da tabela <b>Bônus-alvo - Serviços</b>, mais abaixo. É preciso estar no cadastro
+            como <b>“1 - Trabalhando”</b> ou <b>“9 - Férias”</b>, na empresa da campanha. Quem está de férias participa
+            normalmente; outros afastamentos (doença, licença…) e demitidos não recebem.
           </div>
         </li>
         <li className={passo}>
           <span className={num}>2</span>
           <div>
-            <b>🎯 Suas metas.</b> Cada cargo é avaliado pelos indicadores do <b>Bloco 3 - Serviços</b> da Matriz de KPIs,
-            com as metas aprovadas no Planejamento de Metas ou definidas na própria Matriz de KPIs.
+            <b>💰 Seu bônus-alvo.</b> Cada cargo tem um valor de <b>Meta</b> e um de <b>Supermeta</b> por mês, dividido em três partes:
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              <li><b>Bloco 1 - Corporativo{n ? ` (${pct0(n.pesos.companhia)})` : ''}:</b> resultado da empresa.</li>
+              <li><b>Bloco 2 - Departamental{n ? ` (${pct0(n.pesos.departamento)})` : ''}:</b> resultado do departamento de Serviços da empresa.</li>
+              <li><b>Bloco 3 - Serviços{n ? ` (${pct0(n.pesos.individual)})` : ''}:</b> resultado do seu cargo.</li>
+            </ul>
           </div>
         </li>
         <li className={passo}>
           <span className={num}>3</span>
           <div>
-            <b>📅 Apuração toda semana.</b> As semanas vão de domingo a sábado, as mesmas da Matriz de KPIs (veja a tabela abaixo).
-            Uma semana incompleta no começo ou no fim do mês só conta sozinha se tiver uma quarta-feira; senão, é somada à
-            semana vizinha — por isso o mês poderá ter <b>4 ou 5 semanas</b>. Em cada semana é calculada a <b>soma da contribuição</b>, que será o valor extraído de contribuição de cada
-            indicador que possuir valores de pesos.
+            <b>🎯 Bloco 3: como o seu resultado é medido.</b> Cada indicador do seu cargo na Matriz de KPIs tem uma meta e um peso. A soma de
+            (peso × atingimento) é a sua <b>contribuição</b>.
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {tipos.individual && <li><b>Pelo resultado de cada pessoa:</b> {tipos.individual}.</li>}
+              {tipos.setor && <li><b>Pelo resultado do setor ou da empresa</b> (igual para todos do cargo): {tipos.setor}.</li>}
+            </ul>
           </div>
         </li>
         <li className={passo}>
           <span className={num}>4</span>
           <div>
-            <b>📊 Faixa de pagamento.</b> A contribuição da semana mostra em qual faixa você ficou, e cada faixa
-            diz quanto do bônus você recebe — sobre a <b>Meta</b> ✅ ou, nas faixas mais altas, sobre a <b>Supermeta</b> 🚀.
-            Por exemplo: se a sua contribuição na semana foi de 85% e a faixa de 80% a 90% paga 50% da Meta, você recebe
-            50% do bônus da Meta naquela semana. As faixas do mês estão na tabela <b>Faixas de pagamento</b>, mais abaixo.
+            <b>📅 Bloco 3: apuração por semana ou por mês</b>, conforme o cargo:
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {tipos.semanal && <li><b>Por semana:</b> {tipos.semanal}. A parte do Bloco 3 é dividida igualmente pelas semanas do mês (<b>4 ou 5</b>), e cada
+                semana é apurada separadamente. As semanas vão de domingo a sábado; no começo ou no fim do mês, a semana incompleta que não
+                tiver uma quarta-feira é somada à vizinha.</li>}
+              {tipos.mensal && <li><b>Por mês:</b> {tipos.mensal}. O resultado é um só, do mês inteiro, sobre a parte inteira do Bloco 3.</li>}
+            </ul>
           </div>
         </li>
         <li className={passo}>
           <span className={num}>5</span>
-          <div>
-            <b>💰 Valor da semana.</b> O bônus-alvo do mês (Meta ou Supermeta, tabela <b>Bônus-alvo - Serviços</b>) é dividido
-            entre os blocos da Matriz de KPIs — por exemplo, Bloco 1 - Corporativo 20%, Bloco 2 - Departamental 30% e
-            Bloco 3 - Serviços 50%. As partes do Bloco 1 e do Bloco 2 são <b>tudo ou nada</b>: a sua loja
-            precisa fazer <b>100% ou mais</b> no bloco, somando todo o período de pagamento; abaixo disso, a parte dele não é paga. A parte do
-            Bloco 3, dividida pela quantidade de semanas do mês, é o bônus-alvo da semana, e segue as faixas:
-            bônus da semana = <b>% aplicado sobre o bônus × bônus-alvo da semana</b>.
+          <div className="min-w-0">
+            <b>📊 Bloco 3: quanto paga.</b> A contribuição da semana (ou do mês, conforme o cargo) mostra em qual faixa você ficou:
+            {n ? (
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                <li>Abaixo de {pct0(n.faixas[0].min)}: <b>não paga</b>.</li>
+                {n.faixas.map((f, i) => (
+                  <li key={f.id || i}>
+                    {n.faixas[i + 1] ? `De ${pct0(f.min)} até menos de ${pct0(n.faixas[i + 1].min)}` : `${pct0(f.min)} ou mais`}: paga <b>{pct0(f.paga)} da {f.base === 'supermeta' ? 'Supermeta 🚀' : 'Meta'}</b>.
+                  </li>
+                ))}
+              </ul>
+            ) : <> cada faixa paga uma parte da <b>Meta</b> ou, na mais alta, da <b>Supermeta</b> 🚀. Abaixo da primeira faixa, não paga. Veja a tabela <b>Faixas de pagamento</b>, mais abaixo.</>}
           </div>
         </li>
         <li className={passo}>
           <span className={num}>6</span>
           <div>
-            <b>➕ Pagamento.</b> O bônus é a <b>soma das semanas</b> do Bloco 3 mais as partes dos Blocos 1 e 2 que a loja atingiu. O valor acumulado
-            é pago conforme o <b>período da campanha</b>: semanal, mensal, bimestral ou trimestral.
+            <b>🏢 Blocos 1 e 2: tudo ou nada.</b> Cada bloco é conferido separadamente, com um resultado só para o período da campanha inteiro{n ? ` (${nomesMeses})` : ''}.
+            Se a sua empresa fizer <b>100% ou mais</b> no bloco, a parte dele é paga inteira; abaixo de 100%, não é paga. Aqui não há faixas nem
+            Supermeta: a conta é sempre sobre a <b>Meta</b>.
+          </div>
+        </li>
+        {(!n || n.minimo != null) && (
+          <li className={passo}>
+            <span className={num}>7</span>
+            <div>
+              <b>⚠️ Atingimento mínimo do mês.</b> Para liberar as bonificações, o seu <b>% de atingimento do mês</b> precisa ser de no
+              mínimo <b>{n ? pct0(n.minimo) : 'o definido nas Regras-chave'}</b>. Abaixo disso, aquele mês não paga <b>nenhum dos três blocos</b>, mesmo que alguma
+              semana tenha sido boa ou que a empresa tenha atingido os Blocos 1 e 2. Os outros meses não são afetados.
+            </div>
+          </li>
+        )}
+        <li className={passo}>
+          <span className={num}>{!n || n.minimo != null ? 8 : 7}</span>
+          <div>
+            <b>➕ Pagamento.</b> Bônus = soma das semanas ou dos meses do Bloco 3 + as partes dos Blocos 1 e 2 que foram atingidas.
+            {n && ['semanal', 'quinzenal'].includes(n.periodo) ? <> O Bloco 3 é pago por <b>{n.periodo === 'semanal' ? 'semana' : 'quinzena'}</b>; os cargos apurados por mês e os Blocos 1 e 2, depois do fim do mês.</>
+              : n ? <> O valor é acumulado e pago por período: <b>{nomesMeses}</b>.</> : <> O valor é acumulado e pago conforme o <b>período da campanha</b> (Regras-chave).</>}
+            {' '}Até os meses serem marcados como <b>conferidos</b>, os valores das abas Resultado e Pagamento são parciais e podem mudar.
           </div>
         </li>
       </ol>
 
-      <div className="rounded-md border border-blue-100 bg-white px-3 py-2 text-xs text-slate-700">
-        <b>🧮 Exemplo:</b> Meta do mês R$ 1.500,00 → parte do Bloco 3 - Serviços (50%) = R$ 750,00 → em 5 semanas =
-        R$ 150,00 por semana. Contribuição de 85% na semana → faixa que paga 50% da Meta → 50% × R$ 150,00 =
-        <b> R$ 75,00</b> naquela semana.
-      </div>
-
-      {/* Item 7 fica abaixo do exemplo, mantendo a numeração dos passos. */}
-      <div className={`${passo} text-xs text-slate-700 leading-relaxed`}>
-        <span className={num}>7</span>
-        <div>
-          ⚠️ Quando ativada nas Regras-chave, as bonificações só são liberadas se o <b>% de atingimento do mês</b> alcançar o mínimo definido.
-          Abaixo do mínimo, o mês não paga nenhum dos três blocos.
+      {ex && (
+        <div className="rounded-md border border-blue-100 bg-white px-3 py-2 text-xs text-slate-700 leading-relaxed">
+          <b>🧮 Exemplo (cargo apurado por semana):</b> Meta de {moedaBR(ex.meta)} por mês, meses de 5 semanas e contribuição de {pct0(ex.contrib)} em todas as semanas. A empresa atingiu o Bloco 1 e não
+          atingiu o Bloco 2.
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            <li><b>Bloco 3:</b> {pct0(n.pesos.individual)} de {moedaBR(ex.meta)} = {moedaBR(ex.b3)} no mês, ou {moedaBR(ex.base)} por semana. A faixa paga {pct0(ex.paga)}: {moedaBR(ex.semana)} por semana, {moedaBR(ex.mesB3)} no mês{n.meses.length > 1 ? ` e ${moedaBR(ex.totalB3)} em ${n.meses.length} meses` : ''}.</li>
+            <li><b>Bloco 1:</b> {pct0(n.pesos.companhia)} de {moedaBR(ex.meta)}{n.meses.length > 1 ? ` × ${n.meses.length} meses` : ''} = {moedaBR(ex.b1)}.</li>
+            <li><b>Bloco 2:</b> não atingido = {moedaBR(0)}.</li>
+            <li><b>Total a receber: {moedaBR(ex.total)}</b>.</li>
+          </ul>
         </div>
-      </div>
+      )}
       </>)}
     </section>
   )
@@ -2631,7 +3120,7 @@ function EditorCargos({ cargosLista, empresaPadrao = '', quadroInicial, novo, li
   const podeSalvar = !!nome.trim() && marcados.size > 0 && !(exigeUma && seguidoras.length && !valeEm.length)
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancelar() }}>
-      <div role="dialog" aria-modal="true" aria-label="Cargos da função" className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Cargos vinculados" className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-xl bg-white shadow-2xl">
         <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-slate-200">
           <p className="text-sm font-bold text-slate-900">{novo ? 'Adicionar cargo' : `Editar — ${linha?.nome}`}</p>
           <button type="button" onClick={onCancelar} aria-label="Fechar" className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
@@ -2679,7 +3168,7 @@ function EditorCargos({ cargosLista, empresaPadrao = '', quadroInicial, novo, li
                   </label>
                 ))}
               </div>
-              <p className="text-[11px] text-slate-500">A regra é a mesma em todas as marcadas. Desmarcada, a função não aparece naquela empresa (Regras, Resultado e Pagamento).</p>
+              <p className="text-[11px] text-slate-500">A regra é a mesma em todas as marcadas. Desmarcada, o cargo não aparece naquela empresa (Regras, Resultado e Pagamento).</p>
             </div>
           )}
           {temEmpresasResultado && unidades.length > 0 && (
@@ -2775,6 +3264,7 @@ function bloqueioAtingimentoMinimo(regras, totalMes) {
 }
 
 // Botão de engrenagem com um menu de ações (fecha ao clicar fora ou Esc).
+// desabilitado = ação em andamento (ícone gira); bloqueado = ainda não pode (nota diz o motivo).
 // flutuante: menu aberto por cima da página, alinhado à esquerda do botão (dentro de tabela com
 // rolagem, o menu comum ficaria cortado). Fecha ao rolar a página.
 export function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais ações', compacto = false }) {
@@ -2803,19 +3293,20 @@ export function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais açõe
   const alternar = () => {
     if (!aberto && flutuante && ref.current) {
       const r = ref.current.getBoundingClientRect()
-      setPos({ top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 184) }) // w-44 + margem: não sai da tela
+      setPos({ top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 232) }) // w-56 + margem: não sai da tela
     }
     setAberto((v) => !v)
   }
   const menu = (
     <div ref={menuRef} role="menu"
-      className={`${flutuante ? 'fixed z-50 w-44' : 'absolute right-0 top-full mt-1 z-30 w-64'} rounded-lg border border-slate-200 bg-white shadow-lg py-1`}
+      className={`${flutuante ? 'fixed z-50 w-56' : 'absolute right-0 top-full mt-1 z-30 w-64'} rounded-lg border border-slate-200 bg-white shadow-lg py-1`}
       style={flutuante && pos ? { top: pos.top, left: pos.left } : undefined}>
-      {itens.map(({ rotulo, icone: Icone, onClick, desabilitado, dica, perigo }) => (
-        <button key={rotulo} type="button" role="menuitem" disabled={desabilitado} title={dica}
+      {itens.map(({ rotulo, icone: Icone, onClick, desabilitado, bloqueado, nota, dica, perigo }) => (
+        <button key={rotulo} type="button" role="menuitem" disabled={desabilitado || bloqueado} title={dica}
           onClick={() => { setAberto(false); onClick() }}
           className={`w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-left disabled:opacity-50 ${perigo ? 'text-red-600 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-50'}`}>
-          <Icone className={`h-3.5 w-3.5 ${perigo ? 'text-red-500' : 'text-slate-500'} ${desabilitado ? 'animate-spin' : ''}`} /> {rotulo}
+          <Icone className={`h-3.5 w-3.5 ${perigo ? 'text-red-500' : 'text-slate-500'} ${desabilitado ? 'animate-spin' : ''} shrink-0`} />
+          <span>{rotulo}{nota && <span className="block text-[10px] font-normal">{nota}</span>}</span>
         </button>
       ))}
     </div>
@@ -2829,6 +3320,46 @@ export function MenuEngrenagem({ itens, flutuante = false, titulo = 'Mais açõe
       </button>
       {aberto && (flutuante ? createPortal(menu, document.body) : menu)}
     </div>
+  )
+}
+
+// Engrenagem de uma função do Bônus-alvo: as ações dela e "Ver cargos vinculados (n)", que só mostra a lista (alterar é no Editar).
+// Aparece também para quem não edita as Regras, só com os Cargos. cargos: null = função sem lista de cargos.
+function MenuFuncao({ nome, cargos, itens }) {
+  const [aberto, setAberto] = useState(false)
+  useEffect(() => {
+    if (!aberto) return undefined
+    const esc = (e) => { if (e.key === 'Escape') setAberto(false) }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [aberto])
+  return (
+    <>
+      <MenuEngrenagem flutuante compacto titulo={`Ações — ${nome}`} itens={[
+        ...(cargos ? [{ rotulo: `Ver cargos vinculados (${cargos.length})`, icone: Users, onClick: () => setAberto(true), dica: 'Ver os cargos do cadastro que fazem parte deste cargo da campanha' }] : []),
+        ...itens,
+      ]} />
+      {aberto && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setAberto(false) }}>
+          <div role="dialog" aria-modal="true" aria-label={`Cargos vinculados — ${nome}`} className="flex max-h-[80vh] w-full max-w-md flex-col rounded-xl bg-white text-left shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
+              <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Users className="h-4 w-4 text-blue-600" /> {nome} · Cargos vinculados ({cargos.length})</p>
+              <button type="button" onClick={() => setAberto(false)} aria-label="Fechar"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            {itens.some((i) => i.rotulo === 'Editar') && (
+              <p className="mx-5 mt-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                Somente consulta. Para alterar os cargos, clique na engrenagem deste cargo e escolha <b>Editar</b>.
+              </p>
+            )}
+            <ul className="overflow-auto px-5 py-3 text-xs text-slate-700">
+              {cargos.length ? cargos.map((c) => <li key={c} className="border-b border-slate-100 py-1.5 last:border-0">{c}</li>) : <li className="text-slate-500">Nenhum cargo vinculado.</li>}
+            </ul>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   )
 }
 
@@ -2854,6 +3385,12 @@ function BotoesEditarQuadro({ nome, aberto, alterado, salvando, onAlternar, onCa
     </span>
   )
 }
+// Meses do período da campanha, um selo para cada (OUT NOV DEZ).
+const SelosMeses = ({ meses }) => (
+  <span className={`inline-flex justify-center gap-1 ${meses.length > 4 ? 'flex-wrap' : 'whitespace-nowrap'}`}>
+    {meses.map((m) => <span key={m} className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">{MESES[m - 1]?.label.slice(0, 3).toUpperCase()}</span>)}
+  </span>
+)
 const textoPeriodo = (meses, ano) => `${meses.map((m) => MESES[m - 1]?.label.slice(0, 3).toUpperCase()).join('/')}/${ano}`
 const novaChaveGrupo = () => `g${Date.now().toString(36)}`
 const novaFaixa = (lista) => {
@@ -2861,11 +3398,11 @@ const novaFaixa = (lista) => {
   return { id: `f${Date.now().toString(36)}`, min: ultima ? Math.round((ultima.min + 0.1) * 10000) / 10000 : 0.8, paga: 1, base: 'meta' }
 }
 // A regra é uma só para o período: com algum mês dele fechado em alguma das empresas, não pode mudar.
-async function exigirMesesAbertos({ ano, meses, empresas, campanhaId, nomeUn }) {
+export async function exigirMesesAbertos({ ano, meses, empresas, campanhaId, nomeUn }) {
   const pares = empresas.flatMap((u) => meses.map((m) => ({ u, m })))
   const fechs = await Promise.all(pares.map(({ u, m }) => apiService.getCampanhaFechamento(Number(ano), m, u, campanhaId)))
   const fechados = pares.filter((_, i) => fechs[i]?.status === 'fechado')
-  if (fechados.length) throw new Error(`mês fechado em ${fechados.map(({ u, m }) => `${nomeUn(u)} (${MESES[m - 1]?.label})`).join(', ')}; reabra para mudar a regra`)
+  if (fechados.length) throw new Error(`mês já conferido em ${fechados.map(({ u, m }) => `${nomeUn(u)} (${MESES[m - 1]?.label})`).join(', ')}; reabra para mudar a regra`)
 }
 // Janela Editar / Adicionar cargo → regras da empresa com a função alterada (ou criada com a chave k).
 function aplicarEdicaoCargo(regras, unidade, ed, { nome, cargos, quadro, empresas, foraVinculo, semanal }, k) {
@@ -2996,7 +3533,10 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
     }
     return [...m.values()]
   }
-  const txtLojas = (l) => (l.length === lojas.length && l.length > 1 ? 'Todas as empresas' : l.map((id) => siglaEmpresa[lojas.find((x) => x.id === id)?.empresaId] || nomeLoja(id)).join(' · '))
+  // Sempre as siglas, mesmo quando a regra vale para todas (usuário, 28/12/2026).
+  const siglaDe = (id) => siglaEmpresa[lojas.find((x) => x.id === id)?.empresaId] || nomeLoja(id)
+  const txtLojas = (l) => l.map(siglaDe).join(' · ')
+  const selosLojas = (l) => <span className="flex flex-wrap gap-1">{l.map((id) => <SiglaLoja key={id} loja={{ sigla: siglaDe(id), nome: nomeLoja(id) }} />)}</span>
   const cargosDe = (regras, id, l) => {
     const salvos = l.cargos ? lerCaminho(regras, l.cargos) : null
     return Array.isArray(salvos) ? salvos : cargosPadraoDaLinha(l.k, regras, id, cargosLista)
@@ -3046,7 +3586,7 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
   }
   const podeExcluir = (f) => f.itens.every(({ id, l }) => !propria(id, l.k) || !existeNaOrigem(id, l.k))
   const excluir = async (f) => {
-    if (!await confirmar(`Excluir a função "${f.itens[0].l.nome}" e as metas dela?\n\nEla sai de: ${f.lojas.map(nomeUn).join(', ')}. Clique em Salvar para gravar.`)) return
+    if (!await confirmar(`Excluir o cargo "${f.itens[0].l.nome}" e as metas dele?\n\nEle sai de: ${f.lojas.map(nomeUn).join(', ')}. Clique em Salvar para gravar.`)) return
     setSecaoAberta('bonus')
     mudar(f.lojas, (g, id) => {
       const { l } = f.itens.find((x) => x.id === id)
@@ -3149,7 +3689,8 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
   return (
     <div className="space-y-5">
       {slotAcoes ? createPortal(barra, slotAcoes) : barra}
-      <ComoFunciona />
+      <ComoFunciona mes={mes} lojas={lojas.filter((x) => !semRegras.some((d) => d.id === x.id)).map((x) => ({ id: x.id, regras: ras(x.id) }))}
+        iguais={chaves.length === 1 && faixas.length === 1 && divisoes.length === 1} />
       {!podeEditarRegras && <p className="text-xs text-slate-500">🔒 Somente visualização — seu grupo de acesso não pode editar as regras.</p>}
       {semRegras.length > 0 && (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
@@ -3199,8 +3740,8 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
             const mudarMinimo = (campo, v) => mudar(g.lojas, (x) => comValor(x, ['regrasChave', 'atingimentoMinimo', campo], v))
             const pagamento = periodicidadeDe(ras(g.lojas[0]))
             return (
-              <fieldset key={g.chave} disabled={!aberto('chave')} className="min-w-0">
-                <p className="mb-1 text-[10px] text-slate-500">{txtLojas(g.lojas)}</p>
+              <div key={g.chave} className="min-w-0">
+                {chaves.length > 1 && <div className="mb-1">{selosLojas(g.lojas)}</div>}
                 <table className="w-full text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-y border-slate-200">
@@ -3209,18 +3750,20 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
                   </thead>
                   <tbody>
                     <tr className="border-b border-slate-100">
-                      <td className="p-2 text-slate-700">Para liberar as bonificações, o <b>% de atingimento do mês</b> precisa ser de no mínimo</td>
-                      <td className="p-1.5"><PctInput rotulo="% de atingimento mínimo para liberar as bonificações" value={m.valor} onChange={(v) => mudarMinimo('valor', v)} /></td>
-                      <td className="p-2 text-center"><Interruptor ligado={!!m.ativo} rotulo="Considerar a regra de atingimento mínimo" onChange={(v) => mudarMinimo('ativo', v)} /></td>
+                      <td className="p-2 text-slate-700">
+                        Para liberar as bonificações, o <b>% de atingimento do mês</b> precisa ser de no mínimo
+                      </td>
+                      <td className="p-1.5"><fieldset disabled={!aberto('chave')} className="min-w-0"><PctInput rotulo="% de atingimento mínimo para liberar as bonificações" value={m.valor} onChange={(v) => mudarMinimo('valor', v)} /></fieldset></td>
+                      <td className="p-2 text-center"><fieldset disabled={!aberto('chave')} className="min-w-0"><Interruptor ligado={!!m.ativo} rotulo="Considerar a regra de atingimento mínimo" onChange={(v) => mudarMinimo('ativo', v)} /></fieldset></td>
                     </tr>
                     <tr>
                       <td className="p-2 text-slate-700"><b>Período da campanha</b><span className="block text-[10px] text-slate-500 mt-0.5">Definido no cadastro da campanha</span></td>
                       <td className="p-2 font-semibold text-slate-800">{PERIODICIDADES.find((x) => x.v === pagamento)?.label}</td>
-                      <td className="p-2 text-center"><span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap">{mesesDoPeriodo(pagamento, mes).map((x) => MESES[x - 1]?.label.slice(0, 3).toUpperCase()).join('/')}</span></td>
+                      <td className="p-2 text-center"><SelosMeses meses={mesesDoPeriodo(pagamento, mes)} /></td>
                     </tr>
                   </tbody>
                 </table>
-              </fieldset>
+              </div>
             )
           })}
         </section>
@@ -3246,13 +3789,13 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
             </fieldset>
           )
         })}
-        {!funcoes.length ? <p className="text-xs text-slate-500">Nenhuma função com bônus nas empresas.</p> : (
+        {!funcoes.length ? <p className="text-xs text-slate-500">Nenhum cargo com bônus nas empresas.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-t border-slate-200">
                   <th rowSpan={2} className={`${TH} w-9 border-b border-slate-200`} aria-label="Ações" />
-                  <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Função</th>
+                  <th rowSpan={2} className={`${TH} text-left align-bottom border-b border-slate-200`}>Cargo</th>
                   <th colSpan={4} className={`${TH} text-center border-l border-slate-200`}>Meta</th>
                   <th colSpan={4} className={`${TH} text-center border-l border-slate-200`}>Supermeta</th>
                 </tr>
@@ -3278,18 +3821,15 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
                   return (
                     <tr key={f.chave} className="border-b border-slate-100 last:border-0">
                       <td className="p-1.5 text-center">
-                        {podeEditarRegras && <MenuEngrenagem flutuante compacto titulo={`Ações — ${l.nome}`} itens={[
+                        <MenuFuncao nome={l.nome} cargos={cargos} itens={!podeEditarRegras ? [] : [
                           { rotulo: 'Editar', icone: Pencil, onClick: () => setEditor({ f }), dica: `Editar em ${f.lojas.map(nomeUn).join(', ')}` },
                           // Valor próprio de uma loja: lá, na empresa, é "Voltar à regra de todas".
                           ...(podeExcluir(f) ? [{ rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => excluir(f), dica: `Excluir de ${f.lojas.map(nomeUn).join(', ')}` }] : []),
-                        ]} />}
+                        ]} />
                       </td>
                       <td className="p-2 font-medium text-slate-700">
                         {l.nome}
-                        <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500" title={cargos.join('\n') || 'Nenhum cargo'}>
-                          <Users className="h-3 w-3" /> Cargos ({cargos.length})
-                        </span>
-                        <span className="block text-[10px] font-normal text-slate-500" title={f.lojas.map(nomeLoja).join('\n')}>{txtLojas(f.lojas)}</span>
+                        <span className="my-1 block">{selosLojas(f.lojas)}</span>
                         <span className={`block text-[10px] font-normal ${cfg.quadro ? 'text-slate-400' : 'text-amber-600'}`}>
                           {cfg.quadro ? `Bloco 3 - Serviços / ${nomeProprio(cfg.quadro)}${cfg.individual ? ' · individual' : ''}` : 'Sem quadro do Bloco 3'}
                           {soma && ` · soma ${soma.map(nomeUn).join(' + ')}`}
@@ -3348,7 +3888,7 @@ function RegrasTodas({ podeEditarRegras = false, slotAcoes = null, onSalvar, cam
           const gravarLista = (v) => mudar(g.lojas, (x, id) => comValor(x, ['faixasUnidade', id], v))
           return (
             <fieldset key={g.chave} disabled={!aberto('faixas')} className="space-y-2 min-w-0">
-              <p className="text-[10px] text-slate-500">{txtLojas(g.lojas)}</p>
+              {faixas.length > 1 && selosLojas(g.lojas)}
               <TabelaFaixas lista={lista} onMudar={gravarLista} />
               {podeEditarRegras && (
                 <button type="button" onClick={() => gravarLista([...lista, novaFaixa(lista)])} title={aberto('faixas') ? undefined : 'Clique na engrenagem para editar'}
@@ -3421,7 +3961,7 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
   const excluirLinha = async (l) => {
     const outras = lojasDaFuncao(l).iguais
     const onde = outras.length ? `Este cargo também está em ${outras.map(nomeUn).join(', ')} e será excluído de todas.` : 'Ela deixa de aparecer nesta empresa.'
-    if (!await confirmar(`Excluir a função "${l.nome}" e as metas dela do Bônus-alvo?\n\n${onde}\n\nVale para Resultado e Pagamento (${periodoTxt}). Clique em Salvar para gravar.`)) return
+    if (!await confirmar(`Excluir o cargo "${l.nome}" e as metas dele do Bônus-alvo?\n\n${onde}\n\nVale para Resultado e Pagamento (${periodoTxt}). Clique em Salvar para gravar.`)) return
     if (l.grupo) { removerGrupo(l.k); return }
     alterar(['linhasRemovidas', unidade, l.k], true)
   }
@@ -3660,7 +4200,7 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
   const origemBonusDados = segueBonus ? (vinculos.linhasMes || []).find((x) => x.unidade === vinculos.segue.bonus)?.dados : null
   // Função criada só nesta loja: some daqui (grupo e marca de valor próprio).
   const excluirFuncaoDaLoja = async (l) => {
-    if (!await confirmar(`Excluir a função "${l.nome}" de ${nomeEmpresa}?`)) return
+    if (!await confirmar(`Excluir o cargo "${l.nome}" de ${nomeEmpresa}?`)) return
     removerGrupo(l.k)
     alterar(['linhasProprias'], [...linhasProprias].filter((k) => k !== l.k))
     setSecaoAberta('bonus')
@@ -3785,7 +4325,7 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
     : [...lista].sort((a, b) => (ordemFuncao === 'asc' ? 1 : -1) * String(a.nome).localeCompare(String(b.nome), 'pt-BR')))
   const tabelaBonus = (lista, garantias = false) => (
     lista.length === 0 ? (
-          <p className="text-xs text-slate-500">{garantias ? 'Nenhuma função de Garantias nesta empresa.' : 'Nenhuma função com bônus nesta empresa.'}</p>
+          <p className="text-xs text-slate-500">{garantias ? 'Nenhum cargo de Garantias nesta empresa.' : 'Nenhum cargo com bônus nesta empresa.'}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
@@ -3797,7 +4337,7 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
                     <button type="button" onClick={() => setOrdemFuncao((o) => (o === null ? 'asc' : o === 'asc' ? 'desc' : null))}
                       title={ordemFuncao === null ? 'Ordenar de A a Z' : ordemFuncao === 'asc' ? 'Ordenar de Z a A' : 'Voltar à ordem do cadastro'}
                       className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-blue-700">
-                      Função
+                      Cargo
                       {ordemFuncao === 'asc' ? <ArrowUp className="h-3 w-3" /> : ordemFuncao === 'desc' ? <ArrowDown className="h-3 w-3" /> : <ArrowUpDown className="h-3 w-3 text-slate-300" />}
                     </button>
                   </th>
@@ -3836,34 +4376,26 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
                   const soDaLoja = propria && l.grupo && !origemBonusDados?.gruposBonus?.[vinculos.segue.bonus]?.[l.k]
                   // Loja que segue o Bônus-alvo de outra: por função, "Usar valor próprio" / "Voltar a seguir".
                   const itensEngrenagem = !permRegras.editar ? [] : [
-                    { rotulo: 'Editar', icone: Pencil, onClick: () => setEditorCargos({ linha: l }), dica: 'Editar descrição, quadro do Bloco 3, empresas do resultado e cargos desta função' },
-                    ...(!propria || soDaLoja ? [{ rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => (soDaLoja ? excluirFuncaoDaLoja(l) : excluirLinha(l)), dica: `Excluir a função "${l.nome}" e as metas dela` }] : []),
-                    ...(segueBonus && !propria ? [{ rotulo: 'Usar valor próprio nesta função', icone: Unlink, onClick: () => usarValorProprioLinha(l), dica: 'Só esta função deixa de acompanhar as outras empresas; as demais continuam iguais' }] : []),
-                    ...(propria && !soDaLoja ? [{ rotulo: 'Voltar à regra de todas', icone: Link2, onClick: () => voltarASeguirLinha(l), dica: `Esta função volta a usar os valores de ${nomeUn(vinculos.segue.bonus)}` }] : []),
+                    { rotulo: 'Editar', icone: Pencil, onClick: () => setEditorCargos({ linha: l }), dica: 'Editar descrição, quadro do Bloco 3, empresas do resultado e cargos vinculados' },
+                    ...(!propria || soDaLoja ? [{ rotulo: 'Excluir', icone: Trash2, perigo: true, onClick: () => (soDaLoja ? excluirFuncaoDaLoja(l) : excluirLinha(l)), dica: `Excluir o cargo "${l.nome}" e as metas dele` }] : []),
+                    ...(segueBonus && !propria ? [{ rotulo: 'Usar valor próprio neste cargo', icone: Unlink, onClick: () => usarValorProprioLinha(l), dica: 'Só este cargo deixa de acompanhar as outras empresas; os demais continuam iguais' }] : []),
+                    ...(propria && !soDaLoja ? [{ rotulo: 'Voltar à regra de todas', icone: Link2, onClick: () => voltarASeguirLinha(l), dica: `Este cargo volta a usar os valores de ${nomeUn(vinculos.segue.bonus)}` }] : []),
                   ]
                   const onde = lojasDaFuncao(l)
                   return (
                     <tr key={l.k} className={`border-b border-slate-100 last:border-0 ${propria ? 'bg-violet-50/40' : ''}`}>
                       <td className="p-1.5 text-center">
-                        <MenuEngrenagem flutuante compacto titulo={`Ações — ${l.nome}`} itens={itensEngrenagem} />
-
+                        <MenuFuncao nome={l.nome} cargos={l.cargos ? cargosDaLinha(l) : null} itens={itensEngrenagem} />
                       </td>
                       <td className="p-2 font-medium whitespace-nowrap text-slate-700">
                         {l.nome}
                         {propria && (
                           <span className="ml-2 text-[10px] font-semibold text-violet-700"
-                            title={soDaLoja ? `Função só desta empresa (não existe em ${nomeUn(vinculos.segue.bonus)})` : `Esta função não segue ${nomeUn(vinculos.segue.bonus)}: usa os valores desta empresa`}>
+                            title={soDaLoja ? `Cargo só desta empresa (não existe em ${nomeUn(vinculos.segue.bonus)})` : `Este cargo não segue ${nomeUn(vinculos.segue.bonus)}: usa os valores desta empresa`}>
                             {soDaLoja ? 'só desta empresa' : 'valor próprio'}
                           </span>
                         )}
-                        {l.cargos && (
-                          <button type="button" onClick={() => setEditorCargos({ linha: l })} disabled={!editavelLinha}
-                            title={`Cargos que fazem parte de "${l.nome}": ${cargosDaLinha(l).join(', ') || 'nenhum'}`}
-                            className="ml-2 inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-blue-700">
-                            <Users className="h-3 w-3" /> Cargos ({cargosDaLinha(l).length})
-                          </button>
-                        )}
-                        <span className="block text-[10px] font-normal text-slate-500" title={nomeEmpresa}>{siglaUn(unidade)}</span>
+                        <span className="my-1 block"><SiglaLoja loja={{ sigla: siglaUn(unidade), nome: nomeEmpresa }} /></span>
                         {onde.iguais.length > 0 && (
                           <span className="block text-[10px] font-normal text-violet-700" title="É a mesma regra: alterar ou excluir aqui vale para todas">
                             Também em {onde.iguais.map(siglaUn).join(' · ')} — alterar aqui muda em todas
@@ -3912,10 +4444,10 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
     <div className="space-y-5">
       {/* Um só Salvar para a aba inteira (na linha das abas): grava as regras DESTA empresa para o mês/ano. */}
       {slotAcoes ? createPortal(botoesSalvar, slotAcoes) : <div className="flex justify-end">{botoesSalvar}</div>}
-      <ComoFunciona />
+      <ComoFunciona mes={mes} lojas={[{ id: unidade, regras: rascunho }]} />
       {!permRegras.editar && (
         <p className="text-xs text-slate-500">
-          {mesFechado ? `🔒 Somente visualização — ${nomeMes}/${ano} está fechado para esta empresa (reabra o mês para editar).`
+          {mesFechado ? `🔒 Somente visualização — ${nomeMes}/${ano} está conferido para esta empresa (reabra o mês para editar).`
               : '🔒 Somente visualização — seu grupo de acesso não pode editar as regras.'}
         </p>
       )}
@@ -3973,7 +4505,6 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
           {botoesSecao('chave')}
         </div>
         {controleVinculo('chave')}
-        <fieldset disabled={!podeEditar('chave')} className="min-w-0">
         <div className="overflow-x-auto">
           <table className="w-full text-xs border-collapse">
             <thead>
@@ -3990,9 +4521,10 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
                 return (
                   <tr className="border-b border-slate-100 last:border-0">
                     <td className={`p-2 ${ativo ? 'text-slate-700' : 'text-slate-400'}`}>
-                      Para liberar as bonificações semanais, o <b>% de atingimento do mês</b> precisa ser de no mínimo
+                      Para liberar as bonificações, o <b>% de atingimento do mês</b> precisa ser de no mínimo
                     </td>
                     <td className="p-1.5 text-left">
+                      <fieldset disabled={!podeEditar('chave')} className="min-w-0">
                       <span className={`inline-flex items-center gap-1 ${ativo ? '' : 'opacity-50 pointer-events-none'}`}>
                         <PctInput rotulo="% de atingimento mínimo para liberar as bonificações" value={r.valor}
                           onChange={(v) => alterar(['regrasChave', 'atingimentoMinimo', 'valor'], v)} />
@@ -4002,10 +4534,13 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </span>
+                      </fieldset>
                     </td>
                     <td className="p-2 text-center">
+                      <fieldset disabled={!podeEditar('chave')} className="min-w-0">
                       <Interruptor ligado={ativo} rotulo="Considerar a regra de atingimento mínimo"
                         onChange={(v) => alterar(['regrasChave', 'atingimentoMinimo', 'ativo'], v)} />
+                      </fieldset>
                     </td>
                   </tr>
                 )
@@ -4015,16 +4550,12 @@ function AbaRegras({ siglaEmpresa = {}, cargosLista = [], permRegras = {}, mesFe
                 <td className="p-2 text-slate-700"><b>Período da campanha</b><span className="block text-[10px] text-slate-500 mt-0.5">Definido no cadastro da campanha</span></td>
                 <td className="p-2 font-semibold text-slate-800">{PERIODICIDADES.find((x) => x.v === periodicidadeDe(regras))?.label}</td>
                 <td className="p-2 text-center">
-                  <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap"
-                    title="Meses que fazem parte do período">
-                    {mesesDoPeriodo(periodicidadeDe(regras), mes).map((x) => MESES[x - 1]?.label.slice(0, 3).toUpperCase()).join('/')}
-                  </span>
+                  <SelosMeses meses={mesesDoPeriodo(periodicidadeDe(regras), mes)} />
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        </fieldset>
       </section>
     </div>
 

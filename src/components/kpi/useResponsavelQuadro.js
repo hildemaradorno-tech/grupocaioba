@@ -80,6 +80,26 @@ export async function cargosAtuais() {
 }
 export const normNomeCadastro = norm
 
+// Todos os funcionários ativos do cadastro (aba Resultados, 29/12/2026): [{ nome, cargo, empresa }].
+let _todos = null
+export function funcionariosAtivos() {
+  if (!_todos) {
+    _todos = fetch(`${BACKEND_URL}/api/kpi/responsaveis?todos=1`).then(r => (r.ok ? r.json() : [])).catch(() => [])
+    _todos.then(l => { if (!Array.isArray(l) || !l.length) _todos = null })
+  }
+  return _todos
+}
+
+// Quadro do Bloco 3 (DAF) de uma pessoa pelo cargo + empresa do cadastro — só gerentes com quadro próprio.
+export function quadroGerenteDoCargo(cargo, empresa) {
+  const c = norm(cargo); const e = norm(empresa)
+  for (const [titulo, regra] of Object.entries(REGRAS.daf)) {
+    if (!/^GERENTE/.test(titulo)) continue
+    if (regra.cargo.test(c) && e.includes(regra.grupo) && (!regra.empresa || e.includes(regra.empresa))) return titulo
+  }
+  return null
+}
+
 // casas: cidades marcadas (ex.: ['CAMPO GRANDE','BARRETOS']); vazio = todas.
 // semEscolha: nenhuma empresa escolhida no cabeçalho (todas) — quadros com exigeEmpresa ficam sem nome.
 export const exigeEmpresaParaResponsavel = (titulo, matriz = 'daf') => !!REGRAS[matriz]?.[titulo]?.exigeEmpresa

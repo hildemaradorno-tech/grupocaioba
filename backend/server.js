@@ -51,6 +51,8 @@ import frotaRoutes from './routes/frota.js'
 import { iniciarSchedulerFrota } from './services/frotaAlertas.js'
 import { iniciarSchedulerArmazenamento } from './services/armazenamentoAlertas.js'
 import armazenamentoRoutes from './routes/armazenamento.js'
+import { iniciarSchedulerEntradaDocumentos } from './services/entradaDocumentos/scheduler.js'
+import entradaDocumentosRoutes from './routes/entradaDocumentos.js'
 import { iniciarAtualizacaoInfracoes } from './services/frotaInfracoes.js'
 
 const app = express()
@@ -103,6 +105,8 @@ app.use('/api/rpa-log', authMiddleware, requireMenu('bi/rpa-execucoes'), rpaLogR
 app.use('/api/frota', authMiddleware, requireMenu('frota'), frotaRoutes)
 // ── Controle de Armazenamento de Veículos Novos (botão Atualizar do Dealer.net) ─
 app.use('/api/armazenamento', authMiddleware, requireMenu('armazenamento-veiculos'), armazenamentoRoutes)
+// ── Lançamento de Entrada de Documentos (XML da Pégasus → conferência → robô da Roberty) ─
+app.use('/api/entrada-documentos', authMiddleware, requireMenu('entrada-documentos'), entradaDocumentosRoutes)
 
 // ── Rotas Extrato de Pagamento DAF (SharePoint — Banco de Dados - DAF - Extrato de Pagamentos) ─
 app.use('/api/extrato-daf', authMiddleware, requireMenu('garantia/extrato-pagamento-daf'), extratoDafRoutes)
@@ -569,6 +573,7 @@ async function start() {
   iniciarSchedulerRazao()
   iniciarSchedulerFrota()
   iniciarSchedulerArmazenamento()
+  iniciarSchedulerEntradaDocumentos()
   iniciarAtualizacaoInfracoes()
   // Relatório do RH já lido quando a primeira pessoa abrir Indicadores de RH (sem SharePoint configurado, só avisa).
   lerEmpregados().catch(err => console.error('[rh-indicadores] leitura inicial:', err.message))

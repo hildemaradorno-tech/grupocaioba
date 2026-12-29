@@ -3789,12 +3789,50 @@ export const apiService = {
     return data || null
   },
 
+  // Meses conferidos (fechados) da campanha, sem os valores: [{ ano, mes, unidade }].
+  getCampanhaMesesFechados: async (campanhaId = null) => {
+    const { data, error } = await daCampanha(supabase
+      .from(tabelaCampanha('fechamento', campanhaId)).select('ano, mes, unidade'), campanhaId)
+      .eq('periodo', 'MES').eq('status', 'fechado')
+    if (error) throw error
+    return data || []
+  },
+
   fecharCampanhaMes: async (ano, mes, unidade, dados, usuarioEmail = null, campanhaId = null) => {
     const { error } = await supabase
       .from(tabelaCampanha('fechamento', campanhaId))
       .upsert({ ...(campanhaId ? { campanha_id: campanhaId } : {}), ano, mes, unidade, periodo: 'MES', status: 'fechado', dados, fechado_em: new Date().toISOString(),
         fechado_por: usuarioEmail, reaberto_em: null, reaberto_por: null }, { onConflict: `${campanhaId ? 'campanha_id,' : ''}ano,mes,unidade,periodo` })
     if (error) throw error
+  },
+
+  // Modelo por Categoria: Conferido por PERÍODO e empresa, na mesma tabela, com periodo = 'CAT:<id do período>'
+  // (mes = último mês dele). Conferidos da campanha, sem os valores: [{ unidade, periodoId }].
+  getCampanhaPeriodosConferidos: async (campanhaId) => {
+    const { data, error } = await supabase.from('campanha_pv_fechamento').select('unidade, periodo')
+      .eq('campanha_id', campanhaId).like('periodo', 'CAT:%').eq('status', 'fechado')
+    if (error) throw error
+    return (data || []).map((x) => ({ unidade: x.unidade, periodoId: x.periodo.slice(4) }))
+  },
+  // Fotos (valores congelados) de um período: { [unidade]: { dados, fechado_em, fechado_por } }.
+  getCampanhaPeriodoFotos: async (campanhaId, periodoId) => {
+    const { data, error } = await supabase.from('campanha_pv_fechamento').select('unidade, dados, fechado_em, fechado_por')
+      .eq('campanha_id', campanhaId).eq('periodo', `CAT:${periodoId}`).eq('status', 'fechado')
+    if (error) throw error
+    return Object.fromEntries((data || []).map((x) => [x.unidade, x]))
+  },
+  conferirCampanhaPeriodo: async (campanhaId, { id, ano, meses }, unidade, dados, usuarioEmail = null) => {
+    const { error } = await supabase.from('campanha_pv_fechamento')
+      .upsert({ campanha_id: campanhaId, ano, mes: meses[meses.length - 1], unidade, periodo: `CAT:${id}`, status: 'fechado', dados,
+        fechado_em: new Date().toISOString(), fechado_por: usuarioEmail, reaberto_em: null, reaberto_por: null }, { onConflict: 'campanha_id,ano,mes,unidade,periodo' })
+    if (error) throw error
+  },
+  reabrirCampanhaPeriodo: async (campanhaId, periodoId, unidade, usuarioEmail = null) => {
+    const { data, error } = await supabase.from('campanha_pv_fechamento')
+      .update({ status: 'reaberto', reaberto_em: new Date().toISOString(), reaberto_por: usuarioEmail })
+      .eq('campanha_id', campanhaId).eq('periodo', `CAT:${periodoId}`).eq('unidade', unidade).select('unidade')
+    if (error) throw error
+    if (!data?.length) throw new Error('período não encontrado ou sem permissão.')
   },
 
   reabrirCampanhaMes: async (ano, mes, unidade, usuarioEmail = null, campanhaId = null) => {
@@ -3810,7 +3848,7 @@ export const apiService = {
     const { data, error } = await supabase.from('campanha_pv').select('*')
       .order('principal', { ascending: false }).order('vigencia_inicio', { ascending: false }).order('nome')
     if (error) throw error
-    return data || []
+    return (data || []).map((c) => ({ ...c, nome: c.nome.toUpperCase() })) // nome sempre em maiúsculas (pedido de 28/12/2026)
   },
   salvarCampanhaPv: async (id, dados, usuarioEmail = null) => {
     const { data, error } = await (id
@@ -3838,6 +3876,7 @@ export const apiService = {
     ).select('id')
     if (error) throw error
     if (!data?.length) throw new Error('sem permissão para alterar esta regra.')
+    return data[0]
   },
   excluirCampanhaCategoriaRegra: async (id) => {
     const { data, error } = await supabase.from('campanha_pv_categoria_regras').delete().eq('id', id).select('id')

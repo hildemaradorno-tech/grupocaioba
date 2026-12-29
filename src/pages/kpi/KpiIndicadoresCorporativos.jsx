@@ -175,8 +175,10 @@ export default function KpiIndicadoresCorporativos({ periodState: periodoMatriz 
     const mm = (m) => `${year}-${String(m).padStart(2, '0')}`
     const de = meses.length ? mm(meses[0]) : mm(1)
     const ate = meses.length ? mm(meses[meses.length - 1]) : mm(12)
-    return `/gestao/dre-gerencial?aba=orcado&grupo=TRUCKS&de=${de}&ate=${ate}`
-  }, [activePeriods, year])
+    // Empresas marcadas no seletor da Matriz (28/12/2026): a DRE abre só com elas (?cidades=); Todas = todas as Trucks.
+    const cidades = empresasParam ? `&cidades=${encodeURIComponent(empresasParam)}` : ''
+    return `/gestao/dre-gerencial?aba=orcado&grupo=TRUCKS${cidades}&de=${de}&ate=${ate}`
+  }, [activePeriods, year, empresasParam])
   const linhasPesos = useMemo(() => rows.map(r => ({ chave: r.indicador, tituloGerente: r.indicador, kpiId: 0, nome: rotuloIndicador(r.indicador), pesos: r.pesos })), [rows])
   const carregandoPrimeira = !data && loading
 
@@ -204,7 +206,7 @@ export default function KpiIndicadoresCorporativos({ periodState: periodoMatriz 
                   <span className="inline-flex items-center gap-1.5">
                     Indicador
                     {hasPermission('gestao/dre-gerencial/orcada') && (
-                      <Link to={linkDre} target="_blank" rel="noopener noreferrer" title="Ver os resultados na DRE Orçamentária (todas as Trucks, meses do período escolhido)"
+                      <Link to={linkDre} target="_blank" rel="noopener noreferrer" title="Ver os resultados na DRE Orçamentária (empresas e meses escolhidos)"
                         className="inline-flex items-center rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-blue-700">
                         <Landmark className="h-3.5 w-3.5" />
                       </Link>

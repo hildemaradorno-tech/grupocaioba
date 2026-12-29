@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Settings, TableProperties, Users, ShieldCheck, Building2, Layers, FolderTree, Box as BoxIcon, Briefcase, Tag, Wrench, Package, TrendingUp, FileCheck2, ScrollText, CalendarX, Calendar, Target, ShoppingBag, Car, Cog, ClipboardCheck, UserCheck, LogOut, BarChart2, Wallet, ClipboardList, Home, FolderKanban, CircleDot, FileText, Truck, Calculator, BookOpen, GraduationCap, Presentation, KeyRound, Eye, EyeOff, X, AlertTriangle, Bike, Network, PieChart, Share2, Gauge, Ruler, ShieldAlert, Landmark, Hash, ListChecks, ExternalLink, Workflow, Trophy, Percent, Palmtree, PhoneCall, PlugZap, Bell, Warehouse, Archive, Megaphone, ArrowRightLeft, Bot, SlidersHorizontal, ChevronRight, Receipt, TrainFront, DatabaseZap, FolderSync, FolderUp, CloudCog, HeartPulse, BarChart3, LifeBuoy, BookMarked, FileArchive } from 'lucide-react'
+import { Settings, TableProperties, Users, ShieldCheck, Building2, Layers, FolderTree, Box as BoxIcon, Briefcase, Tag, Wrench, Package, TrendingUp, FileCheck2, ScrollText, CalendarX, Calendar, Target, ShoppingBag, Car, Cog, ClipboardCheck, UserCheck, LogOut, BarChart2, Wallet, ClipboardList, Home, FolderKanban, CircleDot, FileText, Truck, Calculator, BookOpen, GraduationCap, Presentation, KeyRound, Eye, EyeOff, X, AlertTriangle, Bike, Network, PieChart, Share2, Gauge, Ruler, ShieldAlert, Landmark, Hash, ListChecks, ExternalLink, Workflow, Trophy, Percent, Palmtree, PhoneCall, PlugZap, Bell, Warehouse, Archive, Megaphone, ArrowRightLeft, Bot, SlidersHorizontal, ChevronRight, Receipt, TrainFront, DatabaseZap, FolderSync, FolderUp, CloudCog, HeartPulse, BarChart3, LifeBuoy, BookMarked, FileArchive, FileInput } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import TrocarSenhaObrigatoria from '../pages/TrocarSenhaObrigatoria'
 import { supabase } from '../services/supabaseClient'
@@ -43,7 +43,7 @@ function getActiveSectionKey(pathname) {
   if (pathname.startsWith('/auditoria-externa')) return '_contabilidade' // Contabilidade › Gestão (antes da regra /auditoria)
   if (pathname.startsWith('/auditoria') || pathname.startsWith('/garantia') || pathname.startsWith('/honda') || pathname.startsWith('/truckpag') || pathname.startsWith('/bpm')) return '_controle-processos'
   if (pathname.startsWith('/projetos') || pathname.startsWith('/bi/projetos')) return '_gestao-projetos'
-  if (pathname.startsWith('/frota') || pathname.startsWith('/armazenamento-veiculos')) return '_controle-processos'
+  if (pathname.startsWith('/frota') || pathname.startsWith('/armazenamento-veiculos') || pathname.startsWith('/entrada-documentos')) return '_controle-processos'
   if (pathname.startsWith('/calculadoras')) return '_controle-processos'
   if (pathname.startsWith('/bi') || pathname.startsWith('/kpi')) return '_bi'
   if (pathname.startsWith('/documentacoes') || pathname.startsWith('/rpa') || pathname.startsWith('/ecossistema')) return '_documentacoes'
@@ -591,7 +591,7 @@ export default function SidebarLayout() {
       case '_controle-processos':
         return (
           <>
-            {(canView('bpm/nfe-cancelamento-devolucao') || canView('truckpag/titulos') || canView('truckpag/conciliacao') || canView('armazenamento-veiculos') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
+            {(canView('bpm/nfe-cancelamento-devolucao') || canView('truckpag/titulos') || canView('truckpag/conciliacao') || canView('armazenamento-veiculos') || canView('entrada-documentos') || canView('garantia/extrato-pagamento-daf') || canViewSection('_pecas') || canViewSection('_pecas-motos') || canView('calculadoras/venda-servico')) && (
               <FlyGroup label="Controle de Processos" />
             )}
             {canView('bpm/nfe-cancelamento-devolucao') && <FlyItem to="/bpm/nfe-cancelamento-devolucao" icon={Workflow} onClose={closeFlyout}>Cancelamento/Devolução NF-e</FlyItem>}
@@ -599,6 +599,7 @@ export default function SidebarLayout() {
         <FlyItem to={canView('truckpag/conciliacao') ? "/truckpag/conciliacao" : "/truckpag/titulos"} icon={Truck} onClose={closeFlyout}>TruckPag a Receber</FlyItem>
       )}
             {canView('armazenamento-veiculos') && <FlyItem to="/armazenamento-veiculos" icon={Warehouse} onClose={closeFlyout}>Controle de Armazenamento de Veículos Novos</FlyItem>}
+            {canView('entrada-documentos') && <FlyItem to="/entrada-documentos" icon={FileInput} onClose={closeFlyout}>Lançamento de Entrada de Documentos</FlyItem>}
             {canView('garantia/extrato-pagamento-daf') && <FlyItem to="/garantia/extrato-pagamento-daf" icon={Receipt} onClose={closeFlyout}>Extrato de Pagamento DAF</FlyItem>}
             {/* Agrupamento Administrativo (21/12/2026) */}
             {canView('frota') && <FlyGroup label="Administrativo" />}

@@ -29,6 +29,23 @@ function falhasDaExecucao(det) {
   return out
 }
 
+// Topo da Campanha: data e hora da última Atualização (mesmo registro e horário da etiqueta da Matriz).
+// sync = retorno do useSincronizacaoKpi.
+export function UltimaAtualizacao({ sync }) {
+  const { ultima, executando } = sync
+  const quando = formatDataHora(ultima?.iniciado_em)
+  if (executando) return <p className="flex items-center gap-1.5 text-[11px] text-slate-500"><Loader2 className="h-3 w-3 animate-spin" /> Atualizando os números…</p>
+  if (!quando) return <p className="text-[11px] text-slate-500">Última atualização: —</p>
+  const falhas = falhasDaExecucao(ultima.detalhes)
+  const problema = { ERRO: 'terminou com erro, os números não foram atualizados', PARCIAL: 'parcial, algumas partes falharam', EXECUTANDO: 'não concluída' }[ultima.status]
+  return (
+    <p title={problema && falhas.length ? falhas.map(f => `• ${f}`).join('\n') : undefined}
+      className={`text-[11px] ${ultima.status === 'ERRO' ? 'text-red-600' : problema ? 'text-amber-700' : 'text-slate-500'}`}>
+      Última atualização: <b>{quando}</b>{problema ? ` (${problema})` : ''}
+    </p>
+  )
+}
+
 // Só exibe a origem do dado (sincronizado vs. mock) e quando foi a última sincronização — e, desde
 // 16/11/2026, se ela terminou parcial (alguma parte falhou) ou com erro, com o motivo na dica.
 // compacto: fonte e espaçamento menores (Matriz de KPIs: embaixo dos seletores de período).

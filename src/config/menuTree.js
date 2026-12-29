@@ -352,6 +352,15 @@ export const MENU_TREE = [
           { key: 'armazenamento-veiculos', label: 'Controle de Armazenamento de Veículos Novos' },
         ],
       },
+      // Lançamento de Entrada de Documentos (29/12/2026) — XML da Pégasus, regras e robô; botões em acoesMenu.js
+      {
+        key: '_entrada-documentos',
+        label: 'Lançamento de Entrada de Documentos',
+        navTo: 'entrada-documentos',
+        children: [
+          { key: 'entrada-documentos', label: 'Lançamento de Entrada de Documentos' },
+        ],
+      },
       // Extrato de Pagamento DAF (19/11/2026) — planilha do SAP (Account-303920.xlsx) lida do SharePoint
       {
         key: '_garantia.extrato-daf',

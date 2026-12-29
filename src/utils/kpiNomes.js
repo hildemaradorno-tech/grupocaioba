@@ -32,9 +32,14 @@ const NOMES_DO_QUADRO_DAF = {
 const NOMES_HONDA = {
   'Absorção de PV': '% ABSORÇÃO DO PÓS-VENDAS',
 }
+// Só na Matriz DAF, em todos os blocos e quadros (29/12/2026, pedido do usuário).
+const NOMES_DAF = {
+  'Contratos novos': 'Contratos novos (Plano de Manutenção DAF)',
+  'Contratos renovados': 'Contratos renovados (Plano de Manutenção DAF)',
+}
 // matriz: 'daf' (padrão) | 'honda'
 export const nomeIndicador = (n, quadro = null, matriz = 'daf') =>
-  (matriz === 'daf' && NOMES_DO_QUADRO_DAF[quadro]?.[n]) || (matriz === 'honda' && NOMES_HONDA[n]) || NOMES[n] || n
+  (matriz === 'daf' && (NOMES_DO_QUADRO_DAF[quadro]?.[n] || NOMES_DAF[n])) || (matriz === 'honda' && NOMES_HONDA[n]) || NOMES[n] || n
 
 // Sinal da meta (23/12/2026, pedido do usuário): sem a coluna "Or." nas Matrizes, o sinal vai dentro da célula da Meta,
 // como ≥ (maior ou igual) / ≤ (menor ou igual) — igual à meta já atinge 100%.

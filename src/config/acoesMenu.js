@@ -49,6 +49,23 @@ export const ACOES_POR_MENU = [
       { value: 'configurar_pastas', label: 'Configurar Pastas (quais aparecem e para quais grupos)' },
     ],
   },
+  // Lançamento de Entrada de Documentos (29/12/2026): conferidas no backend (routes/entradaDocumentos.js). Manual: livre.
+  {
+    menuPath: 'entrada-documentos',
+    acoes: [
+      { value: 'atualizar',           label: 'Atualizar — ler os XMLs da Pégasus agora' },
+      { value: 'conferir',            label: 'Documento › Conferir de Novo' },
+      { value: 'liberar_divergencia', label: 'Documento › Liberar com Divergência' },
+      { value: 'reenviar',            label: 'Documento › Enviar / Reenviar ao Robô' },
+      { value: 'marcar_lancado',      label: 'Documento › Marcar como Lançado Manualmente' },
+      { value: 'ignorar',             label: 'Documento › Ignorar e Restaurar' },
+      { value: 'criar_regra',         label: 'Regras › Criar Regra (e Sugestões)' },
+      { value: 'importar_regras',     label: 'Regras › Importar Planilha (fornecedor x centro)' },
+      { value: 'editar_regra',        label: 'Regras › Editar Regra' },
+      { value: 'excluir_regra',       label: 'Regras › Excluir Regra' },
+      { value: 'configurar',          label: 'Engrenagem › Configurar (conferências, robôs e data inicial)' },
+    ],
+  },
   // Controle de Armazenamento de Veículos Novos (15/12/2026): conferidas também no banco (arm_veiculos_novos.sql)
   {
     menuPath: 'armazenamento-veiculos',
@@ -782,8 +799,14 @@ export const ACOES_POR_MENU = [
     menuPath: 'bi/campanha/apuracao',
     acoes: [
       { value: 'ver_matriz',        label: 'Ver Bloco 3 da Matriz de KPIs (pop-up)' },
-      { value: 'fechar_mes',        label: 'Fechar Mês (congela os valores da empresa no mês)' },
-      { value: 'reabrir_mes',       label: 'Reabrir Mês Fechado' },
+      { value: 'fechar_mes',        label: 'Marcar como Conferido (congela os valores da empresa no mês ou período)' },
+      { value: 'reabrir_mes',       label: 'Reabrir Mês ou Período Conferido' },
+    ],
+  },
+  {
+    menuPath: 'bi/campanha/pagamento',
+    acoes: [
+      { value: 'exportar',          label: 'Exportar Relatório de Pagamento (Excel)' },
     ],
   },
   {

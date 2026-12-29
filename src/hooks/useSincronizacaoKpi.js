@@ -8,6 +8,7 @@ import { getStatusSincronizacao, executarSincronizacaoAgora } from '../services/
 // fique travado em TODAS as telas abertas (de qualquer pessoa) até a atualização terminar.
 //   executando: true enquanto há uma atualização rodando no backend (iniciada por qualquer um)
 //   porQuem:    e-mail de quem iniciou (quando o backend informa)
+//   ultima:     última atualização registrada (kpi_sync_execucoes), para mostrar data e hora na tela
 //   iniciar():  dispara a atualização (se já houver uma rodando, só passa a acompanhar)
 //   onConcluido(status): chamado quando uma atualização acompanhada termina ('SUCESSO' | 'PARCIAL' | 'ERRO')
 const INTERVALO_RODANDO_MS = 5000
@@ -17,6 +18,7 @@ export function useSincronizacaoKpi(onConcluido) {
   const [executando, setExecutando] = useState(false)
   const [porQuem, setPorQuem] = useState(null)
   const [mensagem, setMensagem] = useState('')
+  const [ultima, setUltima] = useState(null)
   const rodandoAntes = useRef(false)
   const concluidoRef = useRef(onConcluido)
   concluidoRef.current = onConcluido
@@ -25,6 +27,7 @@ export function useSincronizacaoKpi(onConcluido) {
     const st = await getStatusSincronizacao()
     const ult = st?.ultimaExecucao
     const agora = !!st?.executandoAgora
+    if (st?.configurado) setUltima(ult || null) // backend fora do ar: mantém a última conhecida
     setExecutando(agora)
     setPorQuem(agora ? (ult?.status === 'EXECUTANDO' ? ult.usuario_email || null : null) : null)
     // Terminou (estava rodando e parou): avisa a tela para recarregar os dados.
@@ -51,7 +54,7 @@ export function useSincronizacaoKpi(onConcluido) {
     return () => { vivo = false; clearTimeout(timer) }
   }, [consultar])
 
-  // automatica: disparada sozinha ao abrir a Matriz (1ª vez no dia) — só muda o aviso.
+  // automatica: disparada sozinha ao abrir a Matriz ou a Campanha (1ª vez no dia) — só muda o aviso.
   const iniciar = useCallback(async (usuarioEmail, { automatica = false } = {}) => {
     setMensagem('')
     try {
@@ -78,5 +81,24 @@ export function useSincronizacaoKpi(onConcluido) {
     }
   }, [consultar])
 
-  return { executando, porQuem, mensagem, iniciar }
+  return { executando, porQuem, mensagem, ultima, iniciar }
+}
+
+// Atualização automática 1 vez por dia (Matriz, 14/11/2026; Campanha, 28/12/2026): ao abrir a tela, se a última
+// Atualização não começou HOJE (horário de Campo Grande), qualquer usuário dispara — o botão gira para todos
+// e a tela recarrega ao terminar. Se outra pessoa já estiver atualizando, só acompanha (trava do backend).
+export function useAtualizacaoDiaria(sync, usuarioEmail) {
+  useEffect(() => {
+    let vivo = true
+    const dia = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Campo_Grande' })
+    getStatusSincronizacao().then(st => {
+      // configurado false = backend sem Supabase ou fora do ar (kpiService devolve assim): não dispara.
+      if (!vivo || !st?.configurado || st?.executandoAgora) return
+      const ultima = st?.ultimaExecucao?.iniciado_em
+      if (ultima && dia(new Date(ultima)) === dia(new Date())) return
+      sync.iniciar(usuarioEmail, { automatica: true })
+    }).catch(() => { /* backend fora do ar: segue com os dados guardados */ })
+    return () => { vivo = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BarChart2, TrendingUp, Activity, Wrench, Package, Wallet, RefreshCw, Loader2, BookOpen } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
@@ -6,8 +6,7 @@ import { useKpiYear, KPI_YEARS } from '../../context/KpiYearContext'
 import { useKpiSourceStatus } from '../../context/KpiSourceStatusContext'
 import DataSourceBadge from '../../components/kpi/DataSourceBadge'
 import EmpresasDafSelector, { useEmpresasDaf } from '../../components/kpi/EmpresasDafSelector'
-import { useSincronizacaoKpi } from '../../hooks/useSincronizacaoKpi'
-import { getStatusSincronizacao } from '../../services/kpiService'
+import { useSincronizacaoKpi, useAtualizacaoDiaria } from '../../hooks/useSincronizacaoKpi'
 import KpiDashboardExecutivo from './KpiDashboardExecutivo'
 import KpiIndicadoresCorporativos from './KpiIndicadoresCorporativos'
 import KpiIndicadoresOperacionais from './KpiIndicadoresOperacionais'
@@ -37,6 +36,7 @@ const ABAS_SO_GRUPO = new Set(['orcamento-backlog'])
 
 // Link da aba Resultados (27/12/2026): ?aba=…&ano=2026&periodo=q1|q2|q3|q4|fy[&quadro=…][&consultor=…|&mecanico=…][&hoje=1]
 // abre a Matriz já no bloco, ano e período do valor clicado (trimestre → visão Trimestral; fy → visão Anual).
+// periodo=m10 ou m10,m11 (link da Campanha, 28/12/2026): visão Mensal nesses meses (dois ou mais: com o Total selecionado).
 function filtrosDoLink() {
   try {
     const p = new URLSearchParams(window.location.search)
@@ -66,6 +66,10 @@ export default function KpiMatriz() {
     const l = filtrosDoLink()
     try {
       if (l.visao === 'trimestral') localStorage.setItem('period_kpi-matriz_visibleT', JSON.stringify({ q1: false, q2: false, q3: false, q4: false, [l.periodo]: true }))
+      if (/^m\d\d(,m\d\d)*$/.test(l.periodo || '')) {
+        const ms = l.periodo.split(',')
+        localStorage.setItem('period_kpi-matriz_visibleM', JSON.stringify({ ...Object.fromEntries(ms.map(m => [m, true])), sel: ms.length > 1 }))
+      }
       if (l.quadro) sessionStorage.setItem('kpi-matriz-bloco3-servicos-quadro', l.quadro)
       if (l.area) sessionStorage.setItem('kpi-matriz-bloco2-area', l.area)
     } catch { /* sem storage */ }
@@ -89,22 +93,8 @@ export default function KpiMatriz() {
   // backend): o botão fica travado em todas as telas enquanto qualquer pessoa estiver atualizando,
   // e ao terminar a Matriz recarrega os dados.
   const sync = useSincronizacaoKpi((status) => { if (status !== 'ERRO') refreshData() })
-  // Atualização automática 1 vez por dia (pedido do usuário, 14/11/2026): ao abrir a Matriz, se a última
-  // Atualização não começou HOJE (horário de Campo Grande), qualquer usuário dispara — o botão gira para todos
-  // e a tela recarrega ao terminar. Se outra pessoa já estiver atualizando, só acompanha (trava do backend).
-  useEffect(() => {
-    let vivo = true
-    const dia = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Campo_Grande' })
-    getStatusSincronizacao().then(st => {
-      // configurado false = backend sem Supabase ou fora do ar (kpiService devolve assim): não dispara.
-      if (!vivo || !st?.configurado || st?.executandoAgora) return
-      const ultima = st?.ultimaExecucao?.iniciado_em
-      if (ultima && dia(new Date(ultima)) === dia(new Date())) return
-      sync.iniciar(user?.email, { automatica: true })
-    }).catch(() => { /* backend fora do ar: segue com os dados guardados */ })
-    return () => { vivo = false }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // 1ª abertura do dia (Matriz ou Campanha) atualiza sozinha.
+  useAtualizacaoDiaria(sync, user?.email)
   const abasVisiveis = ABAS.filter(a => hasPermission(a.permKey))
   // ?aba=bloco3-servicos (ex.: link da Campanha Pós-Venda) abre direto nessa aba, se o usuário puder vê-la.
   const [params] = useSearchParams()
