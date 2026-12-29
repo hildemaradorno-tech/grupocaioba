@@ -105,6 +105,17 @@ const BLOCO3_PV_TEMPLATE = [
       { id: 1, indicador: 'Faturamento Total Oficina (Peças + Serviços)', orientacao: '>', metrica: 'R$',  metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
       { id: 2, indicador: 'Margem Bruta Serviços',                        orientacao: '>', metrica: '%',   metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
       { id: 3, indicador: 'Margem Bruta Peças Oficina',                   orientacao: '>', metrica: '%',   metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      // Produtividade e Eficiência da Oficina (29/12/2026, pedido do usuário): horas dos mecânicos das empresas marcadas
+      // (todas = as 4 Trucks), mesma conta da tela Indicadores de Produtividade; meta = Regras de Cores da tela.
+      // Indicadores dos gerentes abaixo dele (29/12/2026, pedido do usuário: o Gerente Geral tem os indicadores de
+      // Serviço CG, Filiais e Processos e Qualidade), sempre das empresas marcadas (todas = as 4 Trucks).
+      { id: 21, indicador: 'Eficácia da Oficina',                         orientacao: '>', metrica: '%',   metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      { id: 19, indicador: 'Produtividade da Oficina',                    orientacao: '>', metrica: '%',   metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      { id: 20, indicador: 'Eficiência da Oficina',                       orientacao: '>', metrica: '%',   metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      // Balcão (Faturamento e Margem Peças Balcão) NÃO entra: é indicador do gerente de Peças (29/12/2026, pedido do usuário).
+      { id: 25, indicador: 'Taxa de Agendamento (Por Campanhas)',              orientacao: '>', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      { id: 26, indicador: 'Taxa de Agendamento Ativo (Por Data Agendamento)', orientacao: '>', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      { id: 27, indicador: 'Taxa de No-show (Por Data Agendamento)',           orientacao: '<', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
       // id 7 (Penetração Plano de Manutenção) trocado a pedido pelos indicadores do Consultor de Plano
       // (mesmos números e metas do BI Planos; ids novos para não herdar o peso do 7).
       { id: 10, indicador: 'Contratos novos',                             orientacao: '>', metrica: 'un',  metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
@@ -115,6 +126,7 @@ const BLOCO3_PV_TEMPLATE = [
       // Garantias com Digitação Atrasada (23/12/2026, pedido do usuário): mesmo número do Gerente de Processos e
       // Qualidade (Garantias DAF, empresas marcadas) e a meta das Regras e Metas de Garantias DAF; id novo.
       { id: 18, indicador: 'Garantias com Digitação Atrasada',                              orientacao: '<', metrica: 'un',  metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
+      { id: 24, indicador: 'Garantias Aguardando Aprovação DAF (fora do prazo)', orientacao: '<', metrica: 'un', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
       { id: 12, indicador: 'Garantias Recusadas (fora do prazo)',       orientacao: '<', metrica: 'un',  metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
       { id: 5, indicador: 'Absorção de Pós-Venda',                        orientacao: '>', metrica: '%',   metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
       { id: 8, indicador: 'NPS (Net Promoter Score)',                    orientacao: '>', metrica: 'pts', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
@@ -700,6 +712,7 @@ async function quadrosBloco3PosVenda({ year, refresh = false, fundo = false, emp
   const baseNomesNovos = base.map(q => (QUADROS_NOME_ANTIGO[q.tituloGerente] ? { ...q, tituloGerente: QUADROS_NOME_ANTIGO[q.tituloGerente] } : q))
   // Base guardada antes de um indicador novo existir (ex.: Pesquisa de Satisfação, 23/12/2026): completa pelo template.
   const PV_IDS_RETIRADOS = new Set(['GERENTE GERAL PÓS-VENDAS|15', 'GERENTE GERAL PÓS-VENDAS|16', 'GERENTE GERAL PÓS-VENDAS|17',
+    'GERENTE GERAL PÓS-VENDAS|22', 'GERENTE GERAL PÓS-VENDAS|23', // Balcão: indicador do gerente de Peças (29/12/2026)
     'GERENTE DE PROCESSOS E QUALIDADE|7', 'GERENTE DE PROCESSOS E QUALIDADE|8', 'GERENTE DE PROCESSOS E QUALIDADE|9'])
   const PV_NOME_DO_MODELO = new Set(['GERENTE GERAL PÓS-VENDAS|14', 'GERENTE DE PROCESSOS E QUALIDADE|6'])
   const completarPeloTemplate = (q) => {
@@ -722,6 +735,12 @@ async function quadrosBloco3PosVenda({ year, refresh = false, fundo = false, emp
       const v = efProdCasa?.[CASA_DO_GERENTE[q.tituloGerente]]
       return v ? comRealizadoDe(q, { 'Eficácia da Oficina': v.eficacia, 'Produtividade da Oficina': v.produtividade }) : q
     })
+  // Gerente Geral › Produtividade / Eficiência da Oficina (29/12/2026): empresas marcadas (horas somadas) ou as 4 Trucks.
+  const efProdGeral = casasSel ? await getEficaciaProdutividadeCasas(year, casasSel, { incluirHoje }).catch(() => null) : efProdCasa?.TODAS
+  if (efProdGeral) {
+    quadros = quadros.map(q => (q.tituloGerente === 'GERENTE GERAL PÓS-VENDAS'
+      ? comRealizadoDe(q, { 'Eficácia da Oficina': efProdGeral.eficacia, 'Produtividade da Oficina': efProdGeral.produtividade, 'Eficiência da Oficina': efProdGeral.eficiencia }) : q))
+  }
   quadros = aplicarPesos(quadros, comNomesAntigos(await getPesos('bloco3-pos-venda', year)), year)
   // Indicadores com meta de Garantias DAF: as metas digitadas na Matriz não valem (seriam aplicadas por cima).
   const chavesMetaGar = new Set(quadros.flatMap(q => q.kpis.filter(k => META_DE_GARANTIAS_DAF.has(k.indicador)).map(k => `${q.tituloGerente}|${k.id}`)))
@@ -729,11 +748,20 @@ async function quadrosBloco3PosVenda({ year, refresh = false, fundo = false, emp
     .filter(([k]) => !chavesMetaGar.has(k)))
   // Gerentes de loja › Eficácia / Produtividade da Oficina (14/11/2026): meta das Regras de Cores da tela
   // Indicadores de Produtividade (limite inferior da faixa verde de cada indicador) — a digitada na Matriz não vale.
-  const [metaEficacia, metaProdutividade] = await Promise.all([
+  const [metaEficacia, metaProdutividade, metaEficiencia] = await Promise.all([
     metaProdutividadeRegrasCor(year, 'eficacia').catch(() => null),
     metaProdutividadeRegrasCor(year, 'produtividade').catch(() => null),
+    metaProdutividadeRegrasCor(year, 'eficiencia').catch(() => null),
   ])
   for (const q of quadros) {
+    if (q.tituloGerente === 'GERENTE GERAL PÓS-VENDAS') {
+      for (const k of q.kpis) {
+        const meta = k.indicador === 'Produtividade da Oficina' ? metaProdutividade : k.indicador === 'Eficiência da Oficina' ? metaEficiencia
+          : k.indicador === 'Eficácia da Oficina' ? metaEficacia : undefined
+        if (meta !== undefined) { if (meta) metasManuaisPv[`${q.tituloGerente}|${k.id}`] = meta; else delete metasManuaisPv[`${q.tituloGerente}|${k.id}`] }
+      }
+      continue
+    }
     if (!CASA_DO_GERENTE[q.tituloGerente]) continue
     for (const k of q.kpis) {
       const meta = k.indicador === 'Eficácia da Oficina' ? metaEficacia : k.indicador === 'Produtividade da Oficina' ? metaProdutividade : undefined
@@ -805,7 +833,8 @@ function comGarantiasQualidade(base, garantia, agendamento = null, planos = null
         const campoAud = audQuadro && INDICADORES_AUDITORIA_OS[k.indicador]
         if (campoAud) {
           const d = audQuadro[campoAud]
-          return d ? injectMeta(injectPeriods(k, d.realizado, v => v ?? null), d.meta) : k
+          // dataAud (29/12/2026): data da auditoria finalizada usada em cada período — a tela mostra ao lado do nome.
+          return d ? { ...injectMeta(injectPeriods(k, d.realizado, v => v ?? null), d.meta), dataAud: d.dataAud || {} } : k
         }
         const campoAg = INDICADORES_AGENDAMENTO_QUALIDADE[k.indicador]
         const campoPl = INDICADORES_PLANOS_QUALIDADE[k.indicador]
@@ -1238,7 +1267,7 @@ function comAuditoriaConsultor(q, auditoriaOs, consultor) {
       const campo = INDICADORES_AUDITORIA_OS[k.indicador]
       if (!campo) return k
       const d = dados?.[campo] || { realizado: {}, meta: auditoriaOs.grupo?.[campo]?.meta || {} }
-      return injectMeta(injectPeriods(k, d.realizado, v => v ?? null), d.meta)
+      return { ...injectMeta(injectPeriods(k, d.realizado, v => v ?? null), d.meta), dataAud: d.dataAud || {} }
     }),
   }
 }
@@ -2798,7 +2827,11 @@ async function calcularHondaBase({ year, casas, consultor = null, mecanico = nul
   const comAuditoria = (q, aud) => {
     const mapa = { 'O.S. aberta sem veículo na oficina': aud?.semVeiculo, 'O.S. >= 30 dias (% do Valor)': aud?.mais30 }
     const out = comRealizadoDe(q, Object.fromEntries(Object.entries(mapa).map(([k, v]) => [k, v?.realizado || {}])))
-    return { ...out, kpis: out.kpis.map(k => (mapa[k.indicador]?.meta ? injectMeta(k, mapa[k.indicador].meta) : k)) }
+    return { ...out, kpis: out.kpis.map(k => {
+      const d = mapa[k.indicador]
+      if (!d) return k
+      return { ...(d.meta ? injectMeta(k, d.meta) : k), dataAud: d.dataAud || {} } // data da auditoria usada (29/12/2026)
+    }) }
   }
   const consNorm = consultor ? semAcentoProd(consultor) : null
   const prodConsultor = consNorm ? prodCons?.porConsultor?.[consNorm]?.realizado : prodCons?.casasSel?.(nomeDe(casas))

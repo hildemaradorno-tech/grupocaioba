@@ -8,8 +8,11 @@
  *                                        e a data da auditoria ÷ valor total em aberto × 100 (card "Total O.S. > 30 dias")
  *
  * Fonte: auditorias gravadas no sistema (aud_auditorias / aud_auditoria_os), só empresas Caiobá Trucks.
- * Cada período (mês, semana, trimestre, ano) usa a ÚLTIMA auditoria da empresa dentro dele; sem auditoria
- * no período = sem valor. Grupo (todas as empresas) = soma da última auditoria de cada empresa no período.
+ * Só auditorias FINALIZADAS (29/12/2026, pedido do usuário: Respondido Total, Respondido Parcial ou Sem Resposta —
+ * as em andamento não entram). Cada período (mês, semana, trimestre, ano) usa a ÚLTIMA auditoria finalizada da
+ * empresa até o fim dele — se a da semana ainda não fechou, vale a da semana anterior. Período que ainda não
+ * começou = sem valor. Grupo (todas as empresas) = soma da última auditoria de cada empresa no período.
+ * dataAud: { período: [{ casa, data: 'AAAA-MM-DD' }] } — auditoria usada de cada loja (a tela mostra ao lado do indicador).
  * Meta (%, menor é melhor) = "Metas dos indicadores" da Auditoria: a do mês (aud_metas_indicadores) ou, sem
  * ela, a meta geral (aud_configuracoes) — a do mês da auditoria usada.
  *
@@ -18,8 +21,8 @@
  */
 import { cacheSwr } from './cacheSwr.js'
 import { getSupabaseAdmin } from './supabaseAdmin.js'
-import { numeroSemanaDoDia } from './kpiSemanas.js'
-import { mesesSelAtual } from './kpiMesesSel.js'
+import { semanasDoAno } from './kpiSemanas.js'
+import { intervaloSel } from './kpiMesesSel.js'
 
 const QUARTERS = { q1: [1, 2, 3], q2: [4, 5, 6], q3: [7, 8, 9], q4: [10, 11, 12] }
 const CASAS = ['CAMPO GRANDE', 'DOURADOS', 'TRÊS LAGOAS', 'CHAPADÃO DO SUL']
@@ -64,14 +67,19 @@ async function fetchTudo(montarQuery) {
 
 const diasEntre = (ini, fim) => (ini && fim ? Math.floor((new Date(fim + 'T12:00:00') - new Date(ini + 'T12:00:00')) / 86400000) : null)
 
-// Períodos em que cai uma data 'AAAA-MM-DD' do ano.
-function periodosDaData(iso, ano) {
-  if (!iso || Number(iso.slice(0, 4)) !== ano) return []
-  const mes = Number(iso.slice(5, 7)), dia = Number(iso.slice(8, 10))
-  const m = `m${String(mes).padStart(2, '0')}`
-  // 'sel' = "Total selecionado" (27/12/2026): a data num dos meses marcados.
-  return [m, `s${String(numeroSemanaDoDia(ano, mes, dia)).padStart(2, '0')}`, Object.keys(QUARTERS).find(q => QUARTERS[q].includes(mes)), 'fy',
-    ...(mesesSelAtual()?.includes(mes) ? ['sel'] : [])]
+// Início e fim ('AAAA-MM-DD') de cada período da Matriz no ano (meses, semanas, trimestres, ano e 'sel').
+const STATUS_FINALIZADA = new Set(['respondido_total', 'respondido_parcial', 'sem_resposta'])
+const iso = (a, m, d) => `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+function periodosDoAno(ano) {
+  const ult = (m) => new Date(ano, m, 0).getDate()
+  const out = {}
+  for (let m = 1; m <= 12; m++) out[`m${String(m).padStart(2, '0')}`] = [iso(ano, m, 1), iso(ano, m, ult(m))]
+  for (const [k, w] of Object.entries(semanasDoAno(ano))) out[k] = [iso(ano, w.mes, w.inicio), iso(ano, w.mes, w.fim)]
+  for (const [q, ms] of Object.entries(QUARTERS)) out[q] = [iso(ano, ms[0], 1), iso(ano, ms[2], ult(ms[2]))]
+  out.fy = [iso(ano, 1, 1), iso(ano, 12, 31)]
+  const sel = intervaloSel() // "Total selecionado" (27/12/2026)
+  if (sel) out.sel = [iso(ano, sel[0], 1), iso(ano, sel[1], ult(sel[1]))]
+  return out
 }
 
 export const normConsultor = (s) => norm(s).replace(/\s+/g, ' ')
@@ -91,7 +99,7 @@ async function calcular(ano, incluirHoje = false, casaFn = casaDaEmpresa, casas 
   if (!admin) return null
 
   const [auds, metasMes, cfg] = await Promise.all([
-    fetchTudo(() => admin.from('aud_auditorias').select('id, empresa_nome, data_auditoria, criado_em')
+    fetchTudo(() => admin.from('aud_auditorias').select('id, empresa_nome, data_auditoria, criado_em, status')
       .gte('data_auditoria', `${ano}-01-01`).lte('data_auditoria', `${ano}-12-31`).order('id')),
     admin.from('aud_metas_indicadores').select('mes, meta_pendentes_pct, meta_mais30_pct').eq('ano', ano).then(r => r.data || []),
     admin.from('aud_configuracoes').select('meta_pendentes_pct, meta_mais30_pct').limit(1).maybeSingle().then(r => r.data || {}),
@@ -99,6 +107,7 @@ async function calcular(ano, incluirHoje = false, casaFn = casaDaEmpresa, casas 
   const hojeMS = new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
   const audsTrucks = auds.map(a => ({ ...a, casa: casaFn(a.empresa_nome) }))
     .filter(a => a.casa && (incluirHoje || String(a.data_auditoria) < hojeMS)) // sem o dia atual: auditorias até ontem
+    .filter(a => STATUS_FINALIZADA.has(a.status)) // só auditorias finalizadas (29/12/2026)
   if (!audsTrucks.length) return null
 
   // Totais de cada auditoria: valor total em aberto, sem veículo e 30+ dias na oficina.
@@ -126,13 +135,16 @@ async function calcular(ano, incluirHoje = false, casaFn = casaDaEmpresa, casas 
     somar(porCons.get(c), r)
   }
 
-  // Última auditoria de cada empresa em cada período.
+  // Última auditoria finalizada de cada empresa até o fim de cada período (período ainda não começado = nada).
+  const ordem = (a) => `${a.data_auditoria}|${a.criado_em || ''}`
+  const ordenadas = [...audsTrucks].sort((x, y) => (ordem(x) < ordem(y) ? -1 : 1))
   const ultima = {} // casa → período → auditoria
-  for (const a of audsTrucks) {
-    for (const p of periodosDaData(a.data_auditoria, ano)) {
+  for (const [p, [ini, fim]] of Object.entries(periodosDoAno(ano))) {
+    if (ini > hojeMS) continue
+    for (const a of ordenadas) {
+      if (String(a.data_auditoria) > fim) break
       ultima[a.casa] ||= {}
-      const atual = ultima[a.casa][p]
-      if (!atual || `${a.data_auditoria}|${a.criado_em || ''}` > `${atual.data_auditoria}|${atual.criado_em || ''}`) ultima[a.casa][p] = a
+      ultima[a.casa][p] = a // a última (mais recente) até o fim do período fica
     }
   }
 
@@ -145,7 +157,7 @@ async function calcular(ano, incluirHoje = false, casaFn = casaDaEmpresa, casas 
   // Monta { realizado: {p: %}, meta: {p: %} } a partir das auditorias escolhidas de cada período.
   // somaDe(a) = somas da auditoria (padrão: a auditoria toda; por consultor: só as O.S. dele).
   const montar = (audsPorPeriodo, campoValor, campoMeta, somaDe = (a) => somaPorAud.get(a.id)) => {
-    const realizado = {}, meta = {}
+    const realizado = {}, meta = {}, dataAud = {}
     for (const [p, lista] of Object.entries(audsPorPeriodo)) {
       const somas = lista.map(somaDe).filter(Boolean)
       const total = somas.reduce((s, x) => s + x.total, 0)
@@ -153,8 +165,10 @@ async function calcular(ano, incluirHoje = false, casaFn = casaDaEmpresa, casas 
       realizado[p] = (somas.reduce((s, x) => s + x[campoValor], 0) / total) * 100
       const maisRecente = lista.reduce((m, a) => (a.data_auditoria > m.data_auditoria ? a : m))
       meta[p] = metaDoMes(maisRecente.data_auditoria, campoMeta)
+      // Uma data por loja (29/12/2026): com várias lojas, a tela mostra a auditoria finalizada usada de cada uma.
+      dataAud[p] = lista.map(a => ({ casa: a.casa, data: String(a.data_auditoria).slice(0, 10) }))
     }
-    return { realizado, meta }
+    return { realizado, meta, dataAud }
   }
 
   const porCasa = {}

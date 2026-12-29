@@ -41,6 +41,21 @@ const NOMES_DAF = {
 export const nomeIndicador = (n, quadro = null, matriz = 'daf') =>
   (matriz === 'daf' && (NOMES_DO_QUADRO_DAF[quadro]?.[n] || NOMES_DAF[n])) || (matriz === 'honda' && NOMES_HONDA[n]) || NOMES[n] || n
 
+// Data da auditoria O.S. Aberta usada (29/12/2026, pedido do usuário): só auditorias finalizadas; ao lado do nome do
+// indicador, a do último período escolhido que tem valor. row.dataAud = { período: [{ casa, data }] } (backend);
+// com várias lojas (Todas), a data de cada uma.
+const SIGLA_LOJA = { 'CAMPO GRANDE': 'CG', 'DOURADOS': 'Dourados', 'TRÊS LAGOAS': 'Três Lagoas', 'CHAPADÃO DO SUL': 'Chapadão', 'BARRETOS': 'Barretos' }
+export function textoDataAuditoria(row, periodos = []) {
+  const datas = row?.dataAud
+  if (!datas) return null
+  const p = [...periodos].reverse().find(x => datas[x] && (!Array.isArray(datas[x]) || datas[x].length))
+  if (!p) return null
+  const fmt = (iso) => { const [a, m, d] = String(iso).split('-'); return `${d}/${m}/${a}` }
+  const lista = Array.isArray(datas[p]) ? datas[p] : [{ data: datas[p] }]
+  if (lista.length === 1) return `Auditoria finalizada de ${fmt(lista[0].data)}`
+  return `Auditorias finalizadas: ${lista.map(x => `${SIGLA_LOJA[x.casa] || x.casa} ${fmt(x.data).slice(0, 5)}`).join(' · ')}`
+}
+
 // Sinal da meta (23/12/2026, pedido do usuário): sem a coluna "Or." nas Matrizes, o sinal vai dentro da célula da Meta,
 // como ≥ (maior ou igual) / ≤ (menor ou igual) — igual à meta já atinge 100%.
 export const sinalOrientacao = (o) => (o === '<' ? '≤' : o === '>' ? '≥' : o)

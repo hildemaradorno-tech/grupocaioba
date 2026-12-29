@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef, Fragment } fr
 import { createPortal } from 'react-dom'
 import {
   Loader2, Building2, Calendar, ChevronDown, ChevronRight, Gauge, ClipboardList, CalendarClock,
-  User, Banknote, Hash, ArrowUpDown, ArrowUp, ArrowDown, History, X, Info,
+  User, Banknote, Hash, ArrowUpDown, ArrowUp, ArrowDown, History, X, Info, AlertTriangle,
 } from 'lucide-react'
 import { ResponsiveContainer, BarChart, PieChart, Pie, Cell, Bar, XAxis, YAxis, Tooltip } from 'recharts'
 import { apiService } from '../../services/api'
@@ -714,6 +714,10 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
   // ?loja=CAMPO GRANDE (ou TRUCKS = todas as Trucks) — link de origem da Matriz de KPIs (14/11/2026): abre com a
   // empresa do quadro marcada, uma vez, quando as empresas chegam (só se a URL não trouxe outra seleção).
   const lojaDoLink = useRef(new URLSearchParams(window.location.search).get('loja'))
+  // ?finalizadas=1 (link da Matriz de KPIs, 29/12/2026): abre com a última auditoria FINALIZADA de cada empresa — a
+  // mesma que a Matriz usa (as em andamento não entram).
+  const soFinalizadas = useRef(new URLSearchParams(window.location.search).get('finalizadas') === '1').current
+  const ehFinalizada = (a) => STATUS_ENCERRADOS.includes(a.status)
   useEffect(() => {
     const alvo = lojaDoLink.current
     if (!alvo || !empresas.length) return
@@ -751,7 +755,7 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
   useEffect(() => {
     if (carregando) return
     setDataSel(atual => empresaId && !isGrupo
-      ? (audsEmpresa.some(a => a.id === atual) ? atual : (audsEmpresa[0]?.id || ''))
+      ? (audsEmpresa.some(a => a.id === atual) ? atual : ((soFinalizadas ? audsEmpresa.find(ehFinalizada) : audsEmpresa[0])?.id || ''))
       : '')
   }, [empresaId, isGrupo, audsEmpresa, carregando]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -761,7 +765,7 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
     if (isGrupo) {
       // Agrupamento: a última auditoria de cada empresa (audsEmpresa já vem da mais recente para a mais antiga)
       const ultima = new Map()
-      audsEmpresa.forEach(a => { if (!ultima.has(a.empresa_id)) ultima.set(a.empresa_id, a) })
+      audsEmpresa.forEach(a => { if (!ultima.has(a.empresa_id) && (!soFinalizadas || ehFinalizada(a))) ultima.set(a.empresa_id, a) })
       return [...ultima.values()]
     }
     if (!empresaId || !dataSel) return []
@@ -917,6 +921,24 @@ export default function AuditoriaOsAbertoDashboard({ selecao = null, onSelecao =
         </div>}
         {onSlotVisao && <div ref={onSlotVisao} />}
       </div>
+
+      {/* Aviso (29/12/2026, pedido do usuário): a tela mostra a auditoria finalizada, mas há outra em andamento mais
+          recente na mesma empresa. */}
+      {(() => {
+        const usadas = new Map(audsSelecionadas.map(a => [a.empresa_id, a]))
+        const andamento = audsEmpresa.filter(a => !ehFinalizada(a) && usadas.has(a.empresa_id) && ehFinalizada(usadas.get(a.empresa_id))
+          && `${a.data_auditoria}|${a.criado_em || ''}` > `${usadas.get(a.empresa_id).data_auditoria}|${usadas.get(a.empresa_id).criado_em || ''}`)
+        if (!andamento.length) return null
+        return (
+          <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+            <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+            <span>
+              Você está vendo a auditoria <b>finalizada</b>. Existe auditoria <b>em andamento</b>, ainda não considerada:{' '}
+              {andamento.map(a => `${nomeEmpresaAud(a)} (${fmtDate(a.data_auditoria)})`).join(' · ')}.
+            </span>
+          </div>
+        )
+      })()}
 
       {/* Agrupamento: qual auditoria de cada empresa entrou no cálculo (a última de cada uma) */}
       {isGrupo && (

@@ -286,12 +286,8 @@ export default function KpiMatrizHonda() {
                 <SeletorEmpresasHonda marcadas={empresas} onMudar={setEmpresas} />
                 <PeriodSelector state={periodState} inlineTrimestral hideLegend escuro
                   modes={[...MODES_COM_SEMANAL, 'anual']}
-                  calendario={{ ano: year, anos: KPI_YEARS, onAno: setYear }} />
-                <label className="inline-flex items-center gap-1.5 pb-1.5 text-[10px] font-bold text-white uppercase cursor-pointer select-none"
-                  title="Desmarcado: o período em andamento mostra os valores apurados até ONTEM. Marcado: inclui o dia de hoje.">
-                  <input type="checkbox" className="h-3.5 w-3.5 cursor-pointer" checked={incluirHoje} onChange={e => setIncluirHoje(e.target.checked)} />
-                  Considerar o dia atual
-                </label>
+                  // "Considerar o dia atual" dentro do calendário (29/12/2026, pedido do usuário).
+                  calendario={{ ano: year, anos: KPI_YEARS, onAno: setYear, diaAtual: { marcado: incluirHoje, onAlternar: setIncluirHoje } }} />
               </div>
             </div>
           </div>

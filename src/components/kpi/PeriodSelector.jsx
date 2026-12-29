@@ -255,7 +255,8 @@ const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'S
 // onAlternar(k) (opcional, Mensal/Trimestral): vários do mesmo ano — cada clique marca/desmarca e a janela fica
 // aberta; clicar num mês de outro ano começa a seleção de novo nele. onTodos/onLimpar: rodapé "Todos" / "Limpar".
 // extras (27/12/2026): caixinhas no rodapé — [{ k, nome, marcado, onAlternar }] (Total selecionado / Total do Ano).
-function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null, onTodos = null, onLimpar = null, tipo = 'mes', extras = null }) {
+// diaAtual (29/12/2026): { marcado, onAlternar } — "Considerar o dia atual" dentro da janela, no rodapé.
+function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null, onTodos = null, onLimpar = null, tipo = 'mes', extras = null, diaAtual = null }) {
   const trimestre = tipo === 'trimestre'
   const soAno = tipo === 'ano'
   const nomes = soAno ? [] : trimestre ? ['Q1', 'Q2', 'Q3', 'Q4'] : MESES_CURTOS
@@ -316,6 +317,7 @@ function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null
                   {a}
                 </button>
               ))}
+              {diaAtual && <div className="col-span-2"><CaixaDiaAtual {...diaAtual} /></div>}
             </div>
           ) : (
             <>
@@ -351,6 +353,7 @@ function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null
                   ))}
                 </div>
               )}
+              {diaAtual && <CaixaDiaAtual {...diaAtual} />}
               {onAlternar && (
                 <>
                   <div className="mt-1.5 flex justify-between gap-2 border-t border-slate-100 pt-1.5">
@@ -365,6 +368,17 @@ function CalendarioMes({ marcados = [], ano, anos, onEscolher, onAlternar = null
         </div>
       )}
     </div>
+  )
+}
+
+// "Considerar o dia atual" dentro do calendário (29/12/2026, pedido do usuário — antes ficava ao lado do seletor).
+function CaixaDiaAtual({ marcado, onAlternar }) {
+  return (
+    <label className="mt-2 flex items-center gap-1.5 border-t border-slate-100 pt-2 text-[11px] font-medium text-slate-700 cursor-pointer select-none"
+      title="Desmarcado: o mês, a semana, o trimestre e o ano em andamento mostram os valores apurados até ONTEM. Marcado: incluem o dia de hoje.">
+      <input type="checkbox" className="h-3.5 w-3.5 cursor-pointer" checked={!!marcado} onChange={e => onAlternar(e.target.checked)} />
+      Considerar o dia atual
+    </label>
   )
 }
 
@@ -417,7 +431,7 @@ export default function PeriodSelector({ state, hideLegend = false, modes = VIEW
         {viewMode === 'semanal' && (
           <>
             {campo('Mês', calendario ? (
-              <CalendarioMes marcados={[weekMonth]} ano={calendario.ano} anos={calendario.anos}
+              <CalendarioMes marcados={[weekMonth]} ano={calendario.ano} anos={calendario.anos} diaAtual={calendario.diaAtual}
                 onEscolher={(m, a) => { setWeekMonth(m); if (a !== calendario.ano) calendario.onAno(a) }} />
             ) : (
               <select
@@ -442,7 +456,7 @@ export default function PeriodSelector({ state, hideLegend = false, modes = VIEW
         )}
 
         {viewMode === 'mensal' && calendario && campo('Mês', (
-          <CalendarioMes marcados={M_PERIODS.filter(p => visibleM[p])} ano={calendario.ano} anos={calendario.anos}
+          <CalendarioMes marcados={M_PERIODS.filter(p => visibleM[p])} ano={calendario.ano} anos={calendario.anos} diaAtual={calendario.diaAtual}
             onEscolher={(m, a) => { toggleM(m, false); if (a !== calendario.ano) calendario.onAno(a) }}
             onAlternar={(m) => { if (!(visibleM[m] && M_PERIODS.filter(p => visibleM[p]).length === 1)) toggleM(m, true) }}
             onTodos={selectAllM} onLimpar={clearAllM}
@@ -464,12 +478,12 @@ export default function PeriodSelector({ state, hideLegend = false, modes = VIEW
         ))}
 
         {viewMode === 'anual' && calendario && campo('Ano', (
-          <CalendarioMes tipo='ano' ano={calendario.ano} anos={calendario.anos}
+          <CalendarioMes tipo='ano' ano={calendario.ano} anos={calendario.anos} diaAtual={calendario.diaAtual}
             onEscolher={(_, a) => { if (a !== calendario.ano) calendario.onAno(a) }} />
         ))}
 
         {viewMode === 'trimestral' && calendario && campo('Período', (
-          <CalendarioMes tipo='trimestre' marcados={T_PERIODS.filter(p => visibleT[p])} ano={calendario.ano} anos={calendario.anos}
+          <CalendarioMes tipo='trimestre' marcados={T_PERIODS.filter(p => visibleT[p])} ano={calendario.ano} anos={calendario.anos} diaAtual={calendario.diaAtual}
             onEscolher={(q, a) => { escolherT(q, false); if (a !== calendario.ano) calendario.onAno(a) }}
             onAlternar={(q) => { if (!(visibleT[q] && T_PERIODS.filter(p => visibleT[p]).length === 1)) escolherT(q, true) }}
             onTodos={selectAllT} onLimpar={clearAllT} />

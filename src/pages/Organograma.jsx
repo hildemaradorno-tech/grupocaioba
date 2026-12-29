@@ -441,6 +441,16 @@ export default function Organograma() {
             </>
           )}
         </div>
+
+        {/* Legenda: ícone e cor de cada nível (mesmos das caixas) */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Legenda:</span>
+          {Object.entries(TIPO).map(([k, { Icon, card, label }]) => (
+            <span key={k} className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${card}`}>
+              <Icon className="h-3.5 w-3.5 shrink-0" /> {label}
+            </span>
+          ))}
+        </div>
       </div>
 
       {/* ── Organograma ── */}

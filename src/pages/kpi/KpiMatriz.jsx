@@ -174,7 +174,9 @@ export default function KpiMatriz() {
                   <PeriodSelector state={periodState} inlineTrimestral hideLegend escuro
                     // Visão Anual (23/11/2026) só na Matriz: a coluna do ano inteiro.
                     modes={abaAtual.periodo === 'semanal' ? [...MODES_COM_SEMANAL, 'anual'] : ['mensal', 'trimestral', 'anual']}
-                    calendario={{ ano: year, anos: KPI_YEARS, onAno: setYear }} />
+                    calendario={{ ano: year, anos: KPI_YEARS, onAno: setYear,
+                      // "Considerar o dia atual" dentro do calendário (29/12/2026); só no Bloco 3 - Serviços.
+                      diaAtual: abaAtual?.key === 'bloco3-servicos' ? { marcado: incluirHoje, onAlternar: setIncluirHoje } : null }} />
                 )}
                 {/* Mensal/Semanal: o ano vai no calendário do mês. O seletor de Ano fica só na visão Trimestral e nas
                     abas sem período. */}
@@ -190,14 +192,6 @@ export default function KpiMatriz() {
                       {KPI_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                     </select>
                   </span>
-                )}
-                {/* "Considerar o dia atual" (só Bloco 3 - Serviços: período em andamento até ontem; marcado, até agora). */}
-                {abaAtual?.key === 'bloco3-servicos' && (
-                  <label className="inline-flex items-center gap-1.5 pb-1.5 text-[10px] font-bold text-white uppercase cursor-pointer select-none"
-                    title="Desmarcado: o mês, a semana, o trimestre e o ano em andamento mostram os valores apurados até ONTEM. Marcado: incluem o dia de hoje.">
-                    <input type="checkbox" className="h-3.5 w-3.5 cursor-pointer" checked={incluirHoje} onChange={e => setIncluirHoje(e.target.checked)} />
-                    Considerar o dia atual
-                  </label>
                 )}
               </div>
             </div>

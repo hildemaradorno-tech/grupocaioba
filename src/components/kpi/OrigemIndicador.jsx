@@ -8,7 +8,8 @@ import { useAuth } from '../../context/AuthContext'
 // origem fica sem botão. perm = permissão conferida pela própria tela de destino.
 const GARANTIAS_ABERTO = { url: '/bi/garantias-daf?aba=aberto&modo=dashboard', perm: 'bi/garantias-daf', nome: 'Garantias DAF › Com Garantista (Em Aberto)', icone: ShieldCheck }
 const GARANTIAS_TITULOS = { url: '/bi/garantias-daf?aba=titulos&modo=dashboard', perm: 'bi/garantias-daf', nome: 'Garantias DAF › Títulos a Receber', icone: ShieldCheck }
-const AUDITORIA_OS = { url: '/bi/auditoria-os-aberto?modo=dashboard', perm: 'auditoria-os-aberto/dashboard', nome: 'Auditoria O.S. Aberta › Dashboard', icone: ClipboardList }
+// finalizadas=1 (29/12/2026): o Dashboard abre com a última auditoria FINALIZADA de cada loja, a mesma da Matriz.
+const AUDITORIA_OS = { url: '/bi/auditoria-os-aberto?modo=dashboard&finalizadas=1', perm: 'auditoria-os-aberto/dashboard', nome: 'Auditoria O.S. Aberta › Dashboard', icone: ClipboardList }
 const DRE_GERENCIAL = { url: '/gestao/dre-gerencial', perm: 'gestao/dre-gerencial/dre', nome: 'Gestão › DRE Gerencial › % Absorção do Pós-Vendas', icone: Gauge }
 // Turnover geral = Departamentos OFICINA + RELACIONAMENTOS + PÓS-VENDAS; técnicos = Agrupamento de Cargos Mecânicos.
 const INDICADORES_RH = { url: '/bi/indicadores-rh?aba=Turnover&departamentos=OFICINA,RELACIONAMENTOS,P%C3%93S-VENDAS', perm: 'bi/indicadores-rh', nome: 'BI › Indicadores de RH › Turnover (Oficina + Relacionamentos + Pós-Vendas)', icone: Users }

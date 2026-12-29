@@ -146,8 +146,8 @@ function VerticalTable({ title, rows, extraIndividual = null, carregando = false
         <TrendingUp className="h-4 w-4 text-blue-500" />
         <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
         {carregando && <span className="text-[11px] text-slate-400">carregando…</span>}
-        {/* Orientação ao usuário (29/12/2026): só nas tabelas com valores clicáveis. */}
-        {onAbrir && (
+        {/* Orientação ao usuário (29/12/2026): em todas as abas (Vendas, Serviços e Peças). */}
+        {(
           <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-slate-500">
             Clique em <Calculator className="h-3.5 w-3.5 text-slate-400" /> para ver a fórmula do peso e nos ícones
             <TrendingUp className="h-3.5 w-3.5 text-slate-400" /> <Activity className="h-3.5 w-3.5 text-slate-400" /> <Wrench className="h-3.5 w-3.5 text-slate-400" />
@@ -283,7 +283,10 @@ export default function KpiDashboardExecutivo() {
     const vistos = new Set()
     return (funcionarios || [])
       .filter(f => normNomeCadastro(f.empresa).includes('TRUCKS'))
-      .filter(f => !cidadesMarcadas || cidadesMarcadas.some(c => normNomeCadastro(f.empresa).includes(c)))
+      // Todas as empresas (29/12/2026, pedido do usuário): só os Diretores e Gerentes Gerais; com empresa marcada,
+      // todos os ativos dela e também os Diretores e Gerentes Gerais (respondem por todas as lojas).
+      .filter(f => /^(DIRETOR|GERENTE GERAL)/.test(normNomeCadastro(f.cargo))
+        || (cidadesMarcadas && cidadesMarcadas.some(c => normNomeCadastro(f.empresa).includes(c))))
       .map(f => ({ nome: f.nome, cargo: f.cargo || '', quadro: quadroDoFuncionario(f.cargo, f.empresa), rotulo: `${f.nome} — ${f.cargo || 'sem cargo'}` }))
       .filter(p => (vistos.has(p.rotulo) ? false : vistos.add(p.rotulo)))
       .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
