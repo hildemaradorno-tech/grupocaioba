@@ -8,11 +8,6 @@ import { apiService } from '../services/api'
 import { MENU_TREE, getLeafKeys } from '../config/menuTree'
 import { ACOES_POR_PATH } from '../config/acoesMenu'
 import { MultiSearchCombobox } from '../components/SearchCombobox'
-import { confirmar } from '../components/AvisoGlobal'
-
-// Ações de Excluir ficam fora do "marcar todas" (sempre marcadas uma a uma)
-const ehAcaoExcluir = (a) => /^excluir/i.test(a.value) || /^excluir/i.test(a.label || '')
-const acoesMarcaveis = (menuKey) => (ACOES_POR_PATH[menuKey] || []).filter(a => !ehAcaoExcluir(a))
 
 // ── Flatten MENU_TREE into display rows ──────────────────────────────────────
 
@@ -190,86 +185,6 @@ export default function PermissoesMatriz() {
       setSaving(s => { const n = new Set(s); n.delete(cellKey); return n })
     }
   }, [acoesSet])
-
-  // ── Marcar/desmarcar em lote (ações de um menu ou tudo de uma seção) ─────────
-  // menus: telas a liberar; acoes: [{ menu, acao }]. Marcar = grava só o que falta;
-  // desmarcar = tira os menus e TODAS as ações deles (inclusive Excluir).
-  const aplicarLote = useCallback(async ({ grupo, chave, menusMarcar = [], acoesMarcar = [], menusDesmarcar = [], acoesDesmarcarMenus = [], mensagem }) => {
-    const total = menusMarcar.length + acoesMarcar.length + menusDesmarcar.length + acoesDesmarcarMenus.length
-    if (!total) return
-    if (!(await confirmar(mensagem))) return
-    const cellKey = `${grupo.id}:lote:${chave}`
-    setSaving(s => new Set([...s, cellKey]))
-    setErr(null)
-    try {
-      if (menusMarcar.length) {
-        const { error } = await supabase.from('permissoes_grupo').insert(menusMarcar.map(m => ({ grupo_id: grupo.id, menu_path: m })))
-        if (error) throw error
-      }
-      if (acoesMarcar.length) {
-        const { error } = await supabase.from('permissoes_grupo_acoes').insert(acoesMarcar.map(a => ({ grupo_id: grupo.id, menu_path: a.menu, acao: a.acao })))
-        if (error) throw error
-      }
-      if (acoesDesmarcarMenus.length) {
-        const { error } = await supabase.from('permissoes_grupo_acoes').delete().eq('grupo_id', grupo.id).in('menu_path', acoesDesmarcarMenus)
-        if (error) throw error
-      }
-      if (menusDesmarcar.length) {
-        const { error } = await supabase.from('permissoes_grupo').delete().eq('grupo_id', grupo.id).in('menu_path', menusDesmarcar)
-        if (error) throw error
-      }
-      setPermsSet(s => {
-        const n = new Set(s)
-        menusMarcar.forEach(m => n.add(`${grupo.id}:${m}`))
-        menusDesmarcar.forEach(m => n.delete(`${grupo.id}:${m}`))
-        return n
-      })
-      setAcoesSet(s => {
-        const n = new Set(s)
-        acoesMarcar.forEach(a => n.add(`${grupo.id}:${a.menu}:${a.acao}`))
-        if (acoesDesmarcarMenus.length) {
-          const prefixos = acoesDesmarcarMenus.map(m => `${grupo.id}:${m}:`)
-          for (const k of [...n]) if (prefixos.some(p => k.startsWith(p))) n.delete(k)
-        }
-        return n
-      })
-    } catch (e) {
-      setErr(e.message || 'Erro ao salvar em lote.')
-    } finally {
-      setSaving(s => { const n = new Set(s); n.delete(cellKey); return n })
-    }
-  }, [])
-
-  // ⚡ do menu: marca a tela + todas as ações (menos Excluir); se já estiver tudo, desmarca todas as ações
-  const loteAcoesMenu = (grupo, menuKey, label) => {
-    const marcaveis = acoesMarcaveis(menuKey)
-    const faltam = marcaveis.filter(a => !acoesSet.has(`${grupo.id}:${menuKey}:${a.value}`))
-    if (faltam.length === 0) {
-      const marcadas = (ACOES_POR_PATH[menuKey] || []).filter(a => acoesSet.has(`${grupo.id}:${menuKey}:${a.value}`)).length
-      return aplicarLote({ grupo, chave: menuKey, acoesDesmarcarMenus: marcadas ? [menuKey] : [],
-        mensagem: `Desmarcar todas as ações de "${label}" no grupo ${grupo.nome_grupo}? (${marcadas} ação(ões), inclusive Excluir)` })
-    }
-    const semTela = !permsSet.has(`${grupo.id}:${menuKey}`)
-    return aplicarLote({ grupo, chave: menuKey,
-      menusMarcar: semTela ? [menuKey] : [],
-      acoesMarcar: faltam.map(a => ({ menu: menuKey, acao: a.value })),
-      mensagem: `Marcar ${faltam.length} ação(ões) de "${label}" no grupo ${grupo.nome_grupo}?${semTela ? ' A tela também será liberada.' : ''} As ações de Excluir continuam sendo marcadas uma a uma.` })
-  }
-
-  // Agrupamento (seção): marca todas as telas + ações (menos Excluir); se já estiver tudo, desmarca tudo
-  const loteSecao = (grupo, secaoKey, label, leaves) => {
-    const menusFaltam = leaves.filter(k => !permsSet.has(`${grupo.id}:${k}`))
-    const acoesFaltam = leaves.flatMap(k => acoesMarcaveis(k)
-      .filter(a => !acoesSet.has(`${grupo.id}:${k}:${a.value}`))
-      .map(a => ({ menu: k, acao: a.value })))
-    if (menusFaltam.length === 0 && acoesFaltam.length === 0) {
-      const nAcoes = leaves.reduce((t, k) => t + (ACOES_POR_PATH[k] || []).filter(a => acoesSet.has(`${grupo.id}:${k}:${a.value}`)).length, 0)
-      return aplicarLote({ grupo, chave: secaoKey, menusDesmarcar: leaves, acoesDesmarcarMenus: leaves,
-        mensagem: `Desmarcar tudo de "${label}" no grupo ${grupo.nome_grupo}? Sai o acesso a ${leaves.length} tela(s) e ${nAcoes} ação(ões), inclusive Excluir.` })
-    }
-    return aplicarLote({ grupo, chave: secaoKey, menusMarcar: menusFaltam, acoesMarcar: acoesFaltam,
-      mensagem: `Marcar tudo de "${label}" no grupo ${grupo.nome_grupo}? Entram ${menusFaltam.length} tela(s) e ${acoesFaltam.length} ação(ões). As ações de Excluir continuam sendo marcadas uma a uma.` })
-  }
 
   // ── Visão inicial de Garantias DAF (grupos_acesso.garantias_daf_default_view) ─
   const salvarVisaoGarantias = useCallback(async (grupoId, visao) => {
@@ -586,12 +501,8 @@ export default function PermissoesMatriz() {
                           const permitidas = g.is_admin ? leaves : leaves.filter(k => hasPerm(g.id, k))
                           const total = leaves.length
                           const qtd = permitidas.length
-                          const salvandoLote = isSaving(`${g.id}:lote:${row.key}`)
-                          // Tudo marcado = todas as telas + todas as ações (menos Excluir) da seção
-                          const tudoMarcado = qtd === total && leaves.every(k => acoesMarcaveis(k).every(a => hasAcao(g.id, k, a.value)))
                           return (
                             <td key={g.id} className="border-r border-b border-slate-200 px-3 py-2 text-center text-xs">
-                              <div className="flex items-center justify-center gap-1.5">
                               {total === 0 ? (
                                 <span className="text-slate-300">—</span>
                               ) : qtd === total ? (
@@ -605,18 +516,6 @@ export default function PermissoesMatriz() {
                               ) : (
                                 <span title="Sem acesso" className="text-slate-300">—</span>
                               )}
-                              {total > 0 && !g.is_admin && (
-                                salvandoLote
-                                  ? <RefreshCw className="h-3.5 w-3.5 text-indigo-400 animate-spin" />
-                                  : (
-                                    <button type="button" onClick={() => loteSecao(g, row.key, row.label, leaves)}
-                                      title={tudoMarcado ? 'Desmarcar tudo desta seção (telas e ações)' : 'Marcar tudo desta seção: telas e ações (menos Excluir)'}
-                                      className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${tudoMarcado ? 'bg-indigo-600 border-indigo-600 hover:bg-indigo-700' : 'bg-white border-slate-400 hover:border-indigo-500 hover:bg-indigo-50'}`}>
-                                      {tudoMarcado && <Check className="h-3 w-3 text-white" />}
-                                    </button>
-                                  )
-                              )}
-                              </div>
                             </td>
                           )
                         })}
@@ -657,31 +556,13 @@ export default function PermissoesMatriz() {
                               {spinning
                                 ? <RefreshCw className="h-3.5 w-3.5 text-indigo-400 animate-spin mx-auto" />
                                 : (
-                                  <div className="flex items-center justify-center gap-1.5">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      disabled={g.is_admin}
-                                      onChange={() => togglePerm(g.id, row.key)}
-                                      className={`w-4 h-4 rounded accent-indigo-600 cursor-pointer ${g.is_admin ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                    />
-                                    {minhasAcoes.length > 0 && !g.is_admin && (() => {
-                                      const marcadas = minhasAcoes.filter(a => hasAcao(g.id, row.key, a.value)).length
-                                      const completas = acoesMarcaveis(row.key).every(a => hasAcao(g.id, row.key, a.value))
-                                      return isSaving(`${g.id}:lote:${row.key}`)
-                                        ? <RefreshCw className="h-3 w-3 text-blue-400 animate-spin" />
-                                        : (
-                                          <button type="button" onClick={() => loteAcoesMenu(g, row.key, row.label)}
-                                            title={completas ? 'Desmarcar todas as ações deste menu' : 'Marcar todas as ações deste menu (menos Excluir)'}
-                                            className={`flex items-center gap-0.5 text-[10px] font-semibold px-1 py-0.5 rounded border transition-colors ${
-                                              completas ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
-                                                : marcadas > 0 ? 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100'
-                                                : 'bg-white text-slate-400 border-slate-200 hover:text-blue-600 hover:border-blue-300'}`}>
-                                            <Zap className="h-2.5 w-2.5" />{marcadas}/{minhasAcoes.length}
-                                          </button>
-                                        )
-                                    })()}
-                                  </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={g.is_admin}
+                                    onChange={() => togglePerm(g.id, row.key)}
+                                    className={`w-4 h-4 rounded accent-indigo-600 cursor-pointer ${g.is_admin ? 'opacity-40 cursor-not-allowed' : ''}`}
+                                  />
                                 )
                               }
                             </td>
@@ -791,9 +672,6 @@ export default function PermissoesMatriz() {
         </span>
         <span className="flex items-center gap-1.5">
           <CircleDot className="h-3.5 w-3.5 text-amber-500" /> Seção — acesso parcial
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1 rounded border border-slate-200 text-slate-400"><Zap className="h-2.5 w-2.5" />x/y</span> Marcar todas as ações do menu (menos Excluir)
         </span>
         <span className="ml-auto text-slate-400">Clique em qualquer checkbox para salvar imediatamente.</span>
       </div>

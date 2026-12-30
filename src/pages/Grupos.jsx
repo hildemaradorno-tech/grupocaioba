@@ -64,7 +64,6 @@ function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, sel
             />
             <span className="text-sm text-slate-700">{node.label}</span>
           </label>
-          <BotaoTodasAcoes keys={[node.key]} selectedAcoes={selectedAcoes} onLoteAcoes={onLoteAcoes} disabled={disabled} />
           {minhasAcoes.length > 0 && (
             <button
               type="button"
@@ -79,6 +78,7 @@ function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, sel
               Ações ({minhasAcoes.length})
             </button>
           )}
+          <BotaoTodasAcoes keys={[node.key]} selectedAcoes={selectedAcoes} onLoteAcoes={onLoteAcoes} disabled={disabled} />
         </div>
         {acoesOpen && minhasAcoes.length > 0 && (
           <div className="ml-8 mt-0.5 mb-1.5 px-3 py-2 bg-blue-50 border border-blue-100 rounded-md space-y-1">
