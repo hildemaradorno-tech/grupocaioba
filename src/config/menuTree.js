@@ -431,8 +431,15 @@ export const MENU_TREE = [
             navTo: 'kpi/matriz',
             children: [
               { key: 'kpi/resultados', label: 'Resultados' },
+              // Abas internas de Resultados e do Bloco 2 (29/12/2026): cada uma é uma permissão própria.
+              { key: 'kpi/resultados/vendas', label: 'Resultados — Aba Vendas' },
+              { key: 'kpi/resultados/servicos', label: 'Resultados — Aba Serviços' },
+              { key: 'kpi/resultados/pecas', label: 'Resultados — Aba Peças' },
               { key: 'kpi/bloco1-corporativo', label: 'Bloco 1 — Corporativo' },
               { key: 'kpi/bloco2-operacional', label: 'Bloco 2 — Departamental' },
+              { key: 'kpi/bloco2-operacional/vendas', label: 'Bloco 2 — Aba Vendas' },
+              { key: 'kpi/bloco2-operacional/servicos', label: 'Bloco 2 — Aba Serviços' },
+              { key: 'kpi/bloco2-operacional/pecas', label: 'Bloco 2 — Aba Peças' },
               { key: 'kpi/bloco3-servicos', label: 'Bloco 3 — Serviços' },
               { key: 'kpi/bloco3-pecas', label: 'Bloco 3 — Peças' },
               { key: 'kpi/orcamento-backlog', label: 'Orçamento & Backlog' },

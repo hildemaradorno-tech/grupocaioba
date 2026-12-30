@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Plus, Edit2, Trash2, ShieldCheck, ShieldOff, ChevronDown, ChevronRight, Check, Save, ArrowLeft, Copy, Users, X, UserPlus, UserMinus, Search, Eye, Building2 } from 'lucide-react'
+import { Zap, Plus, Edit2, Trash2, ShieldCheck, ShieldOff, ChevronDown, ChevronRight, Check, Save, ArrowLeft, Copy, Users, X, UserPlus, UserMinus, Search, Eye, Building2 } from 'lucide-react'
 import { apiService } from '../services/api'
 import { MENU_TREE, getLeafKeys, ALL_LEAF_KEYS } from '../config/menuTree'
 import { ACOES_POR_PATH } from '../config/acoesMenu'
@@ -12,9 +12,37 @@ import { confirmar, solicitarTexto } from '../components/AvisoGlobal'
 // uma página do módulo liberada em Acesso a Páginas. (O "Acesso por Departamento" geral aparece sempre.)
 const AUDITORIA_EXTERNA_KEYS = ALL_LEAF_KEYS.filter(k => k.startsWith('auditoria-externa/'))
 
+// "Marcar todas as ações": ações de Excluir ficam de fora (sempre marcadas uma a uma)
+const ehAcaoExcluir = (a) => /^excluir/i.test(a.value) || /^excluir/i.test(a.label || '')
+const acoesMarcaveis = (menuKey) => (ACOES_POR_PATH[menuKey] || []).filter(a => !ehAcaoExcluir(a))
+const totalAcoes = (keys) => keys.reduce((t, k) => t + (ACOES_POR_PATH[k] || []).length, 0)
+const contaAcoes = (keys, sel) => keys.reduce((t, k) => t + (ACOES_POR_PATH[k] || []).filter(a => sel?.has(`${k}|${a.value}`)).length, 0)
+const acoesCompletas = (keys, sel) => keys.every(k => acoesMarcaveis(k).every(a => sel?.has(`${k}|${a.value}`)))
+
+// Botão ⚡ x/y: marca todas as ações (menos Excluir) dos menus; se já estiverem todas, desmarca todas
+function BotaoTodasAcoes({ keys, selectedAcoes, onLoteAcoes, disabled }) {
+  const total = totalAcoes(keys)
+  if (!total || disabled || !onLoteAcoes) return null
+  const marcadas = contaAcoes(keys, selectedAcoes)
+  const completas = acoesCompletas(keys, selectedAcoes)
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onLoteAcoes(keys, !completas) }}
+      title={completas ? 'Desmarcar todas as ações (inclusive Excluir)' : 'Marcar todas as ações (menos Excluir) — libera também as telas'}
+      className={`shrink-0 flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-colors ${
+        completas ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+          : marcadas > 0 ? 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100'
+          : 'bg-white text-slate-500 border-slate-200 hover:text-blue-600 hover:border-blue-300'}`}
+    >
+      <Zap className="h-2.5 w-2.5" /> {completas ? 'Desmarcar ações' : 'Marcar ações'} {marcadas}/{total}
+    </button>
+  )
+}
+
 // ── Tree checkbox node ────────────────────────────────────────────────────────
 
-function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, selectedAcoes, onToggleAcao, renderExtra }) {
+function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, selectedAcoes, onToggleAcao, onLoteAcoes, renderExtra }) {
   const isLeaf = !node.children
   const checkRef = useRef(null)
   const [open, setOpen] = useState(defaultOpen)
@@ -36,6 +64,7 @@ function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, sel
             />
             <span className="text-sm text-slate-700">{node.label}</span>
           </label>
+          <BotaoTodasAcoes keys={[node.key]} selectedAcoes={selectedAcoes} onLoteAcoes={onLoteAcoes} disabled={disabled} />
           {minhasAcoes.length > 0 && (
             <button
               type="button"
@@ -117,12 +146,13 @@ function TreeNode({ node, selected, onToggle, disabled, defaultOpen = false, sel
             {checkedCount}/{leaves.length}
           </span>
         </button>
+        <BotaoTodasAcoes keys={leaves} selectedAcoes={selectedAcoes} onLoteAcoes={onLoteAcoes} disabled={disabled} />
       </div>
       {open && (
         <div className="ml-6 pl-2 border-l border-slate-200 mt-0.5 mb-1">
           {renderExtra?.(node)}
           {node.children.map(child => (
-            <TreeNode key={child.key} node={child} selected={selected} onToggle={onToggle} disabled={disabled} defaultOpen={defaultOpen} selectedAcoes={selectedAcoes} onToggleAcao={onToggleAcao} renderExtra={renderExtra} />
+            <TreeNode key={child.key} node={child} selected={selected} onToggle={onToggle} disabled={disabled} defaultOpen={defaultOpen} selectedAcoes={selectedAcoes} onToggleAcao={onToggleAcao} onLoteAcoes={onLoteAcoes} renderExtra={renderExtra} />
           ))}
         </div>
       )}
@@ -408,6 +438,29 @@ export default function Grupos() {
       return next
     })
   }
+
+  // Lote de ações: marcar = todas menos Excluir (e libera as telas); desmarcar = todas, inclusive Excluir.
+  // Só muda a tela; grava no "Salvar" como o resto.
+  const handleLoteAcoes = useCallback((keys, marcar) => {
+    setSelectedAcoes(prev => {
+      const next = new Set(prev)
+      for (const k of keys) {
+        for (const a of (ACOES_POR_PATH[k] || [])) {
+          const chave = `${k}|${a.value}`
+          if (marcar) { if (!ehAcaoExcluir(a)) next.add(chave) }
+          else next.delete(chave)
+        }
+      }
+      return next
+    })
+    if (marcar) {
+      setSelectedPaths(prev => {
+        const next = new Set(prev)
+        keys.forEach(k => { if ((ACOES_POR_PATH[k] || []).length) next.add(k) })
+        return next
+      })
+    }
+  }, [])
 
   const handleToggleEmpresa = (empresaId, value) => {
     setSelectedEmpresas(prev => {
@@ -712,6 +765,16 @@ export default function Grupos() {
                       Desmarcar todos
                     </button>
                     <span className="text-slate-300">|</span>
+                    <button type="button" onClick={() => handleLoteAcoes(ALL_LEAF_KEYS, true)} className="text-xs text-blue-600 hover:underline flex items-center gap-1"
+                      title="Marca todas as ações de todos os menus (menos Excluir) e libera essas telas">
+                      <Zap className="h-3 w-3" /> Marcar todas as ações
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button type="button" onClick={() => handleLoteAcoes(ALL_LEAF_KEYS, false)} className="text-xs text-slate-500 hover:underline"
+                      title="Desmarca todas as ações de todos os menus, inclusive Excluir">
+                      Desmarcar todas as ações
+                    </button>
+                    <span className="text-slate-300">|</span>
                   </>
                 )}
                 <button
@@ -741,6 +804,7 @@ export default function Grupos() {
                     defaultOpen={treeDefaultOpen}
                     selectedAcoes={selectedAcoes}
                     onToggleAcao={handleToggleAcao}
+                    onLoteAcoes={handleLoteAcoes}
                     renderExtra={renderExtraArvore}
                   />
                 ))}

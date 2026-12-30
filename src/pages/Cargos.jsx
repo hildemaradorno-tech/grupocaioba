@@ -14,14 +14,18 @@ import CargoFormModal from '../components/CargoFormModal'
 // (telas, relatórios, PDFs), então normaliza aqui na origem em vez de em cada lugar que exibe.
 const toUpperCargo = (str) => str.trim().replace(/\s+/g, ' ').toUpperCase()
 const juntaUnicos = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-const FILTROS_VAZIOS = { codigo: '', cargo: '', tipoContratacao: [], agrupamento: [], empresa: [], departamentos: [], setores: [], area: [], nivel: [] }
+const FILTROS_VAZIOS = { codigo: [], cargo: [], tipoContratacao: [], agrupamento: [], empresa: [], departamentos: [], setores: [], area: [], nivel: [] }
 
 // Dropdown compacto (fechado por padrão) com checkbox por opção — mesmo padrão usado nos
 // filtros de coluna de Funcionários/Cálculo de Comissões, pra selecionar vários valores de vez.
 function FiltroMultiSelect({ placeholder, opcoes, selecionados, onChange }) {
   const [aberto, setAberto] = useState(false)
   const [pos, setPos] = useState(null)
+  const [busca, setBusca] = useState('')
   const ref = useRef(null)
+  // Lista longa (ex.: Código, Cargo) ganha campo de busca dentro do seletor
+  const comBusca = opcoes.length > 8
+  const opcoesVisiveis = busca ? opcoes.filter(op => op.toLowerCase().includes(busca.toLowerCase())) : opcoes
 
   useEffect(() => {
     const fecharSeClicarFora = (e) => {
@@ -39,6 +43,7 @@ function FiltroMultiSelect({ placeholder, opcoes, selecionados, onChange }) {
       const r = ref.current.getBoundingClientRect()
       setPos({ top: r.bottom + 4, left: r.left, minWidth: r.width })
     }
+    setBusca('')
     setAberto(v => !v)
   }
 
@@ -86,11 +91,17 @@ function FiltroMultiSelect({ placeholder, opcoes, selecionados, onChange }) {
         <div
           data-filtro-multiselect-panel
           style={{ position: 'fixed', top: pos.top, left: pos.left, minWidth: pos.minWidth }}
-          className="z-50 w-max max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-md shadow-lg py-1 custom-scrollbar"
+          className="z-50 w-max max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-md shadow-lg py-1 custom-scrollbar"
         >
-          {opcoes.length === 0 ? (
+          {comBusca && (
+            <div className="sticky top-0 bg-white px-1.5 pb-1 pt-0.5 border-b border-slate-100">
+              <input autoFocus value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar..."
+                className="w-full text-[11px] px-1.5 py-1 border border-slate-200 rounded focus:outline-none focus:border-blue-400" />
+            </div>
+          )}
+          {opcoesVisiveis.length === 0 ? (
             <p className="px-2 py-1.5 text-[11px] text-slate-400">Nenhuma opção.</p>
-          ) : opcoes.map(op => (
+          ) : opcoesVisiveis.map(op => (
             <label key={op} className="flex items-center gap-2 px-2 py-1.5 text-[11px] hover:bg-slate-50 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -321,6 +332,8 @@ export default function Cargos() {
   const getAgrupamentoLabel = (item) => item.nome_agrupamento_cargo || SEM_AGRUPAMENTO
   const getEmpresaLabel = (item) => item.nome_empresa || SEM_EMPRESA
   const getNivelLabel = (item) => item.nivel_cargo || SEM_NIVEL
+  const SEM_CODIGO = 'Sem código'
+  const getCodigoLabel = (item) => item.codigo_cargo || SEM_CODIGO
   const getAreaLabels = (item) => { const n = getAreas(item); return n.length > 0 ? n : [SEM_AREA] }
   const getDeptLabels = (item) => { const n = getDeptNomes(item); return n.length > 0 ? n : [SEM_DEPARTAMENTO] }
   const getSetorLabels = (item) => { const n = getSetorNomes(item); return n.length > 0 ? n : [SEM_SETOR] }
@@ -330,13 +343,12 @@ export default function Cargos() {
 
   // Filtros dinâmicos (facetados): as opções de cada seletor são calculadas aplicando todos os
   // OUTROS filtros ativos, menos o dele mesmo — mesmo padrão do Cálculo de Comissões/Cargos e Remunerações.
-  const bateTexto = (q, val) => !q || (val || '').toLowerCase().includes(q.toLowerCase())
   const bate = (selecionados, val) => selecionados.length === 0 || selecionados.includes(val)
   const bateAlgum = (selecionados, valores) => selecionados.length === 0 || selecionados.some(v => valores.includes(v))
 
   const filtrarComExcecao = useMemo(() => (ignorar) => dados.filter(item =>
-    (ignorar === 'codigo' || bateTexto(filtros.codigo, item.codigo_cargo)) &&
-    (ignorar === 'cargo' || bateTexto(filtros.cargo, item.nome_cargo)) &&
+    (ignorar === 'codigo' || bate(filtros.codigo, getCodigoLabel(item))) &&
+    (ignorar === 'cargo' || bate(filtros.cargo, item.nome_cargo || '')) &&
     (ignorar === 'agrupamento' || bate(filtros.agrupamento, getAgrupamentoLabel(item))) &&
     (ignorar === 'empresa' || bate(filtros.empresa, getEmpresaLabel(item))) &&
     (ignorar === 'departamentos' || bateAlgum(filtros.departamentos, getDeptLabels(item))) &&
@@ -370,6 +382,11 @@ export default function Cargos() {
     const base = filtrarComExcecao('nivel')
     return comSemOpcao(base.map(c => c.nivel_cargo), SEM_NIVEL, base.some(c => !c.nivel_cargo))
   }, [filtrarComExcecao])
+  const codigosUnicos = useMemo(() => {
+    const base = filtrarComExcecao('codigo')
+    return comSemOpcao(base.map(c => c.codigo_cargo), SEM_CODIGO, base.some(c => !c.codigo_cargo))
+  }, [filtrarComExcecao])
+  const cargosUnicos = useMemo(() => juntaUnicos(filtrarComExcecao('cargo').map(c => c.nome_cargo)), [filtrarComExcecao])
   const tiposContratacaoUnicos = useMemo(() =>
     juntaUnicos(filtrarComExcecao('tipoContratacao').map(c => c.tipo_contratacao || 'CLT')),
     [filtrarComExcecao])
@@ -485,13 +502,13 @@ export default function Cargos() {
             <tr className="bg-slate-50 border-b border-slate-200">
               <td className="px-3 pb-2" />
               <td className="px-3 pb-2">
-                <input value={filtros.codigo} onChange={e => setFiltro('codigo', e.target.value)} placeholder="Buscar..." className="w-full text-[11px] p-1.5 border border-slate-200 rounded bg-white text-slate-700 placeholder-slate-300 focus:outline-none focus:border-blue-400" />
+                <FiltroMultiSelect placeholder="Todos" opcoes={codigosUnicos} selecionados={filtros.codigo} onChange={v => setFiltro('codigo', v)} />
               </td>
               <td className="px-3 pb-2">
                 <FiltroMultiSelect placeholder="Todos" opcoes={tiposContratacaoUnicos} selecionados={filtros.tipoContratacao} onChange={v => setFiltro('tipoContratacao', v)} />
               </td>
               <td className="px-3 pb-2">
-                <input value={filtros.cargo} onChange={e => setFiltro('cargo', e.target.value)} placeholder="Buscar..." className="w-full text-[11px] p-1.5 border border-slate-200 rounded bg-white text-slate-700 placeholder-slate-300 focus:outline-none focus:border-blue-400" />
+                <FiltroMultiSelect placeholder="Todos" opcoes={cargosUnicos} selecionados={filtros.cargo} onChange={v => setFiltro('cargo', v)} />
               </td>
               <td className="px-3 pb-2">
                 <FiltroMultiSelect placeholder="Todos" opcoes={agrupamentosUnicos} selecionados={filtros.agrupamento} onChange={v => setFiltro('agrupamento', v)} />

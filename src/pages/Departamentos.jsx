@@ -1,10 +1,16 @@
-﻿import React, { useState, useEffect } from 'react'
+﻿import React, { useState, useEffect, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useSessionState } from '../hooks/useSessionState'
 import { Plus, X, AlertTriangle, Layers, CheckSquare, Square, Eye } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import PermissionActionButtons from '../components/PermissionActionButtons'
 import { apiService } from '../services/api'
+import { MultiSearchCombobox } from '../components/SearchCombobox'
+
+const SEM = '(vazio)'
+const FILTRO_VAZIO = { departamento: [], agrupamento: [], area: [] }
+const COLLATOR = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
+const valorColuna = (item, col) => (col === 'departamento' ? item.nome_departamento : col === 'agrupamento' ? item.agrupamento_departamento_nome : item.area) || SEM
 
 export default function Departamentos() {
   const location = useLocation()
@@ -31,6 +37,20 @@ export default function Departamentos() {
   const { hasActionOrDefault } = useAuth()
   const canEdit = hasActionOrDefault('departamentos', 'editar')
   const abrirVisualizar = (item) => { setItemVisualizado(item); setModalVisualizarAberto(true) }
+
+  // Seletor (múltipla escolha) em todas as colunas — lembrado na sessão
+  const [filtros, setFiltros] = useSessionState('dep_filtros', FILTRO_VAZIO)
+  const temFiltro = Object.values(filtros).some(v => v?.length > 0)
+  const opcoesColuna = useMemo(() => {
+    const out = {}
+    for (const col of Object.keys(FILTRO_VAZIO)) {
+      out[col] = [...new Set(dados.map(d => valorColuna(d, col)))].sort(COLLATOR.compare).map(v => ({ id: v, label: v }))
+    }
+    return out
+  }, [dados])
+  const dadosVisiveis = useMemo(() => dados.filter(d =>
+    Object.entries(filtros).every(([col, sel]) => !sel?.length || sel.includes(valorColuna(d, col)))
+  ), [dados, filtros])
 
   useEffect(() => {
     loadData()
@@ -182,6 +202,33 @@ export default function Departamentos() {
         )}
       </div>
 
+      {/* SELETORES DAS COLUNAS */}
+      <div className="flex flex-wrap items-end gap-2">
+        {[['departamento', 'Departamento'], ['agrupamento', 'Agrupamento'], ['area', 'Área']].map(([col, rotulo]) => (
+          <div key={col} className="w-40">
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-0.5">{rotulo}</label>
+            <MultiSearchCombobox
+              compacto
+              value={filtros[col] || []}
+              onChange={(v) => setFiltros(p => ({ ...p, [col]: v }))}
+              opcoes={opcoesColuna[col] || []}
+              placeholder="Todos"
+              searchPlaceholder="Buscar..."
+              notFoundLabel="Nada encontrado."
+              getLabel={(o) => o.label}
+              getSearchText={(o) => o.label}
+            />
+          </div>
+        ))}
+        {temFiltro && (
+          <button type="button" onClick={() => setFiltros(FILTRO_VAZIO)}
+            className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-red-600 transition-colors pb-1.5">
+            <X className="h-3 w-3" /> Limpar
+          </button>
+        )}
+        <span className="ml-auto text-[11px] text-slate-400 pb-1.5">{dadosVisiveis.length}/{dados.length} departamentos</span>
+      </div>
+
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
         <table className="w-full table-auto text-left border-collapse">
           <thead>
@@ -193,7 +240,10 @@ export default function Departamentos() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
-            {dados.map((item) => (
+            {dadosVisiveis.length === 0 && (
+              <tr><td colSpan="4" className="p-6 text-center text-slate-400">{dados.length === 0 ? 'Nenhum departamento cadastrado.' : 'Nenhum departamento com os filtros escolhidos.'}</td></tr>
+            )}
+            {dadosVisiveis.map((item) => (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="p-3 text-slate-900 font-bold">{item.nome_departamento}</td>
                 <td className="p-3 text-slate-600 text-xs">

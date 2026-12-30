@@ -217,7 +217,7 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
   const { efetivas: empresasMarcadas, todas: todasDaf } = useEmpresasDaf()
   const empresasParam = periodoMatriz && !todasDaf ? empresasMarcadas.join(',') : undefined
   const { data: dadosPv } = useKpiData(fetchBloco2PosVenda, null, { year, incluirHoje: incluirHoje || undefined, empresas: empresasParam, meses: paramMesesSel() })
-  const { hasActionOrDefault } = useAuth()
+  const { hasActionOrDefault, hasPermission } = useAuth()
   const podeEditarPeso = hasActionOrDefault('kpi/bloco2-operacional', 'editar')
   // Pesos mês a mês do ano (26/12/2026): { 'título|0': { m01: peso, … } }; cadastro na engrenagem ao lado de "Peso".
   const [pesosGravados, setPesosGravados] = useState({})
@@ -304,7 +304,11 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
     return ESTRUTURA[0][0]
   })
   const setAreaAba = (v) => { setAreaAbaEstado(v); try { sessionStorage.setItem(CHAVE_AREA, v) } catch { /* sem sessionStorage */ } }
-  const blocoAtual = blocos.find(b => b.area === areaAba) || blocos[0]
+  // Cada sub-aba é uma permissão própria no Grupo de Acessos (29/12/2026); fora da Matriz (tela avulsa) não filtra.
+  const PERM_AREA = { 'Vendas': 'kpi/bloco2-operacional/vendas', 'Pós Venda': 'kpi/bloco2-operacional/servicos', 'Peças': 'kpi/bloco2-operacional/pecas' }
+  const areasLiberadas = ESTRUTURA.map(([a]) => a).filter(a => !periodoMatriz || !PERM_AREA[a] || hasPermission(PERM_AREA[a]))
+  const blocosLiberados = blocos.filter(b => areasLiberadas.includes(b.area))
+  const blocoAtual = blocosLiberados.find(b => b.area === areaAba) || blocosLiberados[0]
   // Botão Expandir do quadro (17/11/2026) — o mesmo do Bloco 3 - Serviços (useExpandirQuadro).
   // Engrenagem: os indicadores da aba (a soma de cada mês fecha 100% na aba, como antes).
   const linhasPesos = useMemo(() => (blocoAtual?.linhas || []).map(({ row }) => ({
@@ -322,7 +326,7 @@ export default function KpiIndicadoresOperacionais({ periodState: periodoMatriz 
       {/* Sub-abas das áreas — mesmo visual das sub-abas do Bloco 3 - Serviços. */}
       {/* Legenda de cores na linha das sub-abas, à direita — padrão das abas da Matriz (25/11/2026) */}
       <div className="flex items-center gap-1.5 border-b-2 border-blue-600">
-        {ESTRUTURA.map(([area]) => (
+        {areasLiberadas.map((area) => (
           <button
             key={area}
             type="button"

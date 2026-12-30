@@ -2,14 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiService } from '../services/supabaseClient'
 import {
-  Building2, Tag, LayoutGrid, Layers, FolderTree, Briefcase,
+  Building2, Tag, Layers, FolderTree, Briefcase,
   ChevronDown, ChevronRight, Search, X, Network, Edit2,
 } from 'lucide-react'
 
 const EDIT_ROUTE = {
   agrupamento:      '/agrup-empresas',
   area:             '/areas',
-  agrupamento_depto:'/agrup-departamentos',
   departamento:     '/departamentos',
   setor:            '/setores',
   cargo:            '/cargos',
@@ -25,11 +24,6 @@ const TIPO = {
     Icon: Tag,
     card: 'bg-indigo-50 text-indigo-700 border-indigo-300',
     label: 'Área',
-  },
-  agrupamento_depto: {
-    Icon: LayoutGrid,
-    card: 'bg-amber-50 text-amber-700 border-amber-300',
-    label: 'Agrupamento de Departamento',
   },
   departamento: {
     Icon: Layers,
@@ -94,23 +88,10 @@ function buildDeptNode(dept, areaId, agId, setores, cargos) {
 
 // ── Monta o nó de área com agrupamentos de departamento ──────────────────────
 function buildAreaNode(areaName, areaId, agId, depts, agrupamentosDepto, setores, cargos) {
-  const agDeptIdsUsados = [...new Set(depts.map(d => d.agrupamento_departamento_id).filter(Boolean))]
-  const deptosSemAgrupamento = depts.filter(d => !d.agrupamento_departamento_id)
-
-  const children = [
-    ...agDeptIdsUsados.map(agDeptId => {
-      const agDept = agrupamentosDepto.find(a => a.id === agDeptId)
-      const agDeptDepts = depts.filter(d => d.agrupamento_departamento_id === agDeptId)
-      return {
-        id: `agdepto-${agDeptId}-area-${areaId}-ag-${agId}`,
-        dbId: agDeptId,
-        label: agDept?.nome_agrupamento || 'Agrupamento',
-        type: 'agrupamento_depto',
-        children: agDeptDepts.map(dept => buildDeptNode(dept, areaId, agId, setores, cargos)),
-      }
-    }),
-    ...deptosSemAgrupamento.map(dept => buildDeptNode(dept, areaId, agId, setores, cargos)),
-  ]
+  // Sem o nível "Agrupamento de Departamento": Área → Departamento → Setor → Cargo
+  const children = [...depts]
+    .sort((a, b) => (a.nome_departamento || '').localeCompare(b.nome_departamento || '', 'pt-BR'))
+    .map(dept => buildDeptNode(dept, areaId, agId, setores, cargos))
 
   // areaId vem do id real de dim_areas quando existe; cai pra um id sintético ("name-..." ou
   // "__sem_area__") quando a área é só um texto solto sem cadastro — nesse caso não tem o que

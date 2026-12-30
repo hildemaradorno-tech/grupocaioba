@@ -182,17 +182,17 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
         type="button"
         onClick={abrir}
         className={compacto
-          ? 'w-full flex items-center justify-between gap-2 py-1.5 px-2 border border-slate-200 rounded bg-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-300'
+          ? 'w-full flex items-center justify-between gap-1.5 py-1 px-2 border border-slate-200 rounded bg-white text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-300'
           : 'w-full flex items-center justify-between gap-2 px-3 py-2 border border-slate-300 rounded-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'}
       >
         <span className={`truncate ${selecionados.size || compacto ? 'text-slate-800' : 'text-slate-400'}`}>{rotuloBotao}</span>
         {selecionados.size > 0 ? (
           <X
-            className="h-4 w-4 text-slate-400 hover:text-slate-600 shrink-0"
+            className={`${compacto ? 'h-3 w-3' : 'h-4 w-4'} text-slate-400 hover:text-slate-600 shrink-0`}
             onClick={(e) => { e.stopPropagation(); onChange([]) }}
           />
         ) : (
-          <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+          <ChevronDown className={`${compacto ? 'h-3 w-3' : 'h-4 w-4'} text-slate-400 shrink-0`} />
         )}
       </button>
       {aberto && pos && createPortal(
@@ -212,7 +212,7 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
               value={busca}
               onChange={e => setBusca(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full text-sm pl-8 pr-8 py-2 focus:outline-none"
+              className={`w-full pl-8 pr-8 focus:outline-none ${compacto ? 'text-[11px] py-1.5' : 'text-sm py-2'}`}
             />
             {busca && (
               <button
@@ -235,10 +235,10 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
                     key={o.id}
                     type="button"
                     onClick={() => toggle(o.id)}
-                    className={`w-full flex items-center gap-2 text-left ${recuo ? 'pl-9' : 'pl-3'} pr-3 py-2 text-sm hover:bg-blue-50 ${marcado ? 'bg-blue-50/60 text-blue-700' : 'text-slate-700'}`}
+                    className={`w-full flex items-center gap-2 text-left ${recuo ? 'pl-9' : 'pl-3'} pr-3 ${compacto ? 'py-1.5 text-[11px]' : 'py-2 text-sm'} hover:bg-blue-50 ${marcado ? 'bg-blue-50/60 text-blue-700' : 'text-slate-700'}`}
                   >
-                    <span className={`shrink-0 w-4 h-4 rounded border flex items-center justify-center ${marcado ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>
-                      {marcado && <Check className="h-3 w-3 text-white" />}
+                    <span className={`shrink-0 ${compacto ? 'w-3.5 h-3.5' : 'w-4 h-4'} rounded border flex items-center justify-center ${marcado ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>
+                      {marcado && <Check className={`${compacto ? 'h-2.5 w-2.5' : 'h-3 w-3'} text-white`} />}
                     </span>
                     <span className={quebrarTexto ? 'break-words' : 'truncate'}>{getLabel(o)}</span>
                   </button>
@@ -247,7 +247,7 @@ export function MultiSearchCombobox({ value, onChange, opcoes, placeholder, sear
               // Sem grupos: lista simples. Com grupos: cascata — cada grupo (marca/desmarca todos) com as opções dele abaixo.
               if (!gruposVisiveis.length) {
                 return filtradas.length === 0
-                  ? <p className="px-3 py-2 text-sm text-slate-400">{notFoundLabel}</p>
+                  ? <p className={`px-3 py-2 text-slate-400 ${compacto ? 'text-[11px]' : 'text-sm'}`}>{notFoundLabel}</p>
                   : filtradas.map(o => renderOpcao(o, false))
               }
               const porId = new Map(opcoes.map(o => [o.id, o]))

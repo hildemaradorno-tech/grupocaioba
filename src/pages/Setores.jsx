@@ -1,10 +1,16 @@
-﻿import React, { useEffect, useState } from 'react'
+﻿import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useSessionState } from '../hooks/useSessionState'
 import { Plus, X, AlertTriangle, FolderTree, Layers, Eye } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import PermissionActionButtons from '../components/PermissionActionButtons'
 import { apiService } from '../services/api'
+import { MultiSearchCombobox } from '../components/SearchCombobox'
+
+const TIPOS_SETOR = { consultoria: 'Consultoria', manutencao_reparo: 'Manutenção / Reparo', vendas_balcao: 'Vendas Balcão', departamento: 'Departamento' }
+const SEM = '(vazio)'
+const FILTRO_VAZIO = { setor: [], departamento: [], agrupamento: [], tipo: [] }
+const COLLATOR = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
 
 export default function Setores() {
   const location = useLocation()
@@ -28,6 +34,37 @@ export default function Setores() {
   const { hasActionOrDefault } = useAuth()
   const canEdit = hasActionOrDefault('setores', 'editar')
   const abrirVisualizar = (item) => { setItemVisualizado(item); setModalVisualizarAberto(true) }
+
+  // Seletor (múltipla escolha) em todas as colunas — lembrado na sessão
+  const [filtros, setFiltros] = useSessionState('set_filtros', FILTRO_VAZIO)
+  const temFiltro = Object.values(filtros).some(v => v.length > 0)
+
+  // Valor de cada coluna por linha (o mesmo texto que aparece na tabela)
+  const linhas = useMemo(() => {
+    const deptoPorId = new Map(departamentos.map(d => [d.id, d]))
+    return dados.map(item => {
+      const depto = deptoPorId.get(item.departamento_id)
+      return {
+        item,
+        setor: item.nome_setor || SEM,
+        departamento: depto?.nome_departamento || SEM,
+        agrupamento: depto?.agrupamento_departamento_nome || SEM,
+        tipo: TIPOS_SETOR[item.tipo_setor] || SEM,
+      }
+    })
+  }, [dados, departamentos])
+
+  const opcoesColuna = useMemo(() => {
+    const out = {}
+    for (const col of Object.keys(FILTRO_VAZIO)) {
+      out[col] = [...new Set(linhas.map(l => l[col]))].sort(COLLATOR.compare).map(v => ({ id: v, label: v }))
+    }
+    return out
+  }, [linhas])
+
+  const linhasVisiveis = useMemo(() => linhas.filter(l =>
+    Object.entries(filtros).every(([col, sel]) => !sel?.length || sel.includes(l[col]))
+  ), [linhas, filtros])
 
   useEffect(() => { loadData() }, [])
 
@@ -149,6 +186,33 @@ export default function Setores() {
         )}
       </div>
 
+      {/* SELETORES DAS COLUNAS */}
+      <div className="flex flex-wrap items-end gap-2">
+        {[['setor', 'Setor'], ['departamento', 'Departamento'], ['agrupamento', 'Agrupamento Depto.'], ['tipo', 'Tipo']].map(([col, rotulo]) => (
+          <div key={col} className="w-40">
+            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-0.5">{rotulo}</label>
+            <MultiSearchCombobox
+              compacto
+              value={filtros[col] || []}
+              onChange={(v) => setFiltros(p => ({ ...p, [col]: v }))}
+              opcoes={opcoesColuna[col] || []}
+              placeholder="Todos"
+              searchPlaceholder="Buscar..."
+              notFoundLabel="Nada encontrado."
+              getLabel={(o) => o.label}
+              getSearchText={(o) => o.label}
+            />
+          </div>
+        ))}
+        {temFiltro && (
+          <button type="button" onClick={() => setFiltros(FILTRO_VAZIO)}
+            className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-red-600 transition-colors pb-1.5">
+            <X className="h-3 w-3" /> Limpar
+          </button>
+        )}
+        <span className="ml-auto text-[11px] text-slate-400 pb-1.5">{linhasVisiveis.length}/{dados.length} setores</span>
+      </div>
+
       {/* TABELA */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
         <table className="w-full table-fixed text-left border-collapse">
@@ -162,12 +226,12 @@ export default function Setores() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
-            {dados.length === 0 ? (
+            {linhasVisiveis.length === 0 ? (
               <tr>
-                <td colSpan="5" className="p-6 text-center text-slate-400">Nenhum setor cadastrado.</td>
+                <td colSpan="5" className="p-6 text-center text-slate-400">{dados.length === 0 ? 'Nenhum setor cadastrado.' : 'Nenhum setor com os filtros escolhidos.'}</td>
               </tr>
             ) : (
-              dados.map((item) => (
+              linhasVisiveis.map(({ item }) => (
                 <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                   <td className="p-3 text-slate-900 font-bold">{item.nome_setor}</td>
                   <td className="p-3 text-slate-600 font-semibold">{getDepartamentoNome(item.departamento_id)}</td>

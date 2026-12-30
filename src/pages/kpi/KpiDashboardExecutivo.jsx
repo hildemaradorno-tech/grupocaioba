@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { TrendingUp, Calculator, Activity, Wrench } from 'lucide-react'
 import { useKpiYear } from '../../context/KpiYearContext'
+import { useAuth } from '../../context/AuthContext'
 import { useKpiData } from '../../hooks/useKpiData'
 import { pesoDoPeriodo } from '../../components/kpi/PesosMes'
 import { getPeriodData } from '../../utils/kpiPeriods'
@@ -18,7 +19,12 @@ import { PeriodLegend } from '../../components/kpi/PeriodSelector'
 import { useEmpresasDaf } from '../../components/kpi/EmpresasDafSelector'
 
 // Sub-abas da aba Resultados (27/12/2026, mesmo modelo das abas do Bloco 2 - Departamental); lembrada na sessão.
-const ABAS_RESULTADOS = [{ key: 'vendas', label: 'Vendas' }, { key: 'servicos', label: 'Serviços' }, { key: 'pecas', label: 'Peças' }]
+// Cada sub-aba é uma permissão própria no Grupo de Acessos (29/12/2026).
+const ABAS_RESULTADOS = [
+  { key: 'vendas', label: 'Vendas', permKey: 'kpi/resultados/vendas' },
+  { key: 'servicos', label: 'Serviços', permKey: 'kpi/resultados/servicos' },
+  { key: 'pecas', label: 'Peças', permKey: 'kpi/resultados/pecas' },
+]
 const CHAVE_ABA_RESULTADOS = 'kpi-matriz-resultados-aba'
 
 // Resultados (27/12/2026, pedido do usuário) — Pós-Vendas com os números da própria Matriz DAF:
@@ -250,6 +256,7 @@ function usePesos(bloco, year) {
 }
 
 export default function KpiDashboardExecutivo() {
+  const { hasPermission } = useAuth()
   const { year, incluirHoje } = useKpiYear()
   const hoje = incluirHoje || undefined
   // Seletor de empresas DAF do cabeçalho (27/12/2026): Corporativo, Departamental e Individual seguem as marcadas.
@@ -283,10 +290,14 @@ export default function KpiDashboardExecutivo() {
     const vistos = new Set()
     return (funcionarios || [])
       .filter(f => normNomeCadastro(f.empresa).includes('TRUCKS'))
-      // Todas as empresas (29/12/2026, pedido do usuário): só os Diretores e Gerentes Gerais; com empresa marcada,
-      // todos os ativos dela e também os Diretores e Gerentes Gerais (respondem por todas as lojas).
-      .filter(f => /^(DIRETOR|GERENTE GERAL)/.test(normNomeCadastro(f.cargo))
-        || (cidadesMarcadas && cidadesMarcadas.some(c => normNomeCadastro(f.empresa).includes(c))))
+      // Aba Serviços (29/12/2026, pedido do usuário): o Diretor e o Gerente Geral de Pós-Vendas aparecem sempre;
+      // com empresa marcada, também os ativos dela do agrupamento SERVIÇOS (Oficina, Relacionamentos) e o Gerente de Filial.
+      .filter(f => {
+        const cargo = normNomeCadastro(f.cargo)
+        if (/^DIRETOR/.test(cargo) || /^GERENTE GERAL DE POS/.test(cargo)) return true
+        if (!cidadesMarcadas || !cidadesMarcadas.some(c => normNomeCadastro(f.empresa).includes(c))) return false
+        return /^GERENTE DE FILIAL/.test(cargo) || (f.agrupamentos || []).some(a => normNomeCadastro(a) === 'SERVICOS')
+      })
       .map(f => ({ nome: f.nome, cargo: f.cargo || '', quadro: quadroDoFuncionario(f.cargo, f.empresa), rotulo: `${f.nome} — ${f.cargo || 'sem cargo'}` }))
       .filter(p => (vistos.has(p.rotulo) ? false : vistos.add(p.rotulo)))
       .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
@@ -349,10 +360,12 @@ export default function KpiDashboardExecutivo() {
     </div>
   )
 
-  const [abaRes, setAbaResEstado] = useState(() => {
+  const abasRes = ABAS_RESULTADOS.filter(a => hasPermission(a.permKey))
+  const [abaResGuardada, setAbaResEstado] = useState(() => {
     try { const v = sessionStorage.getItem(CHAVE_ABA_RESULTADOS); if (ABAS_RESULTADOS.some(a => a.key === v)) return v } catch { /* sem sessionStorage */ }
     return 'vendas'
   })
+  const abaRes = abasRes.some(a => a.key === abaResGuardada) ? abaResGuardada : abasRes[0]?.key
   const setAbaRes = (v) => { setAbaResEstado(v); try { sessionStorage.setItem(CHAVE_ABA_RESULTADOS, v) } catch { /* sem sessionStorage */ } }
 
   return (
@@ -361,7 +374,7 @@ export default function KpiDashboardExecutivo() {
 
       {/* Sub-abas Vendas | Serviços | Peças, legenda de cores à direita (padrão das abas da Matriz) */}
       <div className="flex items-center gap-1.5 border-b-2 border-blue-600">
-        {ABAS_RESULTADOS.map(a => (
+        {abasRes.map(a => (
           <button key={a.key} type="button" aria-pressed={a.key === abaRes} onClick={() => setAbaRes(a.key)}
             className={`px-5 py-2 text-[11px] font-semibold rounded-t-md transition-colors ${
               a.key === abaRes ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
@@ -372,6 +385,7 @@ export default function KpiDashboardExecutivo() {
         <span className="ml-auto"><PeriodLegend /></span>
       </div>
 
+      {!abasRes.length && <p className="text-sm text-slate-500">Nenhuma aba de Resultados liberada para o seu grupo de acesso.</p>}
       {abaRes === 'vendas' && <VerticalTable title="Vendas" rows={SEM_DADOS} />}
       {/* Seletor Funcionário abaixo das abas (29/12/2026): o quadro do Bloco 3 dele entra na linha Individual. */}
       {abaRes === 'servicos' && (

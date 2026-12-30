@@ -2625,13 +2625,18 @@ router.get('/responsaveis', requireConfig, wrap(async (req, res) => {
     const todos = []
     for (let de = 0; ; de += 1000) {
       const { data, error } = await getSupabaseAdmin().from('dim_funcionarios')
-        .select('nome_funcionario, cargo_nome, empresa_nome, ativo, data_demissao').order('nome_funcionario').range(de, de + 999)
+        .select('nome_funcionario, cargo_nome, empresa_nome, ativo, data_demissao, departamento_ids').order('nome_funcionario').range(de, de + 999)
       if (error) throw error
       todos.push(...(data || []))
       if (!data || data.length < 1000) break
     }
+    // Agrupamento de departamentos de cada um (29/12/2026): a aba Serviços lista só quem está no agrupamento SERVIÇOS.
+    const { data: deps, error: errDeps } = await getSupabaseAdmin().from('dim_departamentos').select('id, agrupamento_departamento_nome')
+    if (errDeps) throw errDeps
+    const agrupDe = new Map((deps || []).map(d => [String(d.id), d.agrupamento_departamento_nome || '']))
     return res.json(todos.filter(f => f.ativo !== false && !f.data_demissao && f.nome_funcionario)
-      .map(f => ({ nome: f.nome_funcionario, cargo: f.cargo_nome, empresa: f.empresa_nome })))
+      .map(f => ({ nome: f.nome_funcionario, cargo: f.cargo_nome, empresa: f.empresa_nome,
+        agrupamentos: [...new Set((Array.isArray(f.departamento_ids) ? f.departamento_ids : []).map(id => agrupDe.get(String(id))).filter(Boolean))] })))
   }
   const { data, error } = await getSupabaseAdmin().from('dim_funcionarios')
     .select('nome_funcionario, cargo_nome, empresa_nome, ativo, data_demissao')
