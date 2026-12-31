@@ -316,7 +316,7 @@ export default function HondaResumoGarantias({ rows, getVenc, getValor, getEmpre
                     <td className="p-2.5 text-right whitespace-nowrap tabular-nums">{fmtNumero(d.valorParcela)}</td>
                     <td className="p-2.5 text-right whitespace-nowrap tabular-nums font-semibold text-slate-900">{fmtNumero(d.aberto)}</td>
                     <td className="p-2.5 whitespace-nowrap"><StatusBadge status={d.status} /></td>
-                    <td className="p-2.5 min-w-[14rem] max-w-[22rem] whitespace-pre-wrap break-words">{d.situacao || '—'}</td>
+                    <td className="p-2.5 min-w-[18rem] max-w-[26rem] whitespace-pre-wrap break-words">{d.situacao || '—'}</td>
                     <td className="p-2.5 whitespace-nowrap">{d.dataEnvio || '—'}</td>
                   </tr>
                 ))}

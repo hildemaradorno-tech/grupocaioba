@@ -1017,7 +1017,7 @@ export default function HondaGarantiasReceber() {
                       return (
                         <>
                           <td className="p-3 whitespace-nowrap bg-blue-50/30"><StatusBadge status={statusPorId[an?.status_id]} /></td>
-                          <td className="p-3 bg-blue-50/30 min-w-[14rem] max-w-[20rem] whitespace-pre-wrap break-words">{an?.situacao || '—'}</td>
+                          <td className="p-3 bg-blue-50/30 min-w-[18rem] max-w-[24rem] whitespace-pre-wrap break-words">{an?.situacao || '—'}</td>
                           {filtroCategoria === 'seguradoras' && (
                             <td className="p-3 whitespace-nowrap bg-blue-50/30">{an?.numero_sinistro || '—'}</td>
                           )}

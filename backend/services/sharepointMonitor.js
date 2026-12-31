@@ -37,6 +37,9 @@ export const FONTES = [
   { id: 'estoque-veiculos', nome: 'Estoque de Veículos (Rel_MalaDireta)', telas: 'Controle de Armazenamento de Veículos Novos', pasta: '/Banco de Dados - DAF - Veículos', padrao: 'Rel_MalaDireta Estoque de Veiculos.xls', exato: true, frequencia: 'diaria' },
   { id: 'veiculos', nome: 'Veículos Vendidos', telas: 'BI Planos de Manutenção (vendas)', pasta: '/Banco de Dados - DAF - Veículos/Vendas', padrao: 'REL_VEICULOSVENDIDOSPORPERIODO_REPORT', frequencia: 'diaria' },
   { id: 'potencial', nome: 'Plano de Manutenção CRM - RPA (CRM DAF)', telas: 'BI Planos de Manutenção', pasta: `${DAF}/CRM DMS DAF`, padrao: 'PLANO DE MANUTENÇÃO CRM - RPA', contem: true, frequencia: 'manual' },
+  { id: 'nps-daf', nome: 'Pesquisa NPS DAF (Acompanhamento das Entrevistas)', telas: 'BI › Pesquisa NPS DAF', pasta: `${DAF}/NPS DAF - Pesquisa de Satisfação/Relatórios online • Entrevistas Realizadas`, padrao: 'Acompanhamento das Entrevistas', frequencia: 'mensal' },
+  { id: 'nps-daf-campo', nome: 'Pesquisa NPS DAF (Acompanhamento de Campo)', telas: 'BI › Pesquisa NPS DAF (Controles)', pasta: `${DAF}/NPS DAF - Pesquisa de Satisfação/Relatórios de cadastros • Acompanhamento de Campo`, padrao: 'Acompanhamento de Campo', frequencia: 'mensal' },
+  { id: 'nps-daf-previa', nome: 'Pesquisa NPS DAF (Prévia de Índice)', telas: 'BI › Pesquisa NPS DAF (Cota)', pasta: `${DAF}/NPS DAF - Pesquisa de Satisfação/Relatórios online • Prévia de Índice`, padrao: 'Prévia de Índice', frequencia: 'mensal' },
   { id: 'rpa-log', nome: 'Log de Execuções do RPA', telas: 'Monitor Robert Automation (Dashboard)', pasta: '/Banco de Dados - Log RPA', padrao: 'Historico_Geral_Execucoes_RPA.csv', exato: true, frequencia: 'diaria' },
   // Extrato de Pagamento DAF não tem mais planilha no SharePoint (23/11/2026): o extrato é lido só pela importação
   // na tela, e a pasta "Banco de Dados - DAF - Extrato de Pagamentos" foi excluída. A tela usa o RFN003 acima.

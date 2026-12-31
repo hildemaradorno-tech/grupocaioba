@@ -2429,6 +2429,13 @@ export const apiService = {
   },
 
   // BI Sintonia Geral de Pós-Vendas: soma por EMPRESA × mês × Medida × Tipo de OS (27/12/2026). Paginado.
+  // Sintonia Geral (31/12/2026): gravação mais recente do realizado no período ("Atualizado em" do cabeçalho).
+  getBiMedidasUltimaAtualizacao: async ({ dataInicio, dataFim, medidaIds }) => {
+    const { data, error } = await supabase.rpc('bi_medidas_ultima_atualizacao', { p_inicio: dataInicio, p_fim: dataFim, p_medida_ids: medidaIds })
+    if (error) throw error
+    return data || null
+  },
+
   getBiMedidasMensalEmpresa: async ({ dataInicio, dataFim, medidaIds }) => {
     const PAGE = 1000
     const todas = []

@@ -75,9 +75,17 @@ const METAS_SERVICOS = [
     ],
   },
   {
+    grupo: 'DRE Gerencial e Pesquisa NPS DAF',
+    linhas: [
+      { ind: 'Absorção de Pós-Venda / Absorção de PV', quadros: 'Gerentes', onde: 'Realizado = linha % ABSORÇÃO DO PÓS-VENDAS do DRE Gerencial (empresas marcadas); meta = o Orçamento da mesma linha.', url: '/gestao/dre-gerencial', tela: 'Gestão › DRE Gerencial', obs: '' },
+      // NPS (30/12/2026): realizado ligado ao BI Pesquisa NPS DAF (Q.1 - ÍNDICE CSI); meta fixa de 95.
+      { ind: 'NPS - Pesquisa de Satisfação DAF', quadros: 'Gerentes (Bloco 3) e Bloco 2 › Serviços', onde: 'Realizado = Q.1 - ÍNDICE CSI do BI › Pesquisa NPS DAF - Pesquisa de Satisfação (empresas marcadas; nos Gerentes de loja, a loja de cada um). Meta fixa de 95 pontos em todos os períodos.', url: '/bi/nps-daf', tela: 'BI › Pesquisa NPS DAF', obs: 'A meta de 95 vale para todos os gerentes e não é digitada na tela.' },
+    ],
+  },
+  {
     grupo: 'Ainda sem fonte (sem meta na Matriz)',
     linhas: [
-      { ind: 'Absorção de Pós-Venda / PV, NPS / NPS Fábrica, Auditoria Padrão', quadros: 'Gerentes', onde: 'Esses indicadores ainda não têm fonte ligada — ficam em branco até serem vinculados.', url: null, tela: '', obs: '' },
+      { ind: 'Auditoria Padrão', quadros: 'Gerentes', onde: 'Ainda não tem fonte ligada — fica em branco até ser vinculado.', url: null, tela: '', obs: '' },
     ],
   },
 ]

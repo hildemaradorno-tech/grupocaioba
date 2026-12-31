@@ -8,6 +8,7 @@
 export const MENUS_EMPRESA = [
   { chave: 'bi/agendamento-servicos',   label: 'BI › Agendamento de Serviços', rotas: ['bi/agendamento-servicos'] },
   { chave: 'bi/planos-manutencao',      label: 'BI › Planos de Manutenção',            rotas: ['bi/planos-manutencao'] },
+  { chave: 'bi/nps-daf',                label: 'BI › Pesquisa NPS DAF',                 rotas: ['bi/nps-daf'] },
   { chave: 'pos-vendas/possibilidades', label: 'Pós-Vendas › BI Faturamento',           rotas: ['pos-vendas/possibilidades', 'bi/possibilidades'] },
   { chave: 'pos-vendas/produtividade',  label: 'Pós-Vendas › Produtividade e Eficiência', rotas: ['pos-vendas/produtividade'] },
   { chave: 'garantias-daf',             label: 'Garantias DAF (BI e Controle)',        rotas: ['bi/garantias-daf', 'garantias-daf', 'garantias-daf-andamento', 'garantias-daf-titulos', 'garantias-daf-historicodeos', 'garantia'] },

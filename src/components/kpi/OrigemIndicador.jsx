@@ -1,5 +1,5 @@
 import React from 'react'
-import { ShieldCheck, ClipboardList, Calendar, Wrench, Target, Gauge, Users } from 'lucide-react'
+import { ShieldCheck, ClipboardList, Calendar, Wrench, Target, Gauge, Users, Smile } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 // Matriz de KPIs › Bloco 3 - Serviços (abas Equipe, Setores e Gerentes): ao lado de cada indicador, um botão
@@ -40,6 +40,8 @@ const ORIGEM_INDICADOR = {
   // BI › Indicadores de RH (23/12/2026): Pós-Vendas › Serviços
   'Turnover geral': INDICADORES_RH,
   'Turnover técnicos': INDICADORES_RH_TECNICOS,
+  // BI › Pesquisa NPS DAF (30/12/2026): Gerente Geral da DAF › NPS = Q.1 - ÍNDICE CSI
+  'NPS (Net Promoter Score)': { url: '/bi/nps-daf', perm: 'bi/nps-daf', nome: 'BI › Pesquisa NPS DAF - Pesquisa de Satisfação › Q.1 - ÍNDICE CSI', icone: Smile },
   // BI Agendamento de Serviços
   'Taxa de Agendamento (Por Campanhas)': agendamento('Por Campanhas'),
   'Taxa de Agendamento Ativo (Por Data Agendamento)': agendamento('Por Data Agendamento'),
@@ -53,6 +55,9 @@ const ORIGEM_INDICADOR = {
 // não mais de Matriz › Fontes (13/11/2026) — nos quadros de Gerentes continuam das Fontes.
 const POSSIBILIDADES = { url: '/pos-vendas/possibilidades?visao=oficina', perm: 'bi/possibilidades', nome: 'Pós-Vendas › Possibilidades - Sintonia do Dia › Serviços', icone: Gauge }
 const ORIGEM_POR_QUADRO = {
+  // NPS Fábrica dos gerentes da DAF (30/12/2026): BI Pesquisa NPS DAF (por quadro — na Honda o mesmo nome é o TSI, sem fonte).
+  ...Object.fromEntries(['GERENTE DE SERVIÇO - CAMPO GRANDE', 'GERENTE FILIAL - DOURADOS', 'GERENTE FILIAL - TRÊS LAGOAS', 'GERENTE FILIAL - CHAPADÃO DO SUL', 'GERENTE DE PROCESSOS E QUALIDADE']
+    .map(t => [`${t}|NPS Fábrica`, { url: '/bi/nps-daf', perm: 'bi/nps-daf', nome: 'BI › Pesquisa NPS DAF - Pesquisa de Satisfação › Q.1 - ÍNDICE CSI', icone: Smile }])),
   'CONSULTOR DE SERVIÇOS|Produtividade da Oficina': { url: '/pos-vendas/produtividade?aba=consultores', perm: 'pos-vendas/produtividade', nome: 'Pós-Vendas › Indicadores de Produtividade › Consultores', icone: Target },
   'CONSULTOR DE SERVIÇOS|Faturamento Total Oficina (Peças + Serviços)': POSSIBILIDADES,
   'CONSULTOR DE SERVIÇOS|Margem Bruta Serviços': POSSIBILIDADES,

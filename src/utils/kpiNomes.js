@@ -28,18 +28,35 @@ const NOMES_DO_QUADRO_DAF = {
     'Eficiência %': 'Eficiência % (Individual)',
   },
 }
-// Só na Matriz Honda (27/12/2026, pedido do usuário): indicadores que vêm do DRE Gerencial com o nome da linha da DRE.
-const NOMES_HONDA = {
-  'Absorção de PV': '% ABSORÇÃO DO PÓS-VENDAS',
+// Só na Matriz Honda, por quadro (30/12/2026, pedido do usuário): o mesmo texto da DAF — Gerente/Supervisor com os nomes
+// do GERENTE GERAL PÓS-VENDAS da DAF; Mecânico com os do MECÂNICO da DAF. (Antes, a Absorção aparecia como
+// "% ABSORÇÃO DO PÓS-VENDAS", nome da linha da DRE — trocado para o da DAF.)
+const NOMES_GERENTE_HONDA = {
+  'O.S. >= 30 dias (% do Valor)': 'O.S. abertas >= 30 dias',
+  'Absorção de PV': 'Absorção de Pós-Venda',
+  // Honda (30/12/2026, pedido do usuário): no lugar do NPS da DAF.
+  'NPS Fábrica': 'TSI Total Satisfaction Index (Índice de Satisfação Total)',
+  // Contas a Receber HONDA (30/12/2026, pedido do usuário)
+  'Garantias atrasadas': 'Garantias a Receber (vencidas)',
+  'Revisões atrasadas': 'Revisões a Receber (vencidas)',
+  'Seguradoras atrasadas': 'Seguradoras a Receber (vencidas)',
+}
+const NOMES_DO_QUADRO_HONDA = {
+  'GERENTE PÓS-VENDAS': NOMES_GERENTE_HONDA,
+  'SUPERVISOR PÓS-VENDAS': NOMES_GERENTE_HONDA,
+  'MECÂNICO': NOMES_DO_QUADRO_DAF['MECÂNICO'],
 }
 // Só na Matriz DAF, em todos os blocos e quadros (29/12/2026, pedido do usuário).
 const NOMES_DAF = {
   'Contratos novos': 'Contratos novos (Plano de Manutenção DAF)',
   'Contratos renovados': 'Contratos renovados (Plano de Manutenção DAF)',
+  // NPS (30/12/2026, pedido do usuário): Q.1 - ÍNDICE CSI do BI Pesquisa NPS DAF, nos Blocos 2 e 3 (Gerente Geral e demais).
+  'NPS (Net Promoter Score)': 'NPS - Pesquisa de Satisfação DAF',
+  'NPS Fábrica': 'NPS - Pesquisa de Satisfação DAF',
 }
 // matriz: 'daf' (padrão) | 'honda'
 export const nomeIndicador = (n, quadro = null, matriz = 'daf') =>
-  (matriz === 'daf' && (NOMES_DO_QUADRO_DAF[quadro]?.[n] || NOMES_DAF[n])) || (matriz === 'honda' && NOMES_HONDA[n]) || NOMES[n] || n
+  (matriz === 'daf' && (NOMES_DO_QUADRO_DAF[quadro]?.[n] || NOMES_DAF[n])) || (matriz === 'honda' && NOMES_DO_QUADRO_HONDA[quadro]?.[n]) || NOMES[n] || n
 
 // Data da auditoria O.S. Aberta usada (29/12/2026, pedido do usuário): só auditorias finalizadas; ao lado do nome do
 // indicador, a do último período escolhido que tem valor. row.dataAud = { período: [{ casa, data }] } (backend);

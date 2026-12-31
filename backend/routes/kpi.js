@@ -55,9 +55,10 @@ import { getIndicadoresGarantia } from '../services/kpiGarantias.js'
 import { cacheSwr } from '../services/cacheSwr.js'
 import { getAbsorcaoPosVenda, getBloco1Dre } from '../services/kpiAbsorcaoDre.js'
 import { getTurnoverMatriz } from '../services/rhTurnover.js'
+import { getNpsCsiDaf } from '../services/kpiNpsDaf.js'
 import { getIndicadoresAuditoriaOs, normConsultor } from '../services/kpiAuditoriaOs.js'
 import { getEficaciaProdutividadeMotos } from '../services/kpiProdutividadeConsultor.js'
-import { getIndicadoresAgendamentoMotos } from '../services/kpiAgendamento.js'
+import { getIndicadoresAgendamentoMotos, getTaxaCampanhasMotos } from '../services/kpiAgendamento.js'
 import { getIndicadoresAuditoriaOsMotos, normConsultor as normConsultorAud } from '../services/kpiAuditoriaOs.js'
 import { lerUltimaConsulta as lerContasReceberHonda } from '../services/hondaContasReceber.js'
 import { numeroSemanaDoDia as semanaDoDiaHonda } from '../services/kpiSemanas.js'
@@ -741,6 +742,17 @@ async function quadrosBloco3PosVenda({ year, refresh = false, fundo = false, emp
     quadros = quadros.map(q => (q.tituloGerente === 'GERENTE GERAL PÓS-VENDAS'
       ? comRealizadoDe(q, { 'Eficácia da Oficina': efProdGeral.eficacia, 'Produtividade da Oficina': efProdGeral.produtividade, 'Eficiência da Oficina': efProdGeral.eficiencia }) : q))
   }
+  // NPS dos gerentes (30/12/2026, pedido do usuário): Q.1 - ÍNDICE CSI do BI Pesquisa NPS DAF. Gerente Geral e Processos e
+  // Qualidade: empresas marcadas (todas = as Caiobá Trucks); Gerente de Serviço CG e Filiais: a loja de cada um.
+  // Sem meta por enquanto. ('NPS (Net Promoter Score)' no Geral, 'NPS Fábrica' nos demais.)
+  const npsDe = (casas) => getNpsCsiDaf(year, { casas }).catch(err => { console.error('[bloco3-pos-venda] NPS DAF:', err.message); return null })
+  const [npsSel, ...npsCasas] = await Promise.all([npsDe(casasSel), ...Object.values(CASA_DO_GERENTE).map(c => npsDe([c]))])
+  const npsDaCasa = Object.fromEntries(Object.values(CASA_DO_GERENTE).map((c, i) => [c, npsCasas[i]]))
+  quadros = quadros.map(q => {
+    const v = CASA_DO_GERENTE[q.tituloGerente] ? npsDaCasa[CASA_DO_GERENTE[q.tituloGerente]]
+      : ['GERENTE GERAL PÓS-VENDAS', 'GERENTE DE PROCESSOS E QUALIDADE'].includes(q.tituloGerente) ? npsSel : null
+    return v ? comRealizadoDe(q, { 'NPS (Net Promoter Score)': v, 'NPS Fábrica': v }) : q
+  })
   quadros = aplicarPesos(quadros, comNomesAntigos(await getPesos('bloco3-pos-venda', year)), year)
   // Indicadores com meta de Garantias DAF: as metas digitadas na Matriz não valem (seriam aplicadas por cima).
   const chavesMetaGar = new Set(quadros.flatMap(q => q.kpis.filter(k => META_DE_GARANTIAS_DAF.has(k.indicador)).map(k => `${q.tituloGerente}|${k.id}`)))
@@ -782,8 +794,15 @@ async function quadrosBloco3PosVenda({ year, refresh = false, fundo = false, emp
     const out = comRealizadoDe(q, nomes)
     return { ...out, kpis: out.kpis.map(k => (k.indicador in nomes ? injectMeta(k, abs.meta) : k)) }
   })
+  // NPS - Pesquisa de Satisfação DAF (30/12/2026, pedido do usuário): meta fixa de 95 pontos em todos os gerentes e
+  // períodos, por cima da meta digitada.
+  const metaNps = metaNpsDaf()
+  quadros = quadros.map(q => ({ ...q, kpis: q.kpis.map(k => (['NPS (Net Promoter Score)', 'NPS Fábrica'].includes(k.indicador) ? injectMeta(k, metaNps) : k)) }))
   return quadros
 }
+// Meta do NPS da DAF (30/12/2026, pedido do usuário): 95 pontos, igual em todos os períodos (Bloco 2 e Bloco 3).
+const META_NPS_DAF = 95
+const metaNpsDaf = () => Object.fromEntries([...ALL_MONTHS, ...ALL_WEEKS, 'q1', 'q2', 'q3', 'q4', 'fy', ...periodoSelExtra()].map(p => [p, META_NPS_DAF]))
 
 // Preenche no GERENTE DE PROCESSOS E QUALIDADE os indicadores de garantia (realizado e meta de Garantias DAF).
 // Base guardada antes desses indicadores existirem: acrescenta as linhas que faltam (ordem do template).
@@ -1847,11 +1866,17 @@ async function indicadoresBloco2PosVenda({ year, empresas = null, incluirHoje = 
   // Turnover geral / técnicos (23/12/2026): BI › Indicadores de RH (Pós-Vendas › Serviços das lojas marcadas; meta da
   // engrenagem do BI). Fora do cache acima: segue a leitura do relatório do RH (30 min ou o Atualizar do BI).
   const casasSel = (empresas && empresas !== EMPRESA_TODAS) ? String(empresas).split(',').map(x => x.trim()).filter(Boolean) : null
-  const turnover = await getTurnoverMatriz(year, { grupo: 'TRUCKS', cidades: casasSel }).catch(err => { console.error('[bloco2-pos-venda] turnover RH:', err.message); return null })
-  if (!turnover) return base
+  // NPS Fábrica (30/12/2026, pedido do usuário): Q.1 - ÍNDICE CSI do BI Pesquisa NPS DAF das empresas marcadas; sem meta.
+  const [turnover, nps] = await Promise.all([
+    getTurnoverMatriz(year, { grupo: 'TRUCKS', cidades: casasSel }).catch(err => { console.error('[bloco2-pos-venda] turnover RH:', err.message); return null }),
+    getNpsCsiDaf(year, { casas: casasSel }).catch(err => { console.error('[bloco2-pos-venda] NPS DAF:', err.message); return null }),
+  ])
+  if (!turnover && !nps) return base
   const PERIODOS = [...ALL_MONTHS, 'q1', 'q2', 'q3', 'q4', 'fy', ...periodoSelExtra()]
-  const linha = (t) => Object.fromEntries(PERIODOS.map(p => [p, { meta: t.meta[p] ?? null, realizado: t.realizado[p] ?? null }]))
-  return { ...base, indicadores: { ...(base?.indicadores || {}), 'Turnover geral': linha(turnover.geral), 'Turnover técnicos': linha(turnover.tecnicos) } }
+  const linha = (t) => Object.fromEntries(PERIODOS.map(p => [p, { meta: t.meta?.[p] ?? null, realizado: t.realizado?.[p] ?? null }]))
+  return { ...base, indicadores: { ...(base?.indicadores || {}),
+    ...(turnover ? { 'Turnover geral': linha(turnover.geral), 'Turnover técnicos': linha(turnover.tecnicos) } : {}),
+    ...(nps ? { 'NPS Fábrica': linha({ realizado: nps, meta: metaNpsDaf() }) } : {}) } }
 }
 
 async function calcularBloco2PosVenda({ year, empresas = null, incluirHoje = false }) {
@@ -2579,16 +2604,31 @@ function gerenteHonda() {
   // Depois dos indicadores de oficina, antes de O.S./Absorção/NPS.
   const pos = q.kpis.findIndex(k => k.indicador === 'O.S. aberta sem veículo na oficina')
   q.kpis.splice(pos < 0 ? q.kpis.length : pos, 0, ...recusadas, ...garantia, ...agendamento)
-  // Margem Bruta Peças Balcão (22/12/2026, pedido do usuário): acima da Margem Bruta Peças Oficina (id 40, novo).
-  const posOfi = q.kpis.findIndex(k => k.indicador === 'Margem Bruta Peças Oficina')
-  q.kpis.splice(posOfi < 0 ? q.kpis.length : posOfi, 0,
-    { id: 40, indicador: 'Margem Bruta Peças Balcão', orientacao: '>', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np })
-  // Turnover geral / técnicos (23/12/2026, pedido do usuário): BI › Indicadores de RH, Pós-Vendas › Serviços das lojas
-  // Honda marcadas (ids 54-55, novos). Valores entram em quadrosHondaBloco3Servicos, fora da base guardada.
-  q.kpis.push(
-    { id: 54, indicador: 'Turnover geral', orientacao: '<', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np },
-    { id: 55, indicador: 'Turnover técnicos', orientacao: '<', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np })
-  return q
+  // Margem Bruta Peças Balcão (id 40) retirada em 30/12/2026, pedido do usuário: não é do Bloco 3 - Serviços (é do Balcão).
+  // Eficiência da Oficina (30/12/2026, pedido do usuário): como no Gerente Geral da DAF, logo depois da Produtividade —
+  // horas dos mecânicos das Motos marcadas (tela Indicadores de Produtividade), meta = Regras de Cores (id 41, novo).
+  const posProd = q.kpis.findIndex(k => k.indicador === 'Produtividade da Oficina')
+  q.kpis.splice(posProd < 0 ? q.kpis.length : posProd + 1, 0,
+    { id: 41, indicador: 'Eficiência da Oficina', orientacao: '>', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np })
+  // Programa 4 Asas (30/12/2026, pedido do usuário): programa da Honda, em %, sem fonte por enquanto (id 42, novo).
+  q.kpis.push({ id: 42, indicador: 'Programa 4 Asas', orientacao: '>', metrica: '%', metaAnual: null, pesoObj: null, q1: np, q2: np, q3: np, q4: np, fy: np })
+  // Turnover geral / técnicos (ids 54-55, de 23/12/2026) retirados em 30/12/2026, pedido do usuário: o Bloco 3 da DAF
+  // não tem (lá o Turnover fica no Bloco 2).
+  return ordenarGerenteHonda(q)
+}
+const RETIRADOS_GERENTE_HONDA = ['Margem Bruta Peças Balcão', 'Turnover geral', 'Turnover técnicos'] // 30/12/2026
+function ordenarGerenteHonda(q) {
+  // Mesma ordem do GERENTE GERAL PÓS-VENDAS da DAF (30/12/2026, pedido do usuário). Só da Honda: as atrasadas do Contas
+  // a Receber no lugar das Garantias DAF. A Margem Bruta Peças Balcão e o Turnover saem também do que já estava
+  // guardado no banco. Os ids não mudam (pesos e metas gravados continuam).
+  const ORDEM = ['Faturamento Total Oficina (Peças + Serviços)', 'Margem Bruta Serviços', 'Margem Bruta Peças Oficina',
+    'Eficácia da Oficina', 'Produtividade da Oficina', 'Eficiência da Oficina',
+    'Taxa de Agendamento (Por Campanhas)', 'Taxa de Agendamento Ativo (Por Data Agendamento)', 'Taxa de No-show (Por Data Agendamento)',
+    'O.S. aberta sem veículo na oficina', 'O.S. >= 30 dias (% do Valor)',
+    'Garantias atrasadas', 'Revisões atrasadas', 'Seguradoras atrasadas',
+    'Absorção de PV', 'NPS Fábrica', 'Pesquisa de Satisfação da Concessionária', 'Programa 4 Asas']
+  const posOrdem = (k) => { const i = ORDEM.indexOf(k.indicador); return i < 0 ? ORDEM.length : i }
+  return { ...q, kpis: q.kpis.filter(k => !RETIRADOS_GERENTE_HONDA.includes(k.indicador)).map((k, i) => ({ k, i })).sort((a, b) => posOrdem(a.k) - posOrdem(b.k) || a.i - b.i).map(x => x.k) }
 }
 // SUPERVISOR PÓS-VENDAS (23/12/2026, pedido do usuário): os mesmos indicadores (e números) do GERENTE PÓS-VENDAS;
 // pesos e metas digitadas são do quadro dele (título próprio).
@@ -2683,7 +2723,10 @@ async function baseHondaGuardadaOuCalculada(p, chave) {
   if (mesesSelAtual()) return calcularHondaBase(p)
   try {
     const { data } = await admin.from('kpi_cache_planilhas').select('dados').eq('chave', PREFIXO_HONDA_DB + chave).maybeSingle()
-    if (data?.dados?.quadros) return data.dados
+    // Guardado de antes da Eficiência da Oficina e do Programa 4 Asas (30/12/2026) no Gerente ou no Supervisor:
+    // recalcula uma vez.
+    const semEficiencia = (data?.dados?.quadros || []).some(q => [QUADRO_GERENTE_HONDA, QUADRO_SUPERVISOR_HONDA].includes(q.tituloGerente) && ![41, 42].every(id => q.kpis.some(k => k.id === id)))
+    if (data?.dados?.quadros && !semEficiencia) return data.dados
   } catch { /* sem guardado: calcula */ }
   const base = await calcularHondaBase(p)
   try { await admin.from('kpi_cache_planilhas').upsert({ chave: PREFIXO_HONDA_DB + chave, dados: base, atualizado_em: new Date().toISOString() }) } catch { /* só cache */ }
@@ -2714,26 +2757,26 @@ async function quadrosHondaBloco3Servicos(p) {
     promessa.catch(() => { if (_cacheHonda.get(chave) === promessa) _cacheHonda.delete(chave) }) // falha não fica guardada
   }
   const { quadros, metasRegras } = await promessa
-  let saida = aplicarPesos(await comTurnoverHonda(JSON.parse(JSON.stringify(quadros)), p), await getPesos(BLOCO_HONDA, p.year), p.year)
+  let saida = aplicarPesos(await comCampanhasHonda(JSON.parse(JSON.stringify(quadros)), p), await getPesos(BLOCO_HONDA, p.year), p.year)
+  // Ordem da DAF aplicada na entrega (30/12/2026): o guardado no banco pode estar na ordem antiga.
+  saida = saida.map(q => ([QUADRO_GERENTE_HONDA, QUADRO_SUPERVISOR_HONDA].includes(q.tituloGerente) ? ordenarGerenteHonda(q) : q))
   const manuais = (await getMetasManuais(BLOCO_HONDA, p.year).catch(() => null)) || {}
   return aplicarMetasManuais(saida, { ...manuais, ...metasRegras }, p.year)
 }
-// Turnover geral / técnicos (23/12/2026) nos quadros GERENTE e SUPERVISOR PÓS-VENDAS: BI › Indicadores de RH
-// (Pós-Vendas › Serviços das lojas Honda marcadas; meta da engrenagem do BI, grupo MOTOS). Entra depois da base
-// guardada, então segue a leitura do relatório do RH (30 min ou o Atualizar do BI).
-async function comTurnoverHonda(quadros, p) {
+// Taxa de Agendamento (Por Campanhas) nos quadros GERENTE e SUPERVISOR PÓS-VENDAS (30/12/2026): aba Por Campanhas do BI
+// Agendamento de Serviços, só as campanhas das lojas Honda marcadas (getTaxaCampanhasMotos; 0% enquanto não houver
+// campanha das Motos); meta = a da engrenagem do BI. Entra depois da base guardada (lê só o SharePoint, não a MicroWork).
+async function comCampanhasHonda(quadros, p) {
   const alvos = [QUADRO_GERENTE_HONDA, QUADRO_SUPERVISOR_HONDA]
   if (!quadros.some(q => alvos.includes(q.tituloGerente))) return quadros
-  const t = await getTurnoverMatriz(p.year, { grupo: 'MOTOS', cidades: p.casas }).catch(err => { console.error('[honda] turnover RH:', err.message); return null })
+  const t = await getTaxaCampanhasMotos(p.year, { incluirHoje: !!p.incluirHoje, empresas: p.casas.map(c => HONDA_EMPRESAS[c].nome) })
+    .catch(err => { console.error('[honda] campanhas:', err.message); return null })
   if (!t) return quadros
+  const IND = 'Taxa de Agendamento (Por Campanhas)'
   return quadros.map(q => {
     if (!alvos.includes(q.tituloGerente)) return q
-    // Base guardada antes de 23/12/2026 não tem as linhas: entram do template.
-    const tpl = gerenteHonda()?.kpis.filter(k => k.id === 54 || k.id === 55) || []
-    const kpis = [...q.kpis, ...tpl.filter(k => !q.kpis.some(x => x.id === k.id))]
-    const out = comRealizadoDe({ ...q, kpis }, { 'Turnover geral': t.geral.realizado, 'Turnover técnicos': t.tecnicos.realizado })
-    return { ...out, kpis: out.kpis.map(k => k.indicador === 'Turnover geral' ? injectMeta(k, t.geral.meta)
-      : k.indicador === 'Turnover técnicos' ? injectMeta(k, t.tecnicos.meta) : k) }
+    const out = comRealizadoDe(q, { [IND]: t.realizado })
+    return { ...out, kpis: out.kpis.map(k => (k.indicador === IND ? injectMeta(k, t.meta) : k)) }
   })
 }
 // Deixa pronto o que a tela abre primeiro: Todas as empresas, sem pessoa escolhida, até ontem.
@@ -2857,6 +2900,7 @@ async function calcularHondaBase({ year, casas, consultor = null, mecanico = nul
         // Produtividade (22/12/2026): a dos Consultores (Hr. Faturadas ÷ Hr. Disp. Reais), tela Indicadores de
         // Produtividade › Resumo no modo Consultores — mesma conta do Bloco 2 da DAF, com as Motos marcadas.
         'Produtividade da Oficina': prodCons?.casasSel?.(nomeDe(cs)),
+        'Eficiência da Oficina': v?.ef?.eficiencia,
       })
       out = comRealizadoDe(out, {
         'Garantias atrasadas': contasReceber?.garantias,
@@ -2875,7 +2919,7 @@ async function calcularHondaBase({ year, casas, consultor = null, mecanico = nul
         : k.indicador === 'Faturamento Total Oficina (Peças + Serviços)' ? injectMeta(k, v?.metaFat)
         : k.indicador === 'Margem Bruta Serviços' ? injectMeta(k, v?.metaMargem?.servicos)
         : k.indicador === 'Margem Bruta Peças Oficina' ? injectMeta(k, v?.metaMargem?.pecas) : k) }
-      regra('Eficácia da Oficina', mEficacia); regra('Produtividade da Oficina', mProd)
+      regra('Eficácia da Oficina', mEficacia); regra('Produtividade da Oficina', mProd); regra('Eficiência da Oficina', mEficiencia)
       return comAuditoria(out, audGerente)
     }
     if (q.tituloGerente === 'SETOR DE MECÂNICA') {

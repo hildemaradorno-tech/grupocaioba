@@ -88,7 +88,7 @@ export async function comMetasAtuaisAgendamento(dados) {
 
 // Matriz de KPIs - Honda (22/12/2026): os indicadores da aba Por Data Agendamento com os agendamentos da Caiobá
 // Motos (MicroWork, fonte 'MICROWORK' — os mesmos do BI Agendamento de Serviços), das empresas pedidas pelo nome
-// fantasia ('CAIOBÁ MOTOS - CAMPO GRANDE' / '… - BARRETOS'). Taxa por Campanhas não existe nas Motos (sem RCR038).
+// fantasia ('CAIOBÁ MOTOS - CAMPO GRANDE' / '… - BARRETOS'). Taxa por Campanhas: getTaxaCampanhasMotos (30/12/2026).
 // Função só da Honda: getIndicadoresAgendamento (DAF) continua igual.
 export async function getIndicadoresAgendamentoMotos(ano, { incluirHoje = false, empresas = null } = {}) {
   const [passagens, metas] = await Promise.all([getPassagensOs(), lerMetas()])
@@ -108,6 +108,30 @@ export async function getIndicadoresAgendamentoMotos(ano, { incluirHoje = false,
     taxaNoShow: { realizado: taxaPorPeriodo(porData, calcNoShow), meta: metaEmTodos(metas.agTaxaNoShow) },
     contagens: { taxaAtivo: contMes(calcAtivo), taxaNoShow: contMes(calcNoShow) },
   }
+}
+
+// Taxa de Agendamento (Por Campanhas) da Matriz Honda (30/12/2026, pedido do usuário): a mesma conta da DAF e da aba Por
+// Campanhas do BI Agendamento de Serviços (contatos agendados ÷ contatos gerados, pela data da campanha), só com as
+// campanhas das empresas Honda pedidas. Hoje as campanhas do BI vêm só do CRM do Dealer.net (Trucks), então dá 0%
+// em todo período já começado; quando houver campanha das Motos no BI, o valor entra sozinho.
+// Empresa da campanha: o campo empresa da linha (se a fonte trouxer) ou a empresa do agendamento ligado a ela.
+export async function getTaxaCampanhasMotos(ano, { incluirHoje = false, empresas = [] } = {}) {
+  const semAc = (x) => String(x ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim()
+  const alvos = new Set((empresas || []).map(semAc))
+  const [campanhas, metas] = await Promise.all([getCampanhasCrm().catch(() => ({ rows: [] })), lerMetas()])
+  const hojeMS = new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
+  const ateCorte = (d) => incluirHoje || String(d).slice(0, 10) < hojeMS
+  const daEmp = (r) => alvos.has(semAc(r.empresa || r.empresa_nome || r.agendamento?.empresa))
+  const porCampanha = agrupar((campanhas.rows || []).filter(r => r.data && ateCorte(r.data) && daEmp(r)), r => r.data, ano)
+  const taxa = taxaPorPeriodo(porCampanha, rows => [contatosAgendados(rows), rows.length])
+  // Zerado (e não em branco) nos períodos já começados sem campanha; períodos futuros ficam em branco.
+  const [a, m, d] = hojeMS.split('-').map(Number)
+  const semanaHoje = numeroSemanaDoDia(a, m, d)
+  const comecou = (k) => ano < a || (ano === a && (k === 'fy' || k === 'sel'
+    || (k[0] === 'm' && Number(k.slice(1)) <= m) || (k[0] === 's' && Number(k.slice(1)) <= semanaHoje)
+    || (k[0] === 'q' && Number(k.slice(1)) <= Math.ceil(m / 3))))
+  for (const k of Object.keys(taxa)) if (taxa[k] === null && comecou(k)) taxa[k] = 0
+  return { realizado: taxa, meta: metaEmTodos(metas.taxaAgendamento) }
 }
 
 // "Total selecionado" da Honda a partir das contagens mensais guardadas: { taxaAtivo: { sel }, taxaNoShow: { sel } }.

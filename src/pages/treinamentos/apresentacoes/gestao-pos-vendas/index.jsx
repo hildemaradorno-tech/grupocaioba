@@ -715,7 +715,7 @@ function AuditoriaOSCaminho() {
 
 // ─── Auditoria de O.S. em Aberto: fluxograma ────────────────────────────────
 // Desenhado em coordenadas próprias (≈ 620×525) e ampliado por FLUXO_K no slide.
-const FLUXO_K = 1.1
+const FLUXO_K = 1.05
 const FLUXO_COR = {
   branco: { background: '#fff', color: '#14181C' },
   cinza: { background: '#5B6B78', color: '#fff' },
@@ -729,18 +729,16 @@ const FLUXO_CAIXAS = [
   { x: 397, y: 102, t: 'O.S. Aberta sem o Veículo na Oficina' },
   { x: 397, y: 149, t: 'O.S. Aberta com Veículos ≥ 30 dias na Oficina', h: 46 },
   { x: 397, y: 201, t: 'Veículos na oficina sem a ordem de serviço em aberto', h: 46 },
-  { x: 145, y: 264, t: 'Presencial' },
-  { x: 397, y: 264, t: 'Remoto' },
-  { x: 145, y: 325, t: 'Conferência física com relatório', c: 'laranja' },
-  { x: 270, y: 325, t: 'Depto Inteligência de Negócios' },
-  { x: 397, y: 325, t: 'Envio de Fotos', c: 'laranja' },
-  { x: 14, y: 406, t: 'Conferência O.S. Aberta x Veículo na Oficina' },
-  { x: 140, y: 404, t: 'Relatório disponibilizado informado por e-mail', h: 44 },
-  { x: 267, y: 406, t: 'Providenciar Soluções', c: 'laranja' },
-  { x: 397, y: 406, t: 'Fechamento da Auditoria\n15 hrs Próx. Dia', c: 'prazo' },
-  { x: 526, y: 406, t: 'Auditoria Fechada Reunião Direção da Empresa' },
-  { x: 140, y: 482, t: 'Auditoria Fechada Reunião Direção da Empresa', c: 'azul' },
-  { x: 270, y: 482, t: 'Resultado', c: 'cinza' },
+  { x: 270, y: 240, t: 'Remoto' },
+  { x: 270, y: 360, t: 'Depto Inteligência de Negócios' },
+  { x: 270, y: 300, t: 'Envio de Fotos', c: 'laranja' },
+  { x: 14, y: 430, t: 'Conferência O.S. Aberta x Veículo na Oficina' },
+  { x: 140, y: 428, t: 'Relatório disponibilizado informado por e-mail', h: 44 },
+  { x: 267, y: 430, t: 'Providenciar Soluções', c: 'laranja' },
+  { x: 397, y: 430, t: 'Fechamento da Auditoria\n15 hrs Próx. Dia', c: 'prazo' },
+  { x: 526, y: 430, t: 'Auditoria Fechada Reunião Direção da Empresa' },
+  { x: 140, y: 506, t: 'Auditoria Fechada Reunião Direção da Empresa', c: 'azul' },
+  { x: 270, y: 506, t: 'Resultado', c: 'cinza' },
 ]
 // [pontos, tracejado?, seta?]
 const FLUXO_LINHAS = [
@@ -751,41 +749,38 @@ const FLUXO_LINHAS = [
   ['375,122 397,122', true],
   ['375,172 397,172', true],
   ['375,224 397,224', true],
-  ['311,190 311,257'],
-  ['284,284 227,284'],
-  ['338,284 397,284'],
-  ['186,304 186,325'],
-  ['438,304 438,325'],
-  ['227,345 270,345'],
-  ['397,345 352,345'],
-  ['311,365 311,386 55,386 55,406'],
-  ['96,426 140,426'],
-  ['222,426 267,426'],
-  ['349,426 397,426'],
-  ['479,426 526,426'],
-  ['567,446 567,464 181,464 181,482'],
-  ['222,502 270,502'],
-  ['352,502 402,502'],
-  ['311,522 311,568 334,568', true, false],
-  ['344,538 336,538 336,598 344,598', true, false],
+  ['311,190 311,240'],
+  ['311,280 311,300'],
+  ['311,340 311,360'],
+  ['311,400 311,414 55,414 55,430'],
+  ['96,450 140,450'],
+  ['222,450 267,450'],
+  ['349,450 397,450'],
+  ['479,450 526,450'],
+  ['567,470 567,488 181,488 181,506'],
+  ['222,526 270,526'],
+  ['352,526 402,526'],
+  ['311,546 311,592 334,592', true, false],
+  ['344,562 336,562 336,622 344,622', true, false],
 ]
 const FLUXO_RESULTADOS = ['Validar Fluxo de Trabalho', 'Melhorar Processo', 'Segurança na operação', 'Previsibilidade da Oficina', 'Produtividade e Eficiência']
 const FLUXO_CALENDARIO = {
   unidades: 'Campo Grande & Dourados',
   eventos: [
     ['Segunda', '08:00', 'Emissão do Relatório', '#F2A31B', '#14181C'],
+    ['Segunda', 'até 09:00', 'Envio das Fotos', '#F2A31B', '#14181C'],
     ['Segunda', '10:00', 'Fechamento do Relatório', '#2F7FD1', '#fff'],
     ['Terça', '15:00', 'Prazo para responder a auditoria', '#A3171D', '#fff'],
   ],
 }
-const CAL_ALTURA = 170
+const CAL_ALTURA = 180
 
 // Desenho do fluxograma (620 × 615) — usado no slide e no visualizador ampliado
 function FluxoDiagrama({ idSeta }) {
   const fonte = "'Segoe UI', Montserrat, Arial, sans-serif"
   return (
     <>
-      <svg width="620" height="615" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+      <svg width="620" height="640" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
         <defs>
           <marker id={idSeta} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="#fff" />
@@ -795,15 +790,14 @@ function FluxoDiagrama({ idSeta }) {
           <polyline key={i} points={pts} fill="none" stroke="#fff" strokeWidth={1.4} strokeDasharray={tracejado ? '4 3' : undefined} markerEnd={seta ? `url(#${idSeta})` : undefined} />
         ))}
         <circle cx="55" cy="115" r="14" fill="#1E9E3A" stroke="#fff" strokeWidth="1.5" />
-        <circle cx="417" cy="502" r="14" fill="#E0242B" stroke="#fff" strokeWidth="1.5" />
-        <rect x="292" y="265" width="38" height="38" fill="#fff" transform="rotate(45 311 284)" />
+        <circle cx="417" cy="526" r="14" fill="#E0242B" stroke="#fff" strokeWidth="1.5" />
       </svg>
       {FLUXO_CAIXAS.map((b, i) => (
         <div key={i} style={{ ...FLUXO_COR[b.c || 'branco'], position: 'absolute', left: b.x, top: b.y, width: 82, height: b.h || 40, boxSizing: 'border-box', padding: '2px 4px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', whiteSpace: 'pre-line', fontFamily: fonte, fontWeight: 600, fontSize: 8.3, lineHeight: 1.16, border: '1px solid rgba(0,0,0,.35)', boxShadow: '0 2px 6px rgba(0,0,0,.35)' }}>
           {b.t}
         </div>
       ))}
-      <ol style={{ position: 'absolute', left: 352, top: 538, margin: 0, padding: '0 0 0 14px', listStyleType: 'decimal', color: '#fff', fontFamily: fonte, fontWeight: 600, fontSize: 8.8, lineHeight: 1.33 }}>
+      <ol style={{ position: 'absolute', left: 352, top: 562, margin: 0, padding: '0 0 0 14px', listStyleType: 'decimal', color: '#fff', fontFamily: fonte, fontWeight: 600, fontSize: 8.8, lineHeight: 1.33 }}>
         {FLUXO_RESULTADOS.map(r => <li key={r}>{r}</li>)}
       </ol>
     </>
@@ -823,7 +817,7 @@ function AuditoriaOSFluxograma() {
       <div
         onClick={(e) => { e.stopPropagation(); setZoom(true) }}
         title="Clique para ampliar"
-        style={{ position: 'absolute', left: 26, top: 118 - 85 * FLUXO_K, width: 620, height: 615, transform: `scale(${FLUXO_K})`, transformOrigin: '0 0', cursor: 'zoom-in' }}
+        style={{ position: 'absolute', left: 26, top: 118 - 85 * FLUXO_K, width: 620, height: 640, transform: `scale(${FLUXO_K})`, transformOrigin: '0 0', cursor: 'zoom-in' }}
       >
         <FluxoDiagrama idSeta="fluxo-seta" />
       </div>
@@ -834,8 +828,8 @@ function AuditoriaOSFluxograma() {
         <ZoomIn size={14} /> Clique no fluxograma para ampliar
       </div>
       {zoom && (
-        <ZoomDiagrama largura={620} altura={615} titulo="Fluxograma da Auditoria de O.S. em Aberto" onFechar={() => setZoom(false)}>
-          <div style={{ width: 620, height: 615, position: 'relative', background: '#0B0D10' }}>
+        <ZoomDiagrama largura={620} altura={640} titulo="Fluxograma da Auditoria de O.S. em Aberto" onFechar={() => setZoom(false)}>
+          <div style={{ width: 620, height: 640, position: 'relative', background: '#0B0D10' }}>
             <FluxoDiagrama idSeta="fluxo-seta-zoom" />
           </div>
         </ZoomDiagrama>
@@ -844,12 +838,12 @@ function AuditoriaOSFluxograma() {
       {/* calendário da auditoria (linha do tempo) */}
       <div style={{ position: 'absolute', left: 744, top: 190, width: 480, height: CAL_ALTURA, boxSizing: 'border-box', borderRadius: 12, background: 'rgba(235,242,250,.95)', boxShadow: '0 12px 30px rgba(0,0,0,.4)', fontFamily: fonte, color: '#14181C', padding: '12px 14px' }}>
         <div style={{ fontWeight: 700, fontSize: 14 }}>Manhã: <span style={{ fontWeight: 600 }}>{FLUXO_CALENDARIO.unidades}</span></div>
-        <div style={{ position: 'relative', marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+        <div style={{ position: 'relative', marginTop: 8, display: 'grid', gridTemplateColumns: `repeat(${FLUXO_CALENDARIO.eventos.length}, 1fr)`, gap: 8 }}>
           {FLUXO_CALENDARIO.eventos.map(([dia, hora, texto, fundo, cor]) => (
             <div key={texto} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', borderLeft: '1px dashed rgba(20,24,28,.25)', paddingLeft: 8 }}>
               <div style={{ fontSize: 17, fontWeight: 700, color: '#334155' }}>{hora}</div>
               <div style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginTop: 2 }}>{dia}</div>
-              <div style={{ marginTop: 6, width: '100%', minHeight: 62, boxSizing: 'border-box', borderRadius: 8, background: fundo, color: cor, padding: '6px 6px', fontSize: 12.5, fontWeight: 600, lineHeight: 1.2, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,.22)', gap: 5, flexDirection: texto.startsWith('Prazo') ? 'column' : 'row', outline: texto.startsWith('Prazo') ? `2px solid ${COR.bege}` : 'none', outlineOffset: 2 }}>{texto.startsWith('Prazo') && <Clock size={16} color="#fff" strokeWidth={2.4} />}{texto}</div>
+              <div style={{ marginTop: 6, width: '100%', minHeight: 62, boxSizing: 'border-box', borderRadius: 8, background: fundo, color: cor, padding: '6px 6px', fontSize: 11.5, fontWeight: 600, lineHeight: 1.2, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,.22)', gap: 5, flexDirection: texto.startsWith('Prazo') ? 'column' : 'row', outline: texto.startsWith('Prazo') ? `2px solid ${COR.bege}` : 'none', outlineOffset: 2 }}>{texto.startsWith('Prazo') && <Clock size={16} color="#fff" strokeWidth={2.4} />}{texto}</div>
             </div>
           ))}
         </div>

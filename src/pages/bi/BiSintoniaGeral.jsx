@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis } from 'recharts'
-import { ArrowDown, ArrowUp, Award, BarChart3, CalendarDays, ChevronLeft, ChevronRight, Layers, Loader2, Minus, Package, Trophy, Wrench, DollarSign, TrendingUp, Settings, FileDown } from 'lucide-react'
+import { ArrowDown, ArrowUp, Award, BarChart3, CalendarDays, ChevronLeft, ChevronRight, Layers, Loader2, Minus, Package, Trophy, Wrench, DollarSign, TrendingUp, Settings, FileDown, RefreshCw, Calculator, X } from 'lucide-react'
 import logoCaioba from '../../assets/logo-grupo.png'
 import { apiService } from '../../services/api'
 import { resolverPorDepartamento, normalizaBusca } from '../../utils/biDimensoes'
@@ -151,7 +151,16 @@ export default function BiSintoniaGeral() {
     const fmtBr = (iso) => iso.split('-').reverse().join('/')
     const fix = document.createElement('style')
     // Tailwind deixa img em bloco (o html2canvas desloca o texto) e as tabelas largas ficam sem rolagem na captura
+    // Tabelas mês a mês (data-pdf-largo, 31/12/2026): na captura abrem na largura inteira (até a coluna Total), sem
+    // cortar à direita; depois o PDF reduz para caber na página.
     fix.textContent = 'img{display:inline} [data-pdf-exportando] .overflow-x-auto,[data-pdf-exportando] .overflow-auto{overflow:visible!important}'
+      + ' [data-pdf-exportando] [data-pdf-largo]{overflow:visible!important;width:max-content!important;max-width:none!important}'
+      + ' [data-pdf-exportando] [data-pdf-largo] *{overflow:visible!important}'
+      // Classificação: duas colunas como na tela (a cópia que o html2canvas desenha não pega a regra de tela larga)
+      // Largura fixa e fonte menor na captura (pedido do usuário, 31/12/2026): tabelas compactas, sem ficar espichadas
+      + ' [data-pdf-exportando]{width:1050px!important;max-width:1050px!important}'
+      + ' [data-pdf-exportando] table{font-size:11px!important}'
+      + ' [data-pdf-exportando] [data-pdf-ajustar]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:2rem!important;row-gap:1.5rem!important}'
     try {
       setExportando('Preparando o PDF...')
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
@@ -169,9 +178,11 @@ export default function BiSintoniaGeral() {
         pdf.text(`Grupo Caiobá · ${periodoAba}`, M, 40)
         pdf.text(`pág. ${pagina}`, W - M, H - 10, { align: 'right' })
       }
-      for (let n = 0; n < abas.length; n++) {
-        const a = abas[n]
-        setExportando(`Gerando o PDF — aba ${n + 1} de ${abas.length}: ${a.label}...`)
+      // A aba Desempenho fica fora do PDF (pedido do usuário, 31/12/2026): só as demais abas liberadas.
+      const abasPdf = abas.filter(x => x.key !== 'desempenho')
+      for (let n = 0; n < abasPdf.length; n++) {
+        const a = abasPdf[n]
+        setExportando(`Gerando o PDF — aba ${n + 1} de ${abasPdf.length}: ${a.label}...`)
         setAba(a.key)
         await esperarCarregar()
         const area = conteudoRef.current
@@ -184,12 +195,16 @@ export default function BiSintoniaGeral() {
         const todos = [...area.querySelectorAll('[data-pdf-bloco]')]
         const blocos = todos.length ? todos.filter(el => !el.parentElement.closest('[data-pdf-bloco]')) : [area]
         for (const el of blocos) {
-          const largura = Math.max(el.scrollWidth, el.offsetWidth)
+          const largura = Math.max(el.scrollWidth, el.offsetWidth, el.getBoundingClientRect().width)
           const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, width: largura, windowWidth: Math.max(document.documentElement.clientWidth, largura + 64) })
           const rotulo = el.dataset.pdfGrafico || ''
           const extra = rotulo ? ROTULO : 0
           // tamanho natural (1 px = 0,75 pt), reduzido só se passar da largura da página
-          const esc = Math.min(0.75 / 2, CW / canvas.width)
+          // data-pdf-ajustar (Classificação, 31/12/2026): o quadro inteiro vai como está na tela (tabelas lado a lado),
+          // reduzido para caber numa página só.
+          const esc = el.dataset.pdfAjustar !== undefined
+            ? Math.min(CW / canvas.width, CH / canvas.height)
+            : Math.min(0.75 / 2, CW / canvas.width)
           const w = canvas.width * esc
           let alt = canvas.height * esc
           // lado a lado quando cabe na mesma linha; senão desce; não coube na página, página nova
@@ -251,6 +266,36 @@ export default function BiSintoniaGeral() {
   const [calendario, setCalendario] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
+  // Botão Atualizar (pedido do usuário, 31/12/2026): relê do Dealer.net (Trucks) e da MicroWork (Motos) só o mês
+  // atual (1º do mês até hoje) e recarrega a tela. "Atualizado em" = gravação mais recente do realizado no período do
+  // cabeçalho (função bi_medidas_ultima_atualizacao). Liberado para todos que acessam a tela, igual à Sintonia do Dia.
+  const [recarga, setRecarga] = useState(0)
+  const [sincronizando, setSincronizando] = useState(false)
+  const [ultimaAtualizacao, setUltimaAtualizacao] = useState(null)
+  useEffect(() => {
+    const ids = medidas.filter(m => ['realPecas', 'realServicos'].includes(m.slot_faturamento)).map(m => m.id)
+    if (!ids.length || !cabInicio || !cabFim || cabInicio > cabFim) return
+    let cancelado = false
+    apiService.getBiMedidasUltimaAtualizacao({ dataInicio: cabInicio, dataFim: cabFim, medidaIds: ids })
+      .then(v => { if (!cancelado) setUltimaAtualizacao(v) })
+      .catch(() => { if (!cancelado) setUltimaAtualizacao(null) })
+    return () => { cancelado = true }
+  }, [medidas, cabInicio, cabFim, recarga])
+  const atualizarAgora = async () => {
+    const hojeIso = isoLocal(new Date())
+    setSincronizando(true); setErro('')
+    try {
+      const r = await apiService.sincronizarBiMedidas({ dataInicio: `${hojeIso.slice(0, 7)}-01`, dataFim: hojeIso })
+      const falhas = (r.detalhes || []).filter(d => !d.ok)
+      if (falhas.length) setErro(`Não atualizou: ${falhas.map(x => `${x.medida} (${x.erro})`).join('; ')}`)
+    } catch (e) {
+      setErro(e.message || String(e))
+    } finally {
+      setSincronizando(false)
+      setRecarga(n => n + 1)
+    }
+  }
+  const fmtDataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
   useEffect(() => {
     if (!medidas.length || !dataInicio || !dataFim || dataInicio > dataFim) return
     let cancelado = false
@@ -267,7 +312,7 @@ export default function BiSintoniaGeral() {
       .catch(e => { if (!cancelado) { setLinhas([]); setMetas([]); setCalendario([]); setErro(`Não foi possível carregar os dados: ${e.message}`) } })
       .finally(() => { if (!cancelado) setCarregando(false) })
     return () => { cancelado = true }
-  }, [medidas, dataInicio, dataFim])
+  }, [medidas, dataInicio, dataFim, recarga])
 
   // Meses do período (ano-mes), em ordem.
   const meses = useMemo(() => {
@@ -368,7 +413,7 @@ export default function BiSintoniaGeral() {
       const total = calcular(rows) // Passagens do período sem contar a mesma O.S. duas vezes
       total.meta = metaTotal; total.metaPecas = metaPecasTotal; total.metaServicos = metaServicosTotal
       return {
-        id: e.id, nome: e.empresa_fantasia || e.nome_empresa,
+        id: e.id, nome: e.empresa_fantasia || e.nome_empresa, norm: nomeNorm(e),
         marca: /motos/i.test(e.agrupamento_nome || '') ? 'HONDA' : 'DAF',
         grupo: e.agrupamento_nome || '',
         total, porMes,
@@ -405,6 +450,15 @@ export default function BiSintoniaGeral() {
             </div>
           </div>
           <div className="flex flex-col items-end justify-end gap-2">
+            <div className="flex items-center gap-2">
+            <p className="text-[10px] text-white leading-tight text-right">
+              Atualizado em:<br /><strong>{sincronizando ? '...' : fmtDataHora(ultimaAtualizacao)}</strong>
+            </p>
+            <button type="button" onClick={atualizarAgora} disabled={sincronizando || carregando || !!exportando}
+              title={sincronizando ? 'Atualizando...' : 'Atualizar dados (mês atual)'} aria-label="Atualizar dados"
+              className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors">
+              <RefreshCw className={`h-4 w-4 ${sincronizando ? 'animate-spin' : ''}`} />
+            </button>
             {podeExportar && <div className="relative">
               <button type="button" onClick={() => setMenuEngrenagem(m => !m)} disabled={!!exportando} title="Opções" aria-label="Opções"
                 className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 transition-colors disabled:opacity-60">
@@ -421,6 +475,7 @@ export default function BiSintoniaGeral() {
                 </>
               )}
             </div>}
+            </div>
             {exportando && <p className="text-[10px] text-slate-700 bg-white/90 rounded px-2 py-1 max-w-[420px] text-right leading-tight">{exportando}</p>}
             {erro && <p className="text-[10px] text-red-600 bg-white/90 rounded px-2 py-1 max-w-[420px] text-right leading-tight">{erro}</p>}
             <div className="flex flex-wrap items-end gap-4">
@@ -466,8 +521,8 @@ export default function BiSintoniaGeral() {
           {aba === 'metaGeral' && <AbaMetaGeral dados={dados} meses={meses} />}
           {aba === 'atacado' && <AbaAtacado marcas={marcas} dados={dados} meses={meses} somaEmpresas={somaEmpresas} />}
           {aba === 'servicos' && <AbaAtacado modo="servicos" marcas={marcas} dados={dados} meses={meses} somaEmpresas={somaEmpresas} />}
-          {aba === 'realizados' && <AbaRealizados marcas={marcas} dados={dados} somaEmpresas={somaEmpresas} />}
-          {aba === 'desempenho' && <AbaDesempenho medidas={medidas} empresas={empresasDoBi} dataInicio={periodoDesempenho.inicio} dataFim={periodoDesempenho.fim} />}
+          {aba === 'realizados' && <AbaRealizados marcas={marcas} dados={dados} somaEmpresas={somaEmpresas} medidas={medidas} dataInicio={dataInicio} dataFim={dataFim} linhas={linhas} tiposOS={tiposOS} />}
+          {aba === 'desempenho' && <AbaDesempenho medidas={medidas} empresas={empresasDoBi} dataInicio={periodoDesempenho.inicio} dataFim={periodoDesempenho.fim} recarga={recarga} />}
         </>
       )}
       </div>
@@ -536,7 +591,7 @@ function AbaClassificacao({ dados, somaEmpresas }) {
   const grupo = derivados(somaEmpresas(dados))
   const nomeTabela = (n) => n.toUpperCase()
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-8 gap-y-6 items-start">
+    <div data-pdf-bloco data-pdf-ajustar className="grid grid-cols-2 gap-x-8 gap-y-6 items-start">
       <TabelaPbi titulo="📊 Meta x Realizado" cor="azul" colunas={['Empresas Fantasia', 'Marca', '% Real', 'Classif.']} ordenada={2}
         linhas={ordenar('pctReal').map(e => [nomeTabela(e.nome), <LogoMarca marca={e.marca} />, fmtPct(e.d.pctReal), e.d.classe ? <SeloClasse classe={e.d.classe} /> : ''])} />
       <TabelaPbi titulo="💵 Ticket Médio" cor="roxo" colunas={['Empresas Fantasia', 'Marca', 'Ticket Médio']} ordenada={2}
@@ -572,17 +627,135 @@ function AbaFechamento({ marcas, somaEmpresas, dados }) {
 // ── Realizados: Marca › Empresa com Real Peças, Real Serviços, Realizado e Margem (pedido do usuário, 27/12/2026) ──
 const fmtMoeda2 = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtNum2 = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-function AbaRealizados({ marcas, dados, somaEmpresas }) {
-  const celulas = (rotulo, v) => { const d = derivados(v); return [rotulo, fmtNum2(d.realPecas), fmtNum2(d.realServicos), fmtMoeda2(d.realizado), fmtPct(d.margem)] }
+function AbaRealizados({ marcas, dados, somaEmpresas, medidas, dataInicio, dataFim, linhas: linhasMes = [], tiposOS = [] }) {
+  // Calculadora ao lado do Real Peças (pedido do usuário, 31/12/2026): abre o valor por tipo de movimento (vendas,
+  // seguradora, devoluções que abatem) para conferir com o painel da MicroWork / Dealer.net.
+  // Serviços (pedido do usuário, 31/12/2026): não há tipo de movimento gravado em serviços — a calculadora abre o
+  // Real Serviços por Tipo de O.S., com as linhas do mês que a tela já carregou (sem nova consulta).
+  const [calc, setCalc] = useState(null) // { modo, titulo, norms, valor, itens? }
+  const medidaPecas = medidas.find(m => m.slot_faturamento === 'realPecas')
+  const medidaServicos = medidas.find(m => m.slot_faturamento === 'realServicos')
+  const nomeTipo = new Map()
+  for (const t of tiposOS) if (t.sigla && !nomeTipo.has(t.sigla)) nomeTipo.set(t.sigla, t.tipo_os)
+  const itensServicos = (norms) => {
+    const alvo = new Set(norms), m = new Map()
+    for (const l of linhasMes) {
+      if (l.medida_id !== medidaServicos?.id || !alvo.has(l.empresa_norm)) continue
+      const sigla = String(l.tipo_os || '').trim() || '(sem tipo de O.S.)'
+      const nome = nomeTipo.get(sigla)
+      const k = nome && normalizaBusca(nome) !== normalizaBusca(sigla) ? `${sigla} — ${nome}` : sigla
+      m.set(k, (m.get(k) || 0) + Number(l.soma || 0))
+    }
+    return [...m].map(([nome, valor]) => ({ nome, valor })).filter(i => Math.abs(i.valor) >= 0.005).sort((a, b) => (a.valor < 0) - (b.valor < 0) || b.valor - a.valor)
+  }
+  const botaoCalc = (aoClicar, rotulo) => (
+    <button type="button" data-html2canvas-ignore onClick={aoClicar} title={rotulo} aria-label={rotulo}
+      className="text-slate-400 hover:text-[#1428a0] transition-colors"><Calculator className="h-3.5 w-3.5" /></button>
+  )
+  const celulas = (rotulo, v, titulo, lista) => {
+    const d = derivados(v)
+    const pecas = (
+      <span className="inline-flex items-center justify-end gap-1.5">
+        {fmtNum2(d.realPecas)}
+        {medidaPecas && botaoCalc(() => setCalc({ modo: 'pecas', titulo, norms: lista.map(e => e.norm), valor: d.realPecas }), 'Ver o faturamento de peças por tipo de movimento')}
+      </span>
+    )
+    const servicos = (
+      <span className="inline-flex items-center justify-end gap-1.5">
+        {fmtNum2(d.realServicos)}
+        {medidaServicos && botaoCalc(() => setCalc({ modo: 'servicos', titulo, norms: lista.map(e => e.norm), valor: d.realServicos, itens: itensServicos(lista.map(e => e.norm)) }), 'Ver o faturamento de serviços por Tipo de O.S.')}
+      </span>
+    )
+    return [rotulo, pecas, servicos, fmtMoeda2(d.realizado), fmtPct(d.margem)]
+  }
   const linhas = []
   for (const [marca, lista] of marcas) {
-    linhas.push({ tipo: 'grupo', celulas: celulas(<span className="inline-flex items-center gap-2"><LogoMarca marca={marca} />{nomeMarca(marca)}</span>, somaEmpresas(lista)) })
-    for (const e of lista) linhas.push({ indent: 1, celulas: celulas(e.nome.toUpperCase(), e.total) })
+    linhas.push({ tipo: 'grupo', celulas: celulas(<span className="inline-flex items-center gap-2"><LogoMarca marca={marca} />{nomeMarca(marca)}</span>, somaEmpresas(lista), nomeMarca(marca), lista) })
+    for (const e of lista) linhas.push({ indent: 1, celulas: celulas(e.nome.toUpperCase(), e.total, e.nome.toUpperCase(), [e]) })
   }
-  linhas.push({ tipo: 'total', celulas: celulas(<span className="inline-flex items-center gap-2"><LogoGrupo />Total</span>, somaEmpresas(dados)) })
+  linhas.push({ tipo: 'total', celulas: celulas(<span className="inline-flex items-center gap-2"><LogoGrupo />Total</span>, somaEmpresas(dados), 'GRUPO CAIOBÁ', dados) })
   return (
     <div className="max-w-4xl">
       <TabelaPbi titulo="💰 Realizados" cor="azul" colunas={['Marca', 'Real Peças', 'Real Serviços', 'Realizado', 'Margem']} destaque={3} linhas={linhas} />
+      {calc && <CalculadoraPecas {...calc} medidaId={medidaPecas?.id} dataInicio={dataInicio} dataFim={dataFim} onFechar={() => setCalc(null)} />}
+    </div>
+  )
+}
+
+// Janela da calculadora: soma do Real Peças por tipo de movimento (natureza gravada no Atualizar, fato_bi_natureza_diario).
+// Cada linha tem uma caixa: desmarcando, a "Soma dos marcados" refaz a conta na hora (ex.: tirar a Seguradora Balcão
+// e a devolução para bater com o gráfico da MicroWork, que mostra só as vendas).
+function CalculadoraPecas({ modo = 'pecas', itens: itensProntos = null, titulo, norms, valor, medidaId, dataInicio, dataFim, onFechar }) {
+  const ehServicos = modo === 'servicos'
+  const [itens, setItens] = useState(itensProntos)
+  const [erro, setErro] = useState('')
+  const [desmarcados, setDesmarcados] = useState(() => new Set())
+  useEffect(() => {
+    if (ehServicos) return
+    let cancelado = false
+    apiService.getBiNaturezaPeriodo({ dataInicio, dataFim, medidaIds: [medidaId], empresasNorm: norms })
+      .then(l => {
+        if (cancelado) return
+        const m = new Map()
+        for (const r of l || []) { const k = String(r.natureza || '').trim() || '(sem tipo de movimento)'; m.set(k, (m.get(k) || 0) + Number(r.soma || 0)) }
+        setItens([...m].map(([nome, v]) => ({ nome, valor: v })).filter(i => Math.abs(i.valor) >= 0.005).sort((a, b) => (a.valor < 0) - (b.valor < 0) || b.valor - a.valor))
+      })
+      .catch(e => { if (!cancelado) { setItens([]); setErro(e.message) } })
+    return () => { cancelado = true }
+  }, [medidaId, dataInicio, dataFim, norms.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lista = itens || []
+  const vendas = lista.filter(i => i.valor > 0).reduce((s, i) => s + i.valor, 0)
+  const devolucoes = lista.filter(i => i.valor < 0).reduce((s, i) => s + i.valor, 0)
+  const marcados = lista.filter(i => !desmarcados.has(i.nome)).reduce((s, i) => s + i.valor, 0)
+  const diferenca = valor - (vendas + devolucoes)
+  const alternar = (nome) => setDesmarcados(p => { const n = new Set(p); if (n.has(nome)) n.delete(nome); else n.add(nome); return n })
+  const fmtBr = (iso) => iso.split('-').reverse().join('/')
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onFechar}>
+      <div className="w-full max-w-xl max-h-[85vh] overflow-auto rounded-lg bg-white shadow-xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-4 py-3 text-white" style={{ background: COR_FAIXA.azul }}>
+          <div>
+            <p className="text-[13px] font-bold uppercase flex items-center gap-1.5"><Calculator className="h-4 w-4" /> Faturamento de {ehServicos ? 'Serviços' : 'Peças'} — {titulo}</p>
+            <p className="text-[11px] opacity-90">{fmtBr(dataInicio)} a {fmtBr(dataFim)} · {ehServicos ? 'por Tipo de O.S.' : 'por tipo de movimento'}</p>
+          </div>
+          <button type="button" onClick={onFechar} aria-label="Fechar" className="opacity-80 hover:opacity-100"><X className="h-4 w-4" /></button>
+        </div>
+        {!itens ? (
+          <div className="p-10 text-center text-xs text-slate-400 flex items-center justify-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
+        ) : erro ? (
+          <p className="p-4 text-xs text-red-600">Não foi possível carregar: {erro}</p>
+        ) : (
+          <div className="p-4 space-y-3">
+            <p className="text-[11px] text-slate-500">Desmarque {ehServicos ? 'um Tipo de O.S.' : 'um movimento'} para tirá-lo da soma e conferir com outro relatório.</p>
+            <table className="w-full text-[12px]">
+              <tbody>
+                {lista.map((i, n) => (
+                  <tr key={i.nome} className={n % 2 ? 'bg-slate-50' : ''}>
+                    <td className="py-1 px-2 w-6"><input type="checkbox" checked={!desmarcados.has(i.nome)} onChange={() => alternar(i.nome)} aria-label={`Somar ${i.nome}`} /></td>
+                    <td className={`py-1 px-2 ${desmarcados.has(i.nome) ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{i.nome}</td>
+                    <td className={`py-1 px-2 text-right tabular-nums ${i.valor < 0 ? 'text-red-600' : 'text-slate-800'} ${desmarcados.has(i.nome) ? 'opacity-40' : ''}`}>{fmtMoeda2(i.valor)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-300">
+                {(!ehServicos || devolucoes < 0) && <>
+                  <tr><td /><td className="py-1 px-2 text-slate-600">Vendas</td><td className="py-1 px-2 text-right tabular-nums">{fmtMoeda2(vendas)}</td></tr>
+                  <tr><td /><td className="py-1 px-2 text-slate-600">Devoluções (abatem)</td><td className="py-1 px-2 text-right tabular-nums text-red-600">{fmtMoeda2(devolucoes)}</td></tr>
+                </>}
+                <tr className="font-bold"><td /><td className="py-1 px-2">{ehServicos ? 'Real Serviços' : 'Real Peças (vendas − devoluções)'}</td><td className="py-1 px-2 text-right tabular-nums">{fmtMoeda2(vendas + devolucoes)}</td></tr>
+                <tr className="font-bold bg-[#a9cdf5]"><td /><td className="py-1.5 px-2">Soma dos marcados</td><td className="py-1.5 px-2 text-right tabular-nums">{fmtMoeda2(marcados)}</td></tr>
+              </tfoot>
+            </table>
+            {Math.abs(diferenca) >= 0.01 && (
+              <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 rounded-md px-3 py-2">
+                {ehServicos
+                  ? <>A soma por Tipo de O.S. difere do Real Serviços da tela em {fmtMoeda2(diferenca)}.</>
+                  : <>{fmtMoeda2(diferenca)} do Real Peças da tela não têm tipo de movimento gravado (o relatório de origem não traz essa coluna).</>}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -590,7 +763,7 @@ function AbaRealizados({ marcas, dados, somaEmpresas }) {
 // ── Desempenho: Realizado e Margem por ano desde 2020 (pedido do usuário, 27/12/2026) ─────────────────────
 // Leitura própria, com as datas do cabeçalho da aba (padrão: últimos 5 anos contando o atual, até hoje). Realizado = Peças + Serviços;
 // Margem = Lucro de Peças ÷ Real Peças; no Realizado, a variação % de cada ano sobre o anterior.
-function AbaDesempenho({ medidas, empresas, dataInicio, dataFim }) {
+function AbaDesempenho({ medidas, empresas, dataInicio, dataFim, recarga = 0 }) {
   const [linhas, setLinhas] = useState(null)
   const [erro, setErro] = useState('')
   useEffect(() => {
@@ -601,7 +774,7 @@ function AbaDesempenho({ medidas, empresas, dataInicio, dataFim }) {
       .then(l => { if (!cancelado) setLinhas(l || []) })
       .catch(e => { if (!cancelado) { setLinhas([]); setErro(e.message) } })
     return () => { cancelado = true }
-  }, [medidas, dataInicio, dataFim])
+  }, [medidas, dataInicio, dataFim, recarga])
   // Uma série por bloco (pedido do usuário, 28/12/2026): Grupo Caiobá, Caiobá Trucks e Caiobá Motos, separados.
   // Só entram as marcas com empresa liberada ao usuário.
   const series = useMemo(() => {
@@ -751,7 +924,7 @@ function TabelaPivotMeses({ titulo, meses, valorDoMes, modo = 'geral' }) {
   ]
   const clsTotal = 'bg-[#1428a0] text-white font-bold'
   return (
-    <div data-pdf-bloco className="rounded-sm overflow-hidden bg-white shadow-sm">
+    <div data-pdf-bloco data-pdf-largo className="rounded-sm overflow-hidden bg-white shadow-sm">
       <p className="px-2 py-1 text-[12px] font-bold uppercase text-white" style={{ background: COR_FAIXA.azul }}>{titulo}</p>
       <div className="overflow-x-auto custom-scrollbar-light px-2 pb-2">
         <table className="text-[12px] text-slate-800 border-collapse">

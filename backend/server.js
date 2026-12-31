@@ -33,6 +33,7 @@ import produtividadeRoutes from './routes/produtividade.js'
 import rpaLogRoutes from './routes/rpaLog.js'
 import extratoDafRoutes from './routes/extratoDaf.js'
 import rhIndicadoresRoutes from './routes/rhIndicadores.js'
+import npsDafRoutes from './routes/npsDaf.js'
 import { lerEmpregados } from './services/rhTurnover.js'
 import railwayRoutes from './routes/railway.js'
 import supabaseMonitorRoutes from './routes/supabaseMonitor.js'
@@ -113,6 +114,8 @@ app.use('/api/extrato-daf', authMiddleware, requireMenu('garantia/extrato-pagame
 
 // ── Rotas BI › Geral › Indicadores de RH (SharePoint — Banco de Dados - RH › Relacao de Empregados III) ─
 app.use('/api/rh-indicadores', authMiddleware, requireMenu('bi/indicadores-rh'), filtrarPorEmpresa('bi/indicadores-rh'), rhIndicadoresRoutes)
+// ── BI › Pesquisa NPS DAF (SharePoint — NPS DAF - Pesquisa de Satisfação) ─
+app.use('/api/nps-daf', authMiddleware, requireMenu('bi/nps-daf'), filtrarPorEmpresa('bi/nps-daf'), npsDafRoutes)
 
 // ── Rotas Governança › Monitor Railway (API pública GraphQL do Railway; token só no backend) ─
 app.use('/api/railway', authMiddleware, requireMenu('governanca/monitor-railway'), railwayRoutes)

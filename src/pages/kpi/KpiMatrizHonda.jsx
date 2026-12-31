@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Wrench, ChevronDown, Check, Loader2, RefreshCw } from 'lucide-react'
+import { Wrench, BarChart2, ChevronDown, Check, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useKpiYear, KPI_YEARS } from '../../context/KpiYearContext'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
@@ -8,6 +8,7 @@ import AvisoCarregando from '../../components/kpi/AvisoCarregando'
 import { QuadroTable, PessoaSelector } from './KpiBloco3Servicos'
 import { paramMesesSel } from '../../utils/kpiPeriods'
 import { fetchHondaBloco3Servicos, fetchHondaPessoas, salvarPesos, salvarMetaManual, getStatusSincronizacaoHonda, iniciarSincronizacaoHonda } from '../../services/kpiService'
+import KpiResultadosHonda from './KpiResultadosHonda'
 import logoCaioba from '../../assets/logo-grupo.png'
 
 // Matriz de KPIs - Honda (22/12/2026, pedido do usuário): cópia do Bloco 3 - Serviços da Matriz DAF para a Caiobá
@@ -22,8 +23,31 @@ const EMPRESAS = [
 ]
 // Seletor "Indicadores de" (22/12/2026, no lugar das sub-abas Gerentes / Individual): um agrupamento por vez; o backend
 // calcula só ele. Consultor e Mecânico mostram também o seletor de funcionário.
+// Abas da Matriz Honda (30/12/2026): Resultados (mesmo modelo da DAF) e Bloco 3 - Serviços; lembrada na sessão.
+const ABAS = [
+  { key: 'resultados', label: 'Resultados', icon: BarChart2 },
+  { key: 'bloco3', label: 'Bloco 3 - Serviços', icon: Wrench },
+]
+const CHAVE_ABA = 'kpi-matriz-honda-aba'
+
+// Link do ícone do Individual na aba Resultados (30/12/2026): ?aba=bloco3&grupo=…&consultor=…|&mecanico=…&empresas=…
+// &ano=2026&periodo=q1…q4|fy[&hoje=1] abre o Bloco 3 em outra aba do navegador, já no quadro, pessoa, loja e período.
+function filtrosDoLink() {
+  try {
+    const p = new URLSearchParams(window.location.search)
+    const periodo = p.get('periodo')
+    return {
+      aba: p.get('aba'), grupo: p.get('grupo'), consultor: p.get('consultor'), mecanico: p.get('mecanico'),
+      empresas: (p.get('empresas') || '').split(',').map(s => s.trim()).filter(Boolean),
+      ano: Number(p.get('ano')) || null, periodo, hoje: p.get('hoje') === '1',
+      visao: /^q[1-4]$/.test(periodo || '') ? 'trimestral' : periodo === 'fy' ? 'anual' : null,
+    }
+  } catch { return {} }
+}
+
 const GRUPOS = [
-  { key: 'gerente', label: 'Gerente Pós-Vendas', quadro: 'GERENTE PÓS-VENDAS' },
+  // Nome exibido = cargo do cadastro (30/12/2026, pedido do usuário); o quadro interno continua GERENTE PÓS-VENDAS.
+  { key: 'gerente', label: 'Gerente de Serviços', quadro: 'GERENTE PÓS-VENDAS' },
   // Supervisor Pós-Vendas (23/12/2026): mesmos indicadores do Gerente.
   { key: 'supervisor', label: 'Supervisor Pós-Vendas', quadro: 'SUPERVISOR PÓS-VENDAS' },
   { key: 'consultor', label: 'Consultor de Serviços', quadro: 'CONSULTOR DE SERVIÇOS', pessoa: 'consultores' },
@@ -123,22 +147,36 @@ export default function KpiMatrizHonda() {
   const { hasActionOrDefault, user } = useAuth()
   const canEdit = hasActionOrDefault('kpi/matriz-honda', 'editar')
   // Entrar sempre na visão Mensal do mês atual (mesma regra da Matriz DAF), com a seleção própria da Honda.
-  useState(() => {
+  const [link] = useState(() => {
     for (const campo of ['viewMode', 'visibleT', 'visibleM', 'weekMonth', 'visibleS']) {
       try { localStorage.removeItem(`period_kpi-matriz-honda_${campo}`) } catch { /* sem localStorage */ }
     }
+    const l = filtrosDoLink()
+    try {
+      if (l.visao === 'trimestral') localStorage.setItem('period_kpi-matriz-honda_visibleT', JSON.stringify({ q1: false, q2: false, q3: false, q4: false, [l.periodo]: true }))
+      if (l.grupo && GRUPOS.some(g => g.key === l.grupo)) sessionStorage.setItem('kpi-matriz-honda-grupo', l.grupo)
+      if (l.aba && ABAS.some(a => a.key === l.aba)) sessionStorage.setItem(CHAVE_ABA, l.aba)
+    } catch { /* sem storage */ }
+    return l
   })
-  const periodState = usePeriodSelector('kpi-matriz-honda')
+  const periodState = usePeriodSelector('kpi-matriz-honda', link.visao || 'mensal')
   const { activePeriods } = periodState
   const { year, setYear, incluirHoje, setIncluirHoje } = useKpiYear()
   // Sempre que entra: mês e ano atuais (23/12/2026). As buscas só começam depois disso.
   const [iniciado, setIniciado] = useState(false)
   useLayoutEffect(() => {
-    const anoAtual = new Date().getFullYear()
+    const anoAtual = link.ano || new Date().getFullYear()
     if (year !== anoAtual) setYear(anoAtual)
+    if (link.hoje && !incluirHoje) setIncluirHoje(true)
     setIniciado(true)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [empresas, setEmpresas] = useState([]) // [] = as duas
+  const [empresas, setEmpresas] = useState(() => link.empresas?.filter(k => EMPRESAS.some(e => e.key === k)) || []) // [] = as duas
+  const [aba, setAbaEstado] = useState(() => {
+    try { const v = sessionStorage.getItem(CHAVE_ABA); if (ABAS.some(a => a.key === v)) return v } catch { /* sem sessionStorage */ }
+    return 'resultados'
+  })
+  const setAba = (v) => { setAbaEstado(v); try { sessionStorage.setItem(CHAVE_ABA, v) } catch { /* sem sessionStorage */ } }
+  const noBloco3 = aba === 'bloco3'
   const paramEmpresas = empresas.length ? empresas.join(',') : ''
   // Agrupamento escolhido lembrado enquanto a aba do navegador estiver aberta (regra das Matrizes, 22/12/2026).
   const CHAVE_GRUPO = 'kpi-matriz-honda-grupo'
@@ -153,10 +191,10 @@ export default function KpiMatrizHonda() {
   const [recarga, setRecarga] = useState(0)
   // Pessoas das empresas marcadas (seletores do Consultor e do Mecânico).
   const [pessoas, setPessoas] = useState({ consultores: [], mecanicos: [] })
-  const [consultor, setConsultor] = useState(null)
-  const [mecanico, setMecanico] = useState(null)
+  const [consultor, setConsultor] = useState(() => link.consultor || null)
+  const [mecanico, setMecanico] = useState(() => link.mecanico || null)
   useEffect(() => {
-    if (!iniciado) return undefined
+    if (!iniciado || !noBloco3) return undefined
     let vivo = true
     fetchHondaPessoas(year, paramEmpresas).then(p => {
       if (!vivo) return
@@ -165,7 +203,7 @@ export default function KpiMatrizHonda() {
       setMecanico(m => (m && !p.mecanicos.includes(m) ? null : m))
     })
     return () => { vivo = false }
-  }, [year, paramEmpresas, recarga, iniciado])
+  }, [year, paramEmpresas, recarga, iniciado, noBloco3])
 
   // Atualizar (só Honda): ver recarga declarada acima.
   const sync = useAtualizarHonda(() => setRecarga(r => r + 1))
@@ -190,7 +228,7 @@ export default function KpiMatrizHonda() {
   const pedido = useRef(0)
   const mesesSel = paramMesesSel() // "Total selecionado" (conta exata no backend)
   useEffect(() => {
-    if (!iniciado) return
+    if (!iniciado || !noBloco3) return
     const n = ++pedido.current
     setCarregando(true); setErro(null)
     // Só a pessoa do agrupamento escolhido vai no pedido (o mesmo filtro aproveita o que já está guardado).
@@ -199,7 +237,7 @@ export default function KpiMatrizHonda() {
       .then(d => { if (n === pedido.current) setQuadros(Array.isArray(d) ? d : []) })
       .catch(e => { if (n === pedido.current) setErro(e.message || String(e)) })
       .finally(() => { if (n === pedido.current) setCarregando(false) })
-  }, [year, paramEmpresas, grupoKey, consultor, mecanico, incluirHoje, recarga, iniciado, mesesSel])
+  }, [year, paramEmpresas, grupoKey, consultor, mecanico, incluirHoje, recarga, iniciado, mesesSel, noBloco3])
 
   // Peso e meta digitados: aplica na hora por cima do que veio do backend.
   const [pesosOv, setPesosOv] = useState({})
@@ -242,6 +280,14 @@ export default function KpiMatrizHonda() {
     }),
   })), [quadros, pesosOv, metasOv])
 
+  // Ícone do Individual na aba Resultados: abre o Bloco 3 em outra aba do navegador, no quadro, pessoa, loja e período.
+  const abrirIndividual = ({ grupo: g, nome, casa, periodo }) => {
+    const qs = new URLSearchParams({ aba: 'bloco3', grupo: g, ano: String(year), periodo,
+      ...(g === 'consultor' ? { consultor: nome } : g === 'mecanico' ? { mecanico: nome } : {}),
+      ...(casa ? { empresas: casa } : {}), ...(incluirHoje ? { hoje: '1' } : {}) })
+    window.open(`/kpi/matriz-honda?${qs.toString()}`, '_blank', 'noopener')
+  }
+
   const rotuloEmpresas = empresas.length ? EMPRESAS.filter(e => empresas.includes(e.key)).map(e => e.label).join(' + ') : 'Todas as empresas'
 
   return (
@@ -265,7 +311,7 @@ export default function KpiMatrizHonda() {
                     title={sync.st?.porQuem ? `Atualização iniciada por ${sync.st.porQuem}` : 'Atualização em andamento'}>
                     <Loader2 className="h-2.5 w-2.5 animate-spin" /> Sincronizando a Honda… (pode levar alguns minutos)
                   </span>
-                ) : carregando ? (
+                ) : carregando && noBloco3 ? (
                   <span className="flex items-center gap-1.5 rounded-full font-semibold border px-2 py-0.5 text-[10px] bg-amber-50 text-amber-700 border-amber-200">
                     <Loader2 className="h-2.5 w-2.5 animate-spin" /> Carregando os valores…
                   </span>
@@ -284,10 +330,21 @@ export default function KpiMatrizHonda() {
               </div>
               <div className="flex flex-wrap items-end justify-end gap-3">
                 <SeletorEmpresasHonda marcadas={empresas} onMudar={setEmpresas} />
+                {noBloco3 ? (
                 <PeriodSelector state={periodState} inlineTrimestral hideLegend escuro
                   modes={[...MODES_COM_SEMANAL, 'anual']}
                   // "Considerar o dia atual" dentro do calendário (29/12/2026, pedido do usuário).
                   calendario={{ ano: year, anos: KPI_YEARS, onAno: setYear, diaAtual: { marcado: incluirHoje, onAlternar: setIncluirHoje } }} />
+                ) : (
+                  // Resultados (30/12/2026): só o Ano, como a aba Resultados da DAF.
+                  <span className="flex flex-col items-start gap-0.5">
+                    <span className="text-[10px] font-bold text-white uppercase">Ano</span>
+                    <select value={year} onChange={e => setYear(Number(e.target.value))}
+                      className="bg-white text-slate-700 text-xs font-medium rounded-md px-2 py-1 border border-slate-300 focus:outline-none focus:border-blue-400 cursor-pointer">
+                      {KPI_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -296,12 +353,23 @@ export default function KpiMatrizHonda() {
 
       <div className="px-6 pt-4">
         <div className="flex items-center gap-1 flex-wrap border-b border-slate-200">
-          <span className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 -mb-px border-blue-600 text-blue-700">
-            <Wrench className="h-3.5 w-3.5" /> Bloco 3 - Serviços
-          </span>
+          {ABAS.map(({ key, label, icon: Icon }) => (
+            <button key={key} type="button" onClick={() => setAba(key)}
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors ${
+                aba === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}>
+              <Icon className="h-3.5 w-3.5" /> {label}
+            </button>
+          ))}
         </div>
       </div>
 
+      {!noBloco3 && iniciado && (
+        <div className="flex-1 overflow-y-auto">
+          <KpiResultadosHonda casas={empresas} onAbrirIndividual={abrirIndividual} />
+        </div>
+      )}
+      {noBloco3 && (
       <div className="flex-1 overflow-y-auto">
         <div className="px-6 pb-6 pt-3 space-y-5">
           <h1 className="text-xl font-bold text-slate-800">Indicadores de Serviços</h1>
@@ -370,6 +438,7 @@ export default function KpiMatrizHonda() {
           </div>
         </div>
       </div>
+      )}
     </div>
   )
 }

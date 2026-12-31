@@ -35,8 +35,9 @@ const CHAVE_ABA_RESULTADOS = 'kpi-matriz-resultados-aba'
 // Vendas e Peças continuam sem dados (ainda não ligados).
 // Pesos das linhas em src/utils/kpiPesosResultados.js — o Bloco 1 fica travado no do Corporativo.
 const PESOS_LINHA = PESOS_RESULTADOS
-const VAZIO = { q1: null, q2: null, q3: null, q4: null, fy: null }
-const SEM_DADOS = [
+// Exportados para a aba Resultados da Matriz Honda (30/12/2026), mesma tabela e contas.
+export const VAZIO = { q1: null, q2: null, q3: null, q4: null, fy: null }
+export const SEM_DADOS = [
   { bloco: 'Corporativo', peso: PESOS_LINHA.Corporativo, ...VAZIO },
   { bloco: 'Departamental', peso: PESOS_LINHA.Departamental, ...VAZIO },
   { bloco: 'Individual', peso: PESOS_LINHA.Individual, ...VAZIO },
@@ -83,7 +84,7 @@ function detalheQuadroBloco3(quadro, p, year) {
     }
   })
 }
-function totalQuadroBloco3(quadro, p, year) {
+export function totalQuadroBloco3(quadro, p, year) {
   if (!quadro) return null
   const contribs = detalheQuadroBloco3(quadro, p, year).map(l => l.contrib).filter(v => v !== null)
   return contribs.length ? contribs.reduce((s, v) => s + v, 0) : null
@@ -144,7 +145,7 @@ function badgeClass(val) {
   return 'bg-red-100 text-red-700'
 }
 
-function VerticalTable({ title, rows, extraIndividual = null, carregando = false, onAbrir = null }) {
+export function VerticalTable({ title, rows, extraIndividual = null, carregando = false, onAbrir = null, orientacao = null }) {
   const th = 'px-2 py-2 font-medium text-slate-500 text-center'
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
@@ -153,7 +154,7 @@ function VerticalTable({ title, rows, extraIndividual = null, carregando = false
         <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
         {carregando && <span className="text-[11px] text-slate-400">carregando…</span>}
         {/* Orientação ao usuário (29/12/2026): em todas as abas (Vendas, Serviços e Peças). */}
-        {(
+        {orientacao || (
           <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-slate-500">
             Clique em <Calculator className="h-3.5 w-3.5 text-slate-400" /> para ver a fórmula do peso e nos ícones
             <TrendingUp className="h-3.5 w-3.5 text-slate-400" /> <Activity className="h-3.5 w-3.5 text-slate-400" /> <Wrench className="h-3.5 w-3.5 text-slate-400" />
@@ -242,7 +243,7 @@ function VerticalTable({ title, rows, extraIndividual = null, carregando = false
   )
 }
 
-const porPeriodo = (fn) => Object.fromEntries(PERIODS.map(p => [p, fn(p)]))
+export const porPeriodo = (fn) => Object.fromEntries(PERIODS.map(p => [p, fn(p)]))
 
 function usePesos(bloco, year) {
   const [pesos, setPesos] = useState(null)

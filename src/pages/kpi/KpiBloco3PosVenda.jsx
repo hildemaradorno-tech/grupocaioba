@@ -83,6 +83,8 @@ function badgeClass(val) {
 const INDICADORES_META_MANUAL = new Set([])
 // Os que levam a nota "*Valores relacionados a faturamento".
 const INDICADORES_NOTA_FATURAMENTO = new Set(['Eficácia da Oficina', 'Produtividade da Oficina'])
+// Eficiência da Oficina (30/12/2026, pedido do usuário): nota própria — vem das horas apontadas pelos mecânicos.
+const INDICADORES_NOTA_APONTAMENTO = new Set(['Eficiência da Oficina'])
 
 // Botão ao lado do nome do indicador: abre um painel pra digitar um valor só e aplicar em
 // vários meses de uma vez (ou em todos), em vez de editar mês a mês na tabela.
@@ -279,6 +281,9 @@ function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvarPesos, 
                   )}
                   {INDICADORES_NOTA_FATURAMENTO.has(row.indicador) && (
                     <div className="text-[10px] font-normal italic text-slate-400">*Valores relacionados a faturamento</div>
+                  )}
+                  {INDICADORES_NOTA_APONTAMENTO.has(row.indicador) && (
+                    <div className="text-[10px] font-normal italic text-slate-400">*Valores relacionados a apontamento</div>
                   )}
                 </td>
                 {activePeriods.map(p => {

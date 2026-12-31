@@ -562,6 +562,8 @@ export const MENU_TREE = [
       },
       // Vieram do menu Pós-Vendas (13/11/2026, o menu foi removido) — keys e endereços (/pos-vendas/...) mantidos.
       { key: 'pos-vendas/produtividade', label: 'Indicadores de Produtividade' },
+      // Pesquisa NPS DAF (30/12/2026): réplica do painel de satisfação da DAF; só leitura, uma tela sem abas.
+      { key: 'bi/nps-daf', label: 'Pesquisa NPS DAF - Pesquisa de Satisfação' },
       // BI Planos de Manutenção: mesmo padrão do Contas a Receber HONDA — a key da tela (bi/planos-manutencao) dá o
       // acesso à tela (rotas do backend e RLS usam ela); cada aba é uma permissão própria (marcar = pode ver a aba) e os
       // botões são ações em acoesMenu.js. Precisa da tela e de pelo menos 1 aba.
@@ -649,21 +651,23 @@ export const MENU_TREE = [
     ],
   },
   {
-    key: '_treinamentos',
-    label: 'Treinamentos',
-    children: [
-      { key: 'treinamentos/grade', label: 'Grade de Treinamentos' },
-      // Apresentações (27/11/2026): catálogo de apresentações feitas no próprio sistema (React), abre como slideshow
-      { key: 'treinamentos/apresentacoes', label: 'Apresentações' },
-      { key: 'treinamentos/central', label: 'Central de Treinamentos', href: 'https://centraldetreinamentos.netlify.app/' },
-    ],
-  },
-  {
     // Suporte (04/12/2026): material de apoio montado no portal. Grupo Manuais › Manual Sistema Dealer.net
     // (tópicos com passos, prints e vídeos — tabelas sup_manual_*, bucket suporte-manuais). Editar = ação "editar".
+    // Treinamentos (31/12/2026): deixou de ser menu próprio e virou agrupamento dentro do Suporte.
+    // As keys das telas (treinamentos/...) não mudaram, então as permissões já liberadas continuam valendo.
     key: '_suporte',
     label: 'Suporte',
     children: [
+      {
+        key: '_treinamentos',
+        label: 'Treinamentos',
+        children: [
+          { key: 'treinamentos/grade', label: 'Grade de Treinamentos' },
+          // Apresentações (27/11/2026): catálogo de apresentações feitas no próprio sistema (React), abre como slideshow
+          { key: 'treinamentos/apresentacoes', label: 'Apresentações' },
+          { key: 'treinamentos/central', label: 'Central de Treinamentos', href: 'https://centraldetreinamentos.netlify.app/' },
+        ],
+      },
       {
         key: '_suporte.manuais',
         label: 'Manuais',

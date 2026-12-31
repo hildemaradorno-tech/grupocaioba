@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Settings, TableProperties, Users, ShieldCheck, Building2, Layers, FolderTree, Box as BoxIcon, Briefcase, Tag, Wrench, Package, TrendingUp, FileCheck2, ScrollText, CalendarX, Calendar, Target, ShoppingBag, Car, Cog, ClipboardCheck, UserCheck, LogOut, BarChart2, Wallet, ClipboardList, Home, FolderKanban, CircleDot, FileText, Truck, Calculator, BookOpen, GraduationCap, Presentation, KeyRound, Eye, EyeOff, X, AlertTriangle, Bike, Network, PieChart, Share2, Gauge, Ruler, ShieldAlert, Landmark, Hash, ListChecks, ExternalLink, Workflow, Trophy, Percent, Palmtree, PhoneCall, PlugZap, Bell, Warehouse, Archive, Megaphone, ArrowRightLeft, Bot, SlidersHorizontal, ChevronRight, Receipt, TrainFront, DatabaseZap, FolderSync, FolderUp, CloudCog, HeartPulse, BarChart3, LifeBuoy, BookMarked, FileArchive, FileInput } from 'lucide-react'
+import { Settings, TableProperties, Users, ShieldCheck, Building2, Layers, FolderTree, Box as BoxIcon, Briefcase, Tag, Wrench, Package, TrendingUp, FileCheck2, ScrollText, CalendarX, Calendar, Target, ShoppingBag, Car, Cog, ClipboardCheck, UserCheck, LogOut, BarChart2, Wallet, ClipboardList, Home, FolderKanban, CircleDot, FileText, Truck, Calculator, BookOpen, GraduationCap, Presentation, KeyRound, Eye, EyeOff, X, AlertTriangle, Bike, Network, PieChart, Share2, Gauge, Ruler, ShieldAlert, Landmark, Hash, ListChecks, ExternalLink, Workflow, Trophy, Percent, Palmtree, PhoneCall, PlugZap, Bell, Warehouse, Archive, Megaphone, ArrowRightLeft, Bot, SlidersHorizontal, ChevronRight, Receipt, TrainFront, DatabaseZap, FolderSync, FolderUp, CloudCog, HeartPulse, BarChart3, LifeBuoy, BookMarked, FileArchive, FileInput, Smile } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import TrocarSenhaObrigatoria from '../pages/TrocarSenhaObrigatoria'
 import { supabase } from '../services/supabaseClient'
@@ -47,7 +47,7 @@ function getActiveSectionKey(pathname) {
   if (pathname.startsWith('/calculadoras')) return '_controle-processos'
   if (pathname.startsWith('/bi') || pathname.startsWith('/kpi')) return '_bi'
   if (pathname.startsWith('/documentacoes') || pathname.startsWith('/rpa') || pathname.startsWith('/ecossistema')) return '_documentacoes'
-  if (pathname.startsWith('/treinamentos')) return '_treinamentos'
+  if (pathname.startsWith('/treinamentos')) return '_suporte' // Treinamentos fica dentro do Suporte (31/12/2026)
   if (pathname.startsWith('/suporte')) return '_suporte'
   if (pathname.startsWith('/pos-vendas')) return '_bi' // Indicadores de Produtividade e Possibilidades: BI › Pós-Vendas
   if (pathname === '/pecas/configuracao' || pathname === '/pecas-motos/configuracao') return '_config'
@@ -653,6 +653,7 @@ export default function SidebarLayout() {
             {/* Garantias DAF (Dashboard | Controle) fica só aqui, desde nov/2026 */}
             {(canView('bi/garantias-daf') || canView('garantias-daf-andamento') || canView('garantias-daf') || canView('garantias-daf-historicodeos') || canView('garantias-daf-titulos')) && <FlyItem to="/bi/garantias-daf" icon={ShieldCheck} onClose={closeFlyout}>Garantias DAF</FlyItem>}
             {canView('pos-vendas/produtividade') && <FlyItem to="/pos-vendas/produtividade" icon={Gauge} onClose={closeFlyout}>Indicadores de Produtividade</FlyItem>}
+            {canView('bi/nps-daf') && <FlyItem to="/bi/nps-daf" icon={Smile} onClose={closeFlyout}>Pesquisa NPS DAF - Pesquisa de Satisfação</FlyItem>}
             {canView('bi/planos-manutencao') && <FlyItem to="/bi/planos-manutencao" icon={Wrench} onClose={closeFlyout}>Planos de Manutenção</FlyItem>}
             {canView('bi/possibilidades') && <FlyItem to="/pos-vendas/possibilidades" icon={Gauge} onClose={closeFlyout}>Possibilidades - Sintonia do Dia</FlyItem>}
           </>
@@ -684,19 +685,13 @@ export default function SidebarLayout() {
       case '_pecas-motos':
         return flyoutGestorPecas('pecas-motos', 'Gestor de Peças 2.0 — Motos')
 
-      case '_treinamentos':
-        return (
-          <>
-            <FlyGroup label="Treinamentos" />
-            {canView('treinamentos/grade') && <FlyItem to="/treinamentos/grade" icon={GraduationCap} onClose={closeFlyout}>Grade de Treinamentos</FlyItem>}
-            {canView('treinamentos/apresentacoes') && <FlyItem to="/treinamentos/apresentacoes" icon={Presentation} onClose={closeFlyout}>Apresentações</FlyItem>}
-            {canView('treinamentos/central') && <FlyItemExternal href="https://centraldetreinamentos.netlify.app/" icon={BookOpen} onClose={closeFlyout}>Central de Treinamentos</FlyItemExternal>}
-          </>
-        )
-
       case '_suporte':
         return (
           <>
+            {canViewSection('_treinamentos') && <FlyGroup label="Treinamentos" />}
+            {canView('treinamentos/grade') && <FlyItem to="/treinamentos/grade" icon={GraduationCap} onClose={closeFlyout}>Grade de Treinamentos</FlyItem>}
+            {canView('treinamentos/apresentacoes') && <FlyItem to="/treinamentos/apresentacoes" icon={Presentation} onClose={closeFlyout}>Apresentações</FlyItem>}
+            {canView('treinamentos/central') && <FlyItemExternal href="https://centraldetreinamentos.netlify.app/" icon={BookOpen} onClose={closeFlyout}>Central de Treinamentos</FlyItemExternal>}
             {canViewSection('_suporte.manuais') && <FlyGroup label="Manuais" />}
             {canView('suporte/manual-dealernet') && <FlyItem to="/suporte/manual-dealernet" icon={BookMarked} onClose={closeFlyout}>Manual Sistema Dealer.net</FlyItem>}
             {canView('suporte/manual-dattos') && <FlyItem to="/suporte/manual-dattos" icon={BookMarked} onClose={closeFlyout}>Orientações Sistema Dattos</FlyItem>}
@@ -805,14 +800,6 @@ export default function SidebarLayout() {
               label="Governança"
               isActive={currentSection === '_documentacoes' || activeSection === '_documentacoes'}
               onClick={() => toggleSection('_documentacoes')}
-            />
-          )}
-          {canViewSection('_treinamentos') && (
-            <SidebarIconBtn
-              icon={GraduationCap}
-              label="Treinamentos"
-              isActive={currentSection === '_treinamentos' || activeSection === '_treinamentos'}
-              onClick={() => toggleSection('_treinamentos')}
             />
           )}
           {canViewSection('_suporte') && (

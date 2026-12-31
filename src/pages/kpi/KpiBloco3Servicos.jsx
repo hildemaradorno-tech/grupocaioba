@@ -216,7 +216,7 @@ const metaDeOutraTela = (tituloGerente, indicador) => (tituloGerente === 'CONSUL
   || (tituloGerente === 'CHEFE DE OFICINA' && ['Eficácia da Oficina', 'Eficácia %'].includes(indicador))
   || (tituloGerente === 'MECÂNICO SÊNIOR LÍDER' && indicador === 'Eficácia da Oficina')
   // Matriz Honda › GERENTE PÓS-VENDAS (22/12/2026): Eficácia e Produtividade com meta das Regras de Cores, sem lápis (como a DAF).
-  || (['GERENTE PÓS-VENDAS', 'SUPERVISOR PÓS-VENDAS'].includes(tituloGerente) && ['Eficácia da Oficina', 'Produtividade da Oficina'].includes(indicador))
+  || (['GERENTE PÓS-VENDAS', 'SUPERVISOR PÓS-VENDAS'].includes(tituloGerente) && ['Eficácia da Oficina', 'Produtividade da Oficina', 'Eficiência da Oficina'].includes(indicador))
   || (tituloGerente === 'MECÂNICO' && ['Eficácia da Oficina', 'Eficácia %', 'Produtividade da Oficina', 'Eficiência %'].includes(indicador))
 
 
@@ -366,7 +366,7 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
     <div style={ex.estiloCaixa} className={`bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden ${ex.classeCaixa}`}>
       <div className={`px-5 py-3 flex items-center gap-2 ${headerCls}`}>
         <Icon className="h-4 w-4 opacity-80" />
-        <span className="text-sm font-bold tracking-wide">{quadro.tituloGerente}</span>
+        <span className="text-sm font-bold tracking-wide">{tituloNaTela(quadro.tituloGerente, matriz)}</span>
         {responsavel && <span className="text-xs font-semibold opacity-90">· {responsavel}</span>}
         {ex.botao}
       </div>
@@ -413,6 +413,15 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
                   {semIntegracao(row) && <SeloSemIntegracao />}
                   {!somenteLeitura && INDICADORES_META_MANUAL.has(row.indicador) && !metaDeOutraTela(quadro.tituloGerente, row.indicador) && (
                     <PreencherMesesButton metrica={row.metrica} onAplicar={(meses, valor) => onSalvarMetasVarios(quadro.tituloGerente, row.id, meses, valor)} />
+                  )}
+                  {/* Matriz Honda, Gerente/Supervisor (30/12/2026): a mesma nota dos gerentes da DAF (KpiBloco3PosVenda). */}
+                  {matriz === 'honda' && ['GERENTE PÓS-VENDAS', 'SUPERVISOR PÓS-VENDAS'].includes(quadro.tituloGerente)
+                    && ['Eficácia da Oficina', 'Produtividade da Oficina'].includes(row.indicador) && (
+                    <div className="text-[10px] font-normal italic text-slate-400">*Valores relacionados a faturamento</div>
+                  )}
+                  {matriz === 'honda' && ['GERENTE PÓS-VENDAS', 'SUPERVISOR PÓS-VENDAS'].includes(quadro.tituloGerente)
+                    && row.indicador === 'Eficiência da Oficina' && (
+                    <div className="text-[10px] font-normal italic text-slate-400">*Valores relacionados a apontamento</div>
                   )}
                 </td>
                 {!orNaMeta && <td className="px-2 py-2.5 text-center font-bold text-slate-600">{row.orientacao}</td>}
@@ -485,7 +494,7 @@ export function QuadroTable({ quadro, activePeriods, mesTotalKey, year, onSalvar
         </table>
       </div>
     </div>
-    <PesosMesModal aberto={pesosAberto} onFechar={() => setPesosAberto(false)} titulo={quadro.tituloGerente} bloco={blocoPesos}
+    <PesosMesModal aberto={pesosAberto} onFechar={() => setPesosAberto(false)} titulo={tituloNaTela(quadro.tituloGerente, matriz)} bloco={blocoPesos}
       linhas={linhasPesos} year={year} onSalvar={(ano, linhas) => onSalvarPesos(quadro.tituloGerente, ano, linhas)} />
     </>
   )
@@ -754,6 +763,11 @@ function ServicosQuadros({ year, activePeriods, mesTotalKey, somenteLeitura = fa
       </div>
   )
 }
+
+// Título exibido do quadro (30/12/2026, pedido do usuário): na Honda o GERENTE PÓS-VENDAS aparece como GERENTE DE
+// SERVIÇOS, o cargo do cadastro. O título interno não muda (pesos e metas gravados por ele).
+const TITULOS_HONDA = { 'GERENTE PÓS-VENDAS': 'GERENTE DE SERVIÇOS' }
+const tituloNaTela = (t, matriz) => (matriz === 'honda' && TITULOS_HONDA[t]) || t
 
 // Sub-abas do Bloco 3 - Serviços, nesta ordem (Gerentes · Setores · Equipe, 13/11/2026); ao entrar,
 // sempre abre em Gerentes.
