@@ -637,8 +637,6 @@ export default function SidebarLayout() {
                 {['bi/campanha/regras', 'bi/campanha/apuracao', 'bi/campanha/resultado', 'bi/campanha/pagamento'].some(canView) && <FlyItem to="/bi/campanha" icon={Trophy} onClose={closeFlyout}>Campanhas de Pós-Vendas</FlyItem>}
                 {/* Indicadores de RH (Turnover) — veio do agrupamento Geral (retirado em 23/12/2026). */}
                 {canView('bi/indicadores-rh') && <FlyItem to="/bi/indicadores-rh" icon={Users} onClose={closeFlyout}>Indicadores de RH</FlyItem>}
-                {/* Sintonia Geral de Pós-Vendas (27/12/2026) — réplica do Power BI, compara as casas do grupo. */}
-                {canView('bi/sintonia-geral') && <FlyItem to="/bi/sintonia-geral" icon={Trophy} onClose={closeFlyout}>Sintonia Geral de Pós-Vendas</FlyItem>}
                 <div className="mx-3 my-2 border-t border-blue-800/50" />
               </>
             )}
@@ -653,9 +651,11 @@ export default function SidebarLayout() {
             {/* Garantias DAF (Dashboard | Controle) fica só aqui, desde nov/2026 */}
             {(canView('bi/garantias-daf') || canView('garantias-daf-andamento') || canView('garantias-daf') || canView('garantias-daf-historicodeos') || canView('garantias-daf-titulos')) && <FlyItem to="/bi/garantias-daf" icon={ShieldCheck} onClose={closeFlyout}>Garantias DAF</FlyItem>}
             {canView('pos-vendas/produtividade') && <FlyItem to="/pos-vendas/produtividade" icon={Gauge} onClose={closeFlyout}>Indicadores de Produtividade</FlyItem>}
-            {canView('bi/nps-daf') && <FlyItem to="/bi/nps-daf" icon={Smile} onClose={closeFlyout}>Pesquisa NPS DAF - Pesquisa de Satisfação</FlyItem>}
+            {canView('bi/nps-daf') && <FlyItem to="/bi/nps-daf" icon={Smile} onClose={closeFlyout}>Pesquisa NPS - DAF</FlyItem>}
             {canView('bi/planos-manutencao') && <FlyItem to="/bi/planos-manutencao" icon={Wrench} onClose={closeFlyout}>Planos de Manutenção</FlyItem>}
             {canView('bi/possibilidades') && <FlyItem to="/pos-vendas/possibilidades" icon={Gauge} onClose={closeFlyout}>Possibilidades - Sintonia do Dia</FlyItem>}
+            {/* Sintonia Geral de Pós-Vendas: veio de Gestão Estratégica (31/12/2026), mesma key e endereço */}
+            {canView('bi/sintonia-geral') && <FlyItem to="/bi/sintonia-geral" icon={Trophy} onClose={closeFlyout}>Sintonia Geral de Pós-Vendas</FlyItem>}
           </>
         )
 
@@ -829,7 +829,7 @@ export default function SidebarLayout() {
 
         {/* ── Flyout panel ── */}
         {activeSection && (
-          <div className="absolute left-full top-0 bottom-0 w-56 bg-blue-950 border-r border-blue-800/50 shadow-2xl z-50 flex flex-col overflow-hidden">
+          <div className="absolute left-full top-0 bottom-0 w-60 bg-blue-950 border-r border-blue-800/50 shadow-2xl z-50 flex flex-col overflow-hidden">
             <div className="h-16 flex items-center px-4 border-b border-blue-900 bg-blue-900/40 shrink-0">
               <span className="text-sm font-bold text-white truncate">
                 {activeSection === '_config' && 'Configurações'}

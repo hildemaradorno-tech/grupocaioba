@@ -6,7 +6,7 @@ import { apiService } from '../../services/api'
 import { resolverPorDepartamento, normalizaBusca } from '../../utils/biDimensoes'
 import { useEmpresasPermitidas } from '../../hooks/useEmpresasPermitidas'
 import { useAuth } from '../../context/AuthContext'
-import { LogoGrupo, LogoSegmento } from '../../components/LogosMarca'
+import logoDaf from '../../assets/logo-daf.png'
 import logoHondaMotos from '../../assets/logo-honda-motos.jpg'
 
 // BI › Gestão Estratégica › Sintonia Geral de Pós-Vendas (27/12/2026) — réplica do Power BI "Sintonia Geral de
@@ -166,16 +166,34 @@ export default function BiSintoniaGeral() {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
       document.head.appendChild(fix)
       const pdf = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
+      // Logo do grupo para o cabeçalho das páginas (mesmo da tela)
+      const logoPng = await new Promise((ok) => {
+        const img = new Image()
+        img.onload = () => { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); ok({ url: c.toDataURL('image/png'), r: img.naturalWidth / img.naturalHeight }) }
+        img.onerror = () => ok(null)
+        img.src = logoCaioba
+      })
       const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), M = 24, TOPO = 54, GAP = 12, ROTULO = 14
       const CW = W - 2 * M, CH = H - TOPO - M
       let pagina = 0, x = M, y = TOPO, alturaLinha = 0, tituloAba = '', periodoAba = ''
       const novaPagina = () => {
         if (pagina) pdf.addPage()
         pagina++; x = M; y = TOPO; alturaLinha = 0
-        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.setTextColor(20, 40, 160)
-        pdf.text(`SINTONIA GERAL DE PÓS-VENDAS — ${tituloAba.toUpperCase()}`, M, 26)
+        // Cabeçalho igual ao da tela (31/12/2026): logo | título do BI e, abaixo, o nome da aba em itálico; período à direita
+        let xt = M
+        if (logoPng) {
+          const alt = 30
+          pdf.addImage(logoPng.url, 'PNG', M, 12, alt * logoPng.r, alt)
+          xt = M + alt * logoPng.r + 8
+          pdf.setDrawColor(26, 77, 143); pdf.setLineWidth(1.5); pdf.line(xt, 12, xt, 42)
+          xt += 8
+        }
+        pdf.setFont('times', 'bold'); pdf.setFontSize(15); pdf.setTextColor(15, 23, 42)
+        pdf.text('SINTONIA GERAL DE PÓS-VENDAS', xt, 26)
+        pdf.setFont('times', 'italic'); pdf.setFontSize(11)
+        pdf.text(tituloAba.toUpperCase(), xt, 40)
         pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(90, 90, 90)
-        pdf.text(`Grupo Caiobá · ${periodoAba}`, M, 40)
+        pdf.text(periodoAba, W - M, 26, { align: 'right' })
         pdf.text(`pág. ${pagina}`, W - M, H - 10, { align: 'right' })
       }
       // A aba Desempenho fica fora do PDF (pedido do usuário, 31/12/2026): só as demais abas liberadas.
@@ -445,8 +463,9 @@ export default function BiSintoniaGeral() {
             <img src={logoCaioba} alt="Caiobá" className="h-11 w-auto shrink-0" />
             <div className="w-0.5 self-stretch bg-[#1a4d8f]" />
             <div style={{ fontFamily: "Cambria, Georgia, 'Times New Roman', serif" }}>
+              {/* Título = nome do BI; abaixo, o nome da aba aberta (pedido do usuário, 31/12/2026) */}
               <h1 className="text-[22px] font-bold text-slate-900 uppercase leading-tight">Sintonia Geral de Pós-Vendas</h1>
-              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">Grupo Caiobá</p>
+              <p className="text-[15px] italic text-slate-900 uppercase leading-tight mt-0.5">{abas.find(x => x.key === aba)?.label || ''}</p>
             </div>
           </div>
           <div className="flex flex-col items-end justify-end gap-2">
@@ -577,14 +596,17 @@ function TabelaPbi({ titulo, cor, colunas, ordenada, linhas, destaque = null }) 
 // (mix-blend-multiply). Só neste BI — o LogosMarca das outras telas continua igual.
 // Nome mostrado ao lado do logo nas linhas de marca (pedido do usuário, 27/12/2026): DAF = Caiobá Trucks, HONDA = Caiobá Motos.
 const nomeMarca = (marca) => (marca === 'HONDA' ? 'CAIOBÁ MOTOS' : 'CAIOBÁ TRUCKS')
+// Logos com largura e altura na proporção real da imagem (31/12/2026): o PDF (html2canvas) ignora object-contain e
+// esticava os logos. HONDA 1384×218, DAF 2000×600, Grupo 583×451 — tamanho na altura do texto.
 const LogoMarca = ({ marca }) => (
   <span className="inline-flex items-center justify-center" title={marca}>
     {marca === 'HONDA'
-      ? <img src={logoHondaMotos} alt="HONDA" className="h-4 w-16 object-contain mix-blend-multiply" />
-      : <LogoSegmento rotulo={marca} />}
+      ? <img src={logoHondaMotos} alt="HONDA" style={{ width: 76, height: 12 }} className="shrink-0 mix-blend-multiply" />
+      : <img src={logoDaf} alt="DAF" style={{ width: 47, height: 14 }} className="shrink-0" />}
     <span className="sr-only">{marca}</span>
   </span>
 )
+const LogoGrupo = () => <img src={logoCaioba} alt="Grupo Caiobá" style={{ width: 23, height: 18 }} className="shrink-0 inline-block" />
 function AbaClassificacao({ dados, somaEmpresas }) {
   const comDerivados = dados.map(e => ({ ...e, d: derivados(e.total) }))
   const ordenar = (campo) => [...comDerivados].sort((a, b) => (b.d[campo] ?? -Infinity) - (a.d[campo] ?? -Infinity))

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
-import { ClipboardList, ClipboardCheck, BookOpen, Gauge, CalendarClock } from 'lucide-react'
+import { ClipboardList, ClipboardCheck, Gauge, CalendarClock } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import logoCaioba from '../../assets/logo-grupo.png'
 import AuditoriaOsAberto from '../garantias-daf/AuditoriaOsAberto'
@@ -84,7 +84,9 @@ export default function BiAuditoriaOsAberto() {
           className="relative z-10 rounded-lg shadow-sm"
           style={{ background: 'linear-gradient(90deg, #fdf8ec 0%, #f8d78c 28%, #f0a30a 50%, #a08a35 68%, #4f6a6a 84%, #1a4d8f 100%)' }}
         >
-          <div className="relative flex flex-wrap items-center justify-between gap-4 px-5 py-3">
+          <div className="relative px-5 py-3 space-y-2">
+            {/* 1ª linha: logo + título à esquerda · engrenagem e Manual à direita, na mesma linha do título */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2 shrink-0">
                 <img src={logoCaioba} alt="Caiobá" className="h-11 w-auto" />
@@ -98,23 +100,14 @@ export default function BiAuditoriaOsAberto() {
                 <p className="text-[17px] italic text-slate-900 uppercase leading-tight mt-0.5">Pós-Vendas</p>
               </div>
             </div>
-            {/* Empresa / Data da Auditoria da visão aberta (cada visão desenha os seus seletores aqui) */}
-            {/* ml-auto: fica à direita mesmo quando a tela é estreita e a linha quebra */}
-            <div className="flex items-end justify-end gap-3 ml-auto">
-              <div ref={setSlotFiltros} className="flex items-end" />
-              {/* Engrenagem — nas duas visões, ao lado da Data da Auditoria */}
-              <div ref={setSlotEngrenagem} className="flex items-end" />
-              {/* Manual de operação — nas duas visões, abre numa aba nova (livre para todos) */}
-              <button
-                type="button"
-                onClick={() => window.open('/auditoria-os-aberto-manual', '_blank')}
-                title="Manual de operação"
-                aria-label="Manual de operação"
-                className="flex items-center justify-center h-9 w-9 rounded-md border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50 transition-colors"
-              >
-                <BookOpen className="h-4 w-4" />
-              </button>
+              {/* ml-auto: fica à direita mesmo quando a tela é estreita e a linha quebra */}
+              <div className="flex items-center justify-end gap-2 ml-auto">
+                {/* Engrenagem — em todas as abas */}
+                <div ref={setSlotEngrenagem} className="flex items-end" />
+              </div>
             </div>
+            {/* 2ª linha: Empresa / Data da Auditoria da aba aberta (cada visão desenha os seus seletores aqui), à direita */}
+            <div ref={setSlotFiltros} className="flex items-end justify-end" />
           </div>
         </div>
         {slotVisao && seletorVisao && createPortal(seletorVisao, slotVisao)}

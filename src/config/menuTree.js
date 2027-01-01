@@ -481,24 +481,6 @@ export const MENU_TREE = [
               { key: 'bi/indicadores-rh/funcionarios', label: 'Aba Funcionários' },
             ],
           },
-          {
-            // Sintonia Geral de Pós-Vendas (27/12/2026) — réplica do Power BI do mesmo nome; mesmos dados da Sintonia do
-            // Dia, comparando as casas. A key da tela dá o acesso; cada aba é uma permissão própria.
-            key: '_bi.sintonia-geral',
-            label: 'Sintonia Geral de Pós-Vendas',
-            navTo: 'bi/sintonia-geral',
-            children: [
-              { key: 'bi/sintonia-geral', label: 'Tela BI — Sintonia Geral de Pós-Vendas' },
-              { key: 'bi/sintonia-geral/classificacao', label: 'Aba Classificação' },
-              { key: 'bi/sintonia-geral/fechamento', label: 'Aba Fechamento' },
-              { key: 'bi/sintonia-geral/meta-grupo', label: 'Aba Meta Grupo' },
-              { key: 'bi/sintonia-geral/meta-geral', label: 'Aba Meta Geral' },
-              { key: 'bi/sintonia-geral/atacado', label: 'Aba Balcão Peças' },
-              { key: 'bi/sintonia-geral/servicos', label: 'Aba Serviços' },
-              { key: 'bi/sintonia-geral/realizados', label: 'Aba Realizados' },
-              { key: 'bi/sintonia-geral/desempenho', label: 'Aba Desempenho' },
-            ],
-          },
         ],
       },
       {
@@ -563,7 +545,7 @@ export const MENU_TREE = [
       // Vieram do menu Pós-Vendas (13/11/2026, o menu foi removido) — keys e endereços (/pos-vendas/...) mantidos.
       { key: 'pos-vendas/produtividade', label: 'Indicadores de Produtividade' },
       // Pesquisa NPS DAF (30/12/2026): réplica do painel de satisfação da DAF; só leitura, uma tela sem abas.
-      { key: 'bi/nps-daf', label: 'Pesquisa NPS DAF - Pesquisa de Satisfação' },
+      { key: 'bi/nps-daf', label: 'Pesquisa NPS - DAF' },
       // BI Planos de Manutenção: mesmo padrão do Contas a Receber HONDA — a key da tela (bi/planos-manutencao) dá o
       // acesso à tela (rotas do backend e RLS usam ela); cada aba é uma permissão própria (marcar = pode ver a aba) e os
       // botões são ações em acoesMenu.js. Precisa da tela e de pelo menos 1 aba.
@@ -594,6 +576,24 @@ export const MENU_TREE = [
           { key: 'bi/possibilidades/margem', label: 'Aba Margem' },
           { key: 'bi/possibilidades/evolucao', label: 'Aba Evolução' },
           { key: 'bi/possibilidades/tempo-oficina', label: 'Aba Passagens' },
+        ],
+      },
+      {
+        // Sintonia Geral de Pós-Vendas (27/12/2026; movida de Gestão Estratégica para Pós-Vendas em 31/12/2026, keys mantidas) — réplica do Power BI do mesmo nome; mesmos dados da Sintonia do
+        // Dia, comparando as casas. A key da tela dá o acesso; cada aba é uma permissão própria.
+        key: '_bi.sintonia-geral',
+        label: 'Sintonia Geral de Pós-Vendas',
+        navTo: 'bi/sintonia-geral',
+        children: [
+          { key: 'bi/sintonia-geral', label: 'Tela BI — Sintonia Geral de Pós-Vendas' },
+          { key: 'bi/sintonia-geral/classificacao', label: 'Aba Classificação' },
+          { key: 'bi/sintonia-geral/fechamento', label: 'Aba Fechamento' },
+          { key: 'bi/sintonia-geral/meta-grupo', label: 'Aba Meta Grupo' },
+          { key: 'bi/sintonia-geral/meta-geral', label: 'Aba Meta Geral' },
+          { key: 'bi/sintonia-geral/atacado', label: 'Aba Balcão Peças' },
+          { key: 'bi/sintonia-geral/servicos', label: 'Aba Serviços' },
+          { key: 'bi/sintonia-geral/realizados', label: 'Aba Realizados' },
+          { key: 'bi/sintonia-geral/desempenho', label: 'Aba Desempenho' },
         ],
       },
       ],

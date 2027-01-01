@@ -114,6 +114,7 @@ export default function AuditoriaOsAberto({
 
   // ── Programar auditorias automáticas (engrenagem, só Admin) ──
   const [modalProgramar, setModalProgramar] = useState(false)
+  const [abaProgramar, setAbaProgramar] = useState('regra') // 'regra' (Regra de Reabertura) | 'programacao' (Programação de Auditorias)
   const [agendamentos, setAgendamentos] = useState([])
   const AG_VAZIO = { id: null, empresa_id: '', dias_semana: [1], hora: '07:00', responsavel_id: '', ativo: true }
   const [formAg, setFormAg] = useState(AG_VAZIO)
@@ -559,7 +560,7 @@ export default function AuditoriaOsAberto({
 
   // ── Programar auditorias: carregar / salvar / excluir ──
   const abrirModalProgramar = async () => {
-    setFormAg(AG_VAZIO); setExcluirAgId(null); setModalProgramar(true)
+    setFormAg(AG_VAZIO); setExcluirAgId(null); setAbaProgramar('regra'); setModalProgramar(true)
     // Regra de reabertura fica dentro de Programar auditorias
     setFormRegra({
       reabertura_janela_dias: configAud?.reabertura_janela_dias ?? 1,
@@ -1587,8 +1588,10 @@ export default function AuditoriaOsAberto({
                     <CalendarClock className="h-4 w-4 text-emerald-600" /> Programar auditorias
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    A auditoria é gerada sozinha no dia e horário programados (Trucks: SharePoint · Motos: MicroWork).
-                    Não é gerada se a empresa já tiver auditoria em Conferência ou A Responder.
+                    {abaProgramar === 'regra'
+                      ? 'Prazo para reabrir uma auditoria encerrada e por quanto tempo ela pode ficar reaberta.'
+                      : <>A auditoria é gerada sozinha no dia e horário programados (Trucks: SharePoint · Motos: MicroWork).
+                        Não é gerada se a empresa já tiver auditoria em Conferência ou A Responder.</>}
                   </p>
                 </div>
                 <button onClick={() => setModalProgramar(false)} className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
@@ -1596,9 +1599,24 @@ export default function AuditoriaOsAberto({
                 </button>
               </div>
 
+              {/* Abas tipo "pasta": Regra de Reabertura | Programação de Auditorias */}
+              <div className="px-4 pt-3 bg-white">
+                <div className="flex items-end gap-1 border-b-2 border-sky-600">
+                  {[['regra', 'Regra de Reabertura', Clock], ['programacao', 'Programação de Auditorias', CalendarClock]].map(([id, label, Icone]) => (
+                    <button key={id} type="button" onClick={() => setAbaProgramar(id)}
+                      className={`inline-flex items-center gap-1.5 px-4 rounded-t-md border border-b-0 text-[11px] font-semibold uppercase transition-colors ${
+                        abaProgramar === id
+                          ? 'py-2 bg-gradient-to-b from-sky-500 to-sky-600 border-sky-600 text-white shadow-sm'
+                          : 'py-1.5 bg-gradient-to-b from-white to-slate-100 border-slate-300 text-slate-500 hover:text-slate-800 hover:to-slate-50'}`}>
+                      <Icone className="h-3.5 w-3.5" />{label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="p-4 space-y-4 overflow-y-auto">
                 {/* Regra de reabertura (prazo de toda reabertura; usuário não altera, só o Admin) */}
-                {(() => {
+                {abaProgramar === 'regra' && (() => {
                   const horasNum = Number(formRegra.reabertura_horas)
                   const janelaNum = Number(formRegra.reabertura_janela_dias)
                   const horaOk = (v) => /^\d{2}:\d{2}/.test(v || '')
@@ -1706,6 +1724,7 @@ export default function AuditoriaOsAberto({
                   )
                 })()}
 
+                {abaProgramar === 'programacao' && (<>
                 {/* Formulário */}
                 <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4 space-y-3">
                   <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider">{formAg.id ? 'Editar programação' : 'Nova programação'}</h4>
@@ -1846,6 +1865,7 @@ export default function AuditoriaOsAberto({
                     </table>
                   )}
                 </div>
+                </>)}
               </div>
             </div>
           </div>
