@@ -253,8 +253,9 @@ const telaComissaoDe = (empresa, cargo) => (cargo?.tipo_contratacao === 'PJ' ? T
 
 // Lote de SETOR já fechado entre os que cruzam o período: o de datas iguais primeiro, senão o que
 // termina por último (a lista vem por periodo_fim desc). Casa por id ou, em lote antigo, pelo nome.
-const loteFechadoDoSetor = (fechados, setorId, setorNome, inicio, fim) => {
-  const doSetor = fechados.filter(l => !l.funcionario_id && ((setorId && l.setor_id === setorId) || (l.setor_nome || SEM_SETOR) === setorNome))
+// prestadores: só lotes da mesma tela (Prestadores de Serviços × DAF/HONDA) — uma nunca trava a outra.
+const loteFechadoDoSetor = (fechados, setorId, setorNome, inicio, fim, prestadores = false) => {
+  const doSetor = fechados.filter(l => !l.funcionario_id && !!l.prestadores === !!prestadores && ((setorId && l.setor_id === setorId) || (l.setor_nome || SEM_SETOR) === setorNome))
   return doSetor.find(l => l.periodo_inicio === inicio && l.periodo_fim === fim) || doSetor[0] || null
 }
 
@@ -533,21 +534,21 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         }
         // Lote do setor já fechado em qualquer data que cruze o período: trava, mesmo que exista um
         // rascunho com as datas escolhidas.
-        const fechado = loteFechadoDoSetor(await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId), setorSelecionadoId, setorUnicoSelecionado, periodoInicio, periodoFim)
+        const fechado = loteFechadoDoSetor(await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId), setorSelecionadoId, setorUnicoSelecionado, periodoInicio, periodoFim, ehTelaGrupo)
         if (fechado) {
           if (!cancelado) setLote(fechado)
           return
         }
         let loteAtual = setorSelecionadoId
-          ? await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaSelecionadaId, setorSelecionadoId)
+          ? await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaSelecionadaId, setorSelecionadoId, null, ehTelaGrupo)
           : null
         if (!loteAtual) {
-          const todos = await apiService.getLotesPorEmpresaPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
+          const todos = await apiService.getLotesPorEmpresaPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, ehTelaGrupo)
           loteAtual = todos.find(l => (l.setor_nome || SEM_SETOR) === setorUnicoSelecionado) || null
         }
         // Sem lote exato: usa o lote gerado com um período menor dentro do intervalo (mês visto
         // inteiro, cálculo feito só até uma data anterior).
-        if (!loteAtual) loteAtual = await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, setorSelecionadoId)
+        if (!loteAtual) loteAtual = await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, setorSelecionadoId, null, ehTelaGrupo)
         if (!cancelado) setLote(loteAtual)
       } catch (err) {
         if (!cancelado) setErro(err.message || String(err))
@@ -1025,7 +1026,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
     let cancelado = false
     ;(async () => {
       try {
-        const lotes = await apiService.getLotesPorEmpresaPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
+        const lotes = await apiService.getLotesPorEmpresaPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, ehTelaGrupo)
         // Nome salvo no lote é um retrato do momento em que foi criado — se o setor foi
         // renomeado depois, resolve pelo id (cadastro atual) primeiro, senão duplica aba com o
         // nome antigo ao lado do nome novo pro mesmo setor.
@@ -1101,9 +1102,9 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
         const fechados = await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
         const entradas = await Promise.all(setoresUnicos.map(async (nome) => {
           const setId = dados.setores.find(s => s.nome_setor === nome)?.id || null
-          const fechado = loteFechadoDoSetor(fechados, setId, nome, periodoInicio, periodoFim)
+          const fechado = loteFechadoDoSetor(fechados, setId, nome, periodoInicio, periodoFim, ehTelaGrupo)
           if (fechado) return [nome, fechado]
-          const lote = setId ? (await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaSelecionadaId, setId) || await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, setId)) : null
+          const lote = setId ? (await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaSelecionadaId, setId, null, ehTelaGrupo) || await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId, setId, null, ehTelaGrupo)) : null
           return [nome, lote]
         }))
         if (!cancelado) setLotesPorSetor(Object.fromEntries(entradas))
@@ -1148,7 +1149,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       try {
         const lotes = await Promise.all(combinacoesEmpresaSetor.map(async ({ empresaId, setNome }) => {
           const setId = dados.setores.find(s => s.nome_setor === setNome)?.id || null
-          return setId ? (await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaId, setId) || await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaId, setId)) : null
+          return setId ? (await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaId, setId, null, ehTelaGrupo) || await apiService.getLoteContidoNoPeriodo(periodoInicio, periodoFim, empresaId, setId, null, ehTelaGrupo)) : null
         }))
         if (!cancelado) setLotesTodasEmpresas(lotes)
       } catch (err) {
@@ -2240,7 +2241,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
       if (!loteBloqueado) {
         const fechadosAgora = await apiService.getLotesFechadosNoPeriodo(periodoInicio, periodoFim, empresaSelecionadaId)
         const doLote = (l) => `${l.setor_nome || ''}, ${fmtData(l.periodo_inicio)} a ${fmtData(l.periodo_fim)}`
-        const setorFechado = !filtroFuncionarioId && loteFechadoDoSetor(fechadosAgora, setorSelecionadoId, setorUnicoSelecionado, periodoInicio, periodoFim)
+        const setorFechado = !filtroFuncionarioId && loteFechadoDoSetor(fechadosAgora, setorSelecionadoId, setorUnicoSelecionado, periodoInicio, periodoFim, ehTelaGrupo)
         if (setorFechado) throw new Error(`o setor já tem lote fechado (${doLote(setorFechado)}). Para quem ficou de fora, escolha o funcionário e gere um lote individual.`)
         const idsSalvar = new Set(registrosSemLote.map(r => r.funcionario_id))
         const travado = fechadosAgora.find(l => l.funcionarioIds.some(id => idsSalvar.has(id)))
@@ -2258,6 +2259,7 @@ function CalculoComissoesConteudo({ agrupamentoNome = 'Caiobá Trucks', titulo =
           ? candidatosParaSalvar.filter(comValor).reduce((acc, c) => acc + (valoresPorFuncionario[chaveLinha(c)]?.valorComissao || 0), 0)
           : registrosSemLote.reduce((acc, r) => acc + (r.valor_comissao || 0), 0)
         loteAtualizado = await apiService.salvarLoteRascunho({
+          prestadores: ehTelaGrupo,
           periodoInicio, periodoFim, empresaId: empresaSelecionadaId, empresaNome: filtroEmpresa,
           setorId: setorSelecionadoId, setorNome: setorUnicoSelecionado,
           departamentoId: departamentoDoSetorSelecionadoId, departamentoNome: departamentoDoSetorSelecionadoId ? dados?.departamentos.find(d => d.id === departamentoDoSetorSelecionadoId)?.nome_departamento : null,

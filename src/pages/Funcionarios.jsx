@@ -436,13 +436,13 @@ export default function Funcionarios() {
 
   const statusInfo = (item) => {
     if (item.situacao_funcionario === SITUACAO_DEMITIDO || item.data_demissao) {
-      return { label: 'Não', cls: 'bg-red-50 text-red-700 border-red-200', detalhe: 'Demitido' }
+      return { label: 'Inativo', ativo: false, cls: 'bg-red-50 text-red-700 border-red-200', detalhe: 'Demitido' }
     }
     if (!item.situacao_funcionario || item.situacao_funcionario === '1') {
-      return { label: 'Sim', cls: 'bg-green-50 text-green-700 border-green-200', detalhe: 'Em atividade' }
+      return { label: 'Ativo', ativo: true, cls: 'bg-green-50 text-green-700 border-green-200', detalhe: 'Em atividade' }
     }
     const motivo = SITUACAO_BADGE_LABEL[item.situacao_funcionario] || 'Afastado'
-    return { label: motivo, cls: 'bg-amber-50 text-amber-700 border-amber-200', detalhe: situacaoTexto(item.situacao_funcionario) }
+    return { label: motivo, ativo: true, motivo, cls: 'bg-amber-50 text-amber-700 border-amber-200', detalhe: situacaoTexto(item.situacao_funcionario) }
   }
 
   const onAssinaturaArquivo = (e) => {
@@ -1112,6 +1112,22 @@ export default function Funcionarios() {
 
       {/* FILTROS (fora da tabela) */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-3 flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Empresa</span>
+            <FiltroMultiSelect placeholder="Todas" opcoes={empresasUnicas} selecionados={colFiltros.empresa} onChange={v => setCol('empresa', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Departamento</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={departamentosUnicos} selecionados={departamentoFiltro} onChange={v => setCol('departamento', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Setor</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={setoresUnicos} selecionados={setorFiltro} onChange={v => setCol('setor', v)} />
+          </div>
+          <div className="flex flex-col gap-1 w-48">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Cargo</span>
+            <FiltroMultiSelect placeholder="Todos" opcoes={cargosUnicos} selecionados={colFiltros.cargo} onChange={v => setCol('cargo', v)} />
+          </div>
           <div className="flex flex-col gap-1 w-72">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Funcionário, código ou CNPJ</span>
             <div className="relative">
@@ -1128,24 +1144,8 @@ export default function Funcionarios() {
               )}
             </div>
           </div>
-          <div className="flex flex-col gap-1 w-48">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Empresa</span>
-            <FiltroMultiSelect placeholder="Todas" opcoes={empresasUnicas} selecionados={colFiltros.empresa} onChange={v => setCol('empresa', v)} />
-          </div>
-          <div className="flex flex-col gap-1 w-48">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Cargo</span>
-            <FiltroMultiSelect placeholder="Todos" opcoes={cargosUnicos} selecionados={colFiltros.cargo} onChange={v => setCol('cargo', v)} />
-          </div>
-          <div className="flex flex-col gap-1 w-48">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Departamento</span>
-            <FiltroMultiSelect placeholder="Todos" opcoes={departamentosUnicos} selecionados={departamentoFiltro} onChange={v => setCol('departamento', v)} />
-          </div>
-          <div className="flex flex-col gap-1 w-48">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Setor</span>
-            <FiltroMultiSelect placeholder="Todos" opcoes={setoresUnicos} selecionados={setorFiltro} onChange={v => setCol('setor', v)} />
-          </div>
           <div className="flex flex-col gap-1 w-32">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Ativo</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Situação</span>
             <FiltroMultiSelect placeholder="Todos" opcoes={statusOpcoes} selecionados={colFiltros.ativo} onChange={v => setCol('ativo', v)} />
           </div>
           <button
@@ -1207,9 +1207,9 @@ export default function Funcionarios() {
                   Data Demissão {iconeOrdenacao('demissao')}
                 </button>
               </th>
-              <th className="p-3 w-20 text-center">
-                <button onClick={() => alternarOrdenacao('ativo')} className="flex items-center gap-1 mx-auto hover:text-slate-600 transition-colors">
-                  Ativo {iconeOrdenacao('ativo')}
+              <th className="p-3 whitespace-nowrap">
+                <button onClick={() => alternarOrdenacao('ativo')} className="flex items-center gap-1 hover:text-slate-600 transition-colors">
+                  Situação {iconeOrdenacao('ativo')}
                 </button>
               </th>
             </tr>
@@ -1260,13 +1260,12 @@ export default function Funcionarios() {
                   </td>
                   <td className="p-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">{fmtDate(item.data_admissao) || '-'}</td>
                   <td className="p-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">{fmtDate(item.data_demissao) || '-'}</td>
-                  <td className="p-3 text-center whitespace-nowrap" title={st.detalhe}>
-                    {/* Ativo como flag: marcado = não demitido; afastado mostra o motivo ao lado */}
-                    <input type="checkbox" checked={st.label !== 'Não'} readOnly tabIndex={-1}
-                      className="w-4 h-4 rounded accent-emerald-600 pointer-events-none align-middle" />
-                    {st.label !== 'Sim' && st.label !== 'Não' && (
-                      <span className="ml-1.5 text-[10px] font-semibold text-amber-700 align-middle">{st.label}</span>
-                    )}
+                  <td className="p-3 whitespace-nowrap" title={st.detalhe}>
+                    {/* Situação: Ativo/Inativo com fundo; férias/afastamento em texto normal ao lado */}
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.ativo ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                      {st.ativo ? 'Ativo' : 'Inativo'}
+                    </span>
+                    {st.motivo && <span className="ml-1.5 text-[11px] text-slate-600">{st.motivo}</span>}
                   </td>
                 </tr>
               )

@@ -2614,7 +2614,9 @@ export const apiService = {
   // autorizar reprocessamento, o que reabre o lote como Rascunho de novo.
   // funcionarioId: lote individual daquele funcionário (ex: rescisão); sem ele, o lote do setor
   // (funcionario_id nulo) — um nunca devolve o outro.
-  getLoteComissoes: async (periodoInicio, periodoFim, empresaId, setorId, funcionarioId = null) => {
+  // prestadores: lote de setor da tela Prestadores de Serviços (true) ou DAF/HONDA (false) — cada tela
+  // tem o seu, um nunca trava o outro. Lote individual (funcionarioId) não filtra pela tela.
+  getLoteComissoes: async (periodoInicio, periodoFim, empresaId, setorId, funcionarioId = null, prestadores = false) => {
     let query = supabase
       .from('fato_comissoes_lotes')
       .select('*')
@@ -2622,7 +2624,7 @@ export const apiService = {
       .eq('periodo_fim', periodoFim)
     query = empresaId ? query.eq('empresa_id', empresaId) : query.is('empresa_id', null)
     query = setorId ? query.eq('setor_id', setorId) : query.is('setor_id', null)
-    query = funcionarioId ? query.eq('funcionario_id', funcionarioId) : query.is('funcionario_id', null)
+    query = funcionarioId ? query.eq('funcionario_id', funcionarioId) : query.is('funcionario_id', null).eq('prestadores', !!prestadores)
     const { data, error } = await query.maybeSingle()
     if (error) throw error
     return data || null
@@ -2631,7 +2633,7 @@ export const apiService = {
   // Lote mais recente de empresa+setor cujo período está DENTRO do intervalo informado —
   // fallback quando o usuário olha o mês inteiro mas o cálculo foi gerado até uma data anterior
   // (ex: 01/09 a 25/09 visto no filtro 01/09 a 30/09).
-  getLoteContidoNoPeriodo: async (periodoInicio, periodoFim, empresaId, setorId, funcionarioId = null) => {
+  getLoteContidoNoPeriodo: async (periodoInicio, periodoFim, empresaId, setorId, funcionarioId = null, prestadores = false) => {
     if (!empresaId || !setorId) return null
     let query = supabase
       .from('fato_comissoes_lotes')
@@ -2640,7 +2642,7 @@ export const apiService = {
       .lte('periodo_fim', periodoFim)
       .eq('empresa_id', empresaId)
       .eq('setor_id', setorId)
-    query = funcionarioId ? query.eq('funcionario_id', funcionarioId) : query.is('funcionario_id', null)
+    query = funcionarioId ? query.eq('funcionario_id', funcionarioId) : query.is('funcionario_id', null).eq('prestadores', !!prestadores)
     const { data, error } = await query
       .order('periodo_fim', { ascending: false })
       .limit(1)
@@ -2652,7 +2654,7 @@ export const apiService = {
   // "órfãos": um setor que já teve cálculo salvo mas hoje não tem mais nenhum funcionário
   // elegível nele (ex: o cargo foi remanejado pra outro setor depois do cálculo). Sem isso, esse
   // lote fica preso — nunca aparece como aba pra selecionar e excluir.
-  getLotesPorEmpresaPeriodo: async (periodoInicio, periodoFim, empresaId) => {
+  getLotesPorEmpresaPeriodo: async (periodoInicio, periodoFim, empresaId, prestadores = false) => {
     if (!empresaId) return []
     const { data, error } = await supabase
       .from('fato_comissoes_lotes')
@@ -2661,6 +2663,7 @@ export const apiService = {
       .eq('periodo_fim', periodoFim)
       .eq('empresa_id', empresaId)
       .is('funcionario_id', null)
+      .eq('prestadores', !!prestadores)
     if (error) throw error
     return data || []
   },
@@ -2711,8 +2714,8 @@ export const apiService = {
   // departamentoId/departamentoNome são só informativos (o departamento "pai" do setor, resolvido
   // por quem chama) — não entram na trava de unicidade, que agora é por setor.
   // funcionarioId/funcionarioNome: lote individual (só aquele funcionário); rescisao só sinaliza.
-  salvarLoteRascunho: async ({ periodoInicio, periodoFim, empresaId, empresaNome, setorId, setorNome, departamentoId, departamentoNome, qtdFuncionarios, valorTotal, usuario, funcionarioId = null, funcionarioNome = null, rescisao = false }) => {
-    const existente = await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaId, setorId, funcionarioId)
+  salvarLoteRascunho: async ({ periodoInicio, periodoFim, empresaId, empresaNome, setorId, setorNome, departamentoId, departamentoNome, qtdFuncionarios, valorTotal, usuario, funcionarioId = null, funcionarioNome = null, rescisao = false, prestadores = false }) => {
+    const existente = await apiService.getLoteComissoes(periodoInicio, periodoFim, empresaId, setorId, funcionarioId, prestadores)
     if (existente && existente.status !== 'RASCUNHO') return existente
 
     if (existente) {
@@ -2727,7 +2730,7 @@ export const apiService = {
 
     const { data, error } = await supabase
       .from('fato_comissoes_lotes')
-      .insert([{ periodo_inicio: periodoInicio, periodo_fim: periodoFim, empresa_id: empresaId || null, empresa_nome: empresaNome || null, setor_id: setorId || null, setor_nome: setorNome || null, departamento_id: departamentoId || null, departamento_nome: departamentoNome || null, status: 'RASCUNHO', qtd_funcionarios: qtdFuncionarios, valor_total: valorTotal, funcionario_id: funcionarioId || null, funcionario_nome: funcionarioId ? (funcionarioNome || null) : null, rescisao: funcionarioId ? !!rescisao : false }])
+      .insert([{ periodo_inicio: periodoInicio, periodo_fim: periodoFim, empresa_id: empresaId || null, empresa_nome: empresaNome || null, setor_id: setorId || null, setor_nome: setorNome || null, departamento_id: departamentoId || null, departamento_nome: departamentoNome || null, status: 'RASCUNHO', qtd_funcionarios: qtdFuncionarios, valor_total: valorTotal, funcionario_id: funcionarioId || null, funcionario_nome: funcionarioId ? (funcionarioNome || null) : null, rescisao: funcionarioId ? !!rescisao : false, prestadores: !!prestadores }])
       .select()
     if (error) throw error
     const lote = data?.[0]

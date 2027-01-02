@@ -245,6 +245,10 @@ function LoteLinha({ grupo, expandido, onToggleExpand, selecionados, onToggleSel
           <button type="button" onClick={onToggleExpand} className="font-semibold text-slate-900 hover:text-blue-600 text-left transition-colors">
             {grupo.setorNome}
           </button>
+          {/* Lote da tela Prestadores de Serviços (separado do lote DAF/HONDA do mesmo setor). */}
+          {(lote?.prestadores || grupo.prestadores) && (
+            <span className="ml-1.5 align-middle px-1.5 py-0.5 rounded-full text-[10px] font-bold border bg-violet-50 text-violet-700 border-violet-200">Prestadores</span>
+          )}
           {/* Lote individual (ex: rescisão): só um funcionário, separado do lote do setor. */}
           {lote?.funcionario_id && (
             <div className="text-[11px] text-slate-500 mt-0.5">{lote.funcionario_nome || 'Funcionário'} <span className="text-slate-400">— lote individual</span></div>
@@ -715,7 +719,8 @@ export default function HistoricoComissoes() {
       // Comparado por empresa + NOME do setor, igual às abas da tela de Cálculo: setores de mesmo
       // nome em departamentos diferentes (ex: "Geral" de GERAL e de PÓS-VENDAS) viram uma aba e um
       // lote só lá.
-      const jaTem = new Set(comLote.filter(g => g.lote?.empresa_id && !g.lote?.funcionario_id).map(g => `${g.lote.empresa_id}|${g.setorNome}`))
+      // Prestadores de Serviços x DAF/HONDA têm lotes separados: a chave inclui a tela (lote.prestadores).
+      const jaTem = new Set(comLote.filter(g => g.lote?.empresa_id && !g.lote?.funcionario_id).map(g => `${g.lote.empresa_id}|${g.setorNome}|${!!g.lote.prestadores}`))
       const vistos = new Set()
       for (const func of dados.funcionarios) {
         if (!funcionarioAtivoComissao(func)) continue
@@ -730,10 +735,12 @@ export default function HistoricoComissoes() {
         if (!empresa.comissao_inicio || !periodoBuscado || periodoBuscado < empresa.comissao_inicio) continue
         const empresaNome = empresa.empresa_fantasia || empresa.nome_empresa
         if (filtroEmpresa && empresaNome !== filtroEmpresa) continue
+        // Tela de origem: cargo PJ ou empresa de Outras Caiobá = Prestadores de Serviços.
+        const telaPrestadores = cargo?.tipo_contratacao === 'PJ' || empresa.agrupamento_nome === 'Outras Caiobá'
         for (const setorId of func.setor_ids || []) {
           const setor = mapas.setoresMap[setorId]
           if (!setor || setor.ativo === false) continue
-          const chave = `${empresa.id}|${setor.nome_setor}`
+          const chave = `${empresa.id}|${setor.nome_setor}|${telaPrestadores}`
           if (jaTem.has(chave) || vistos.has(chave)) continue
           const depto = mapas.departamentosMap[setor.departamento_id]
           if (escopoSetor?.modo === 'INDIVIDUAL' && !escopoSetor.valores.has(setorId)) continue
@@ -743,6 +750,7 @@ export default function HistoricoComissoes() {
             lote: null,
             status: 'RASCUNHO',
             semCalculo: true,
+            prestadores: telaPrestadores,
             empresaNome,
             setorNome: setor.nome_setor,
             areaNome: depto?.area || null,
